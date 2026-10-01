@@ -39,8 +39,13 @@ szy                 set       24
 szx                 set       42        42x24 text on PMODE 4 (Co42)
 szy                 set       24
                   ELSE
+                  IFNE    COCODV
+szx                 set       80        80x30 text on a CoCoDV (CoDV)
+szy                 set       30
+                  ELSE
 szx                 set       32        number of columns for display
 szy                 set       16        number for rows for display
+                  ENDC
                   ENDC
                   ENDC
                   ENDC
