@@ -66,6 +66,10 @@ make -C recipes/picothing/l2
 make -C recipes/picothing/l2_6309
 make -C recipes/picothing/l2dw
 make -C recipes/picothing/l2dw_6309
+make -C recipes/picothing/l1_mega
+make -C recipes/picothing/l1_mega_6309
+make -C recipes/picothing/l1dw_mega
+make -C recipes/picothing/l1dw_mega_6309
 make -C recipes/picothing/l2_mega
 make -C recipes/picothing/l2_mega_6309
 make -C recipes/picothing/l2dw_mega

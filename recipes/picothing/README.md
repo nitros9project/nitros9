@@ -25,6 +25,8 @@ export NITROS9DIR=$HOME/nitros9
 | [`l1dw_6309/`](l1dw_6309/) | 1 | 6309 | DriveWire | `NOS9_6309_L1_DEV_picothing_dw.dsk` |
 | [`l2_6309/`](l2_6309/)   | 2 | 6309 | PATA IDE  | `NOS9_6309_L2_DEV_picothing.dsk` |
 | [`l2dw_6309/`](l2dw_6309/) | 2 | 6309 | DriveWire | `NOS9_6309_L2_DEV_picothing_dw.dsk` |
+| [`l1_mega/`](l1_mega/)   | 1 | 6809 | PATA IDE  | `NOS9_6809_L1_DEV_picothing_mega.dsk` |
+| [`l1dw_mega/`](l1dw_mega/) | 1 | 6809 | DriveWire | `NOS9_6809_L1_DEV_picothing_dw_mega.dsk` |
 | [`l2_mega/`](l2_mega/)   | 2 | 6809 | PATA IDE  | `NOS9_6809_L2_DEV_picothing_mega.dsk` |
 | [`l2dw_mega/`](l2dw_mega/) | 2 | 6809 | DriveWire | `NOS9_6809_L2_DEV_picothing_dw_mega.dsk` |
 
@@ -95,13 +97,14 @@ at the Pico's monitor: `nitros9 ide` or `nitros9 drivewire`.
 
 ## Expanded "mega" images
 
-`l2_mega/` and `l2dw_mega/` build the standard Level 2 IDE and DriveWire
-images as a whole **4 GiB** drive of eight 512 MiB partitions, `/I0`-`/I7`.
-Partition 0 holds the system, with an expanded software set drawn from the
-sibling `nitros9-languages` checkout, and the others are formatted and
-empty. The image is a sparse file, so it takes up only a few megabytes
-until it is copied to a drive. A DriveWire server shows partition 0 only.
-The software is:
+`l2_mega/`, `l2dw_mega/`, `l1_mega/` and `l1dw_mega/`, with their `_6309`
+forms, build the standard IDE and DriveWire images as a whole drive of 512 MiB
+partitions: **4 GiB** on Level 2, for `/I0`-`/I7`, and **1 GiB** on Level 1, for
+`/I0` and `/I1`. Partition 0 holds the system, with an expanded software set
+drawn from the sibling `nitros9-languages` checkout, and the others are
+formatted and empty. The image is a sparse file, so it takes up only a few
+megabytes until it is copied to a drive. A DriveWire server shows partition 0
+only. The software is:
 
 - **BASIC09** — the Microware BASIC09 interpreter, the `RunB` runtime, and
   the sample programs (installed under `/BASIC09`).
@@ -128,18 +131,27 @@ The software is:
   make, installed as `kmake` (with `/SYS/make.default`) beside the Tandy
   `make`. Build it on the target with `cc1`:
   `chx /dd/cmds; chd /dd/src/klibc; kmake`.
-- The standard `cputype` and `reboot` commands, which the base Level 2
-  command list omits.
+- On Level 2, the standard `cputype` and `reboot` commands, which the base
+  Level 2 command list omits, and BASIC09's `gfx2`.
 
 Unlike the CoCo 3 and Wildbits mega images, these deliberately leave out
 Forth, the Level 2 BBS, and the Infocom interpreter/stories. The shared
 payload lives in [`mega.mak`](mega.mak); each leaf `recipe.mak` selects the
 boot medium and includes it.
 
+Level 1 has about 36 KB of RAM free for all programs together, against a
+64 KB map per process on Level 2, so the Level 1 mega images are mainly a
+larger volume. BASIC09 and `RunB` run, but the compilers do not: `cc1` and
+`c.pass1` alone need about 46 KB, so `cc1` stops with error #207, and the C
+sources on these images cannot be built on them. Level 1's module directory
+holds 64 modules, so it has only `/I0`, `/I1`, `/J0` and `/J1`, and the
+DriveWire channels are not in the bootfile as they are on Level 2; `load`
+them from `/DD/Modules`.
+
 The full payload uses about 2 MB of partition 0, so there is ample room to
 add more software. These recipes need the `nitros9-languages` checkout
 beside the NitrOS-9 tree (override `LANGUAGES` for another layout); CI
-provides it, so both mega images are part of the routine CI build.
+provides it, so the mega images are part of the routine CI build.
 
 ```sh
 cd l2_mega
