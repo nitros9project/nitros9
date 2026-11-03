@@ -1,24 +1,26 @@
-# Pico-Thing Level 2 "mega" payload (shared by l2_mega and l2dw_mega).
+# Pico-Thing "mega" payload (shared by the l1*_mega and l2*_mega recipes).
 #
-# Expands the standard Level 2 image onto a whole partitioned drive and adds
+# Expands the standard image onto a whole partitioned drive and adds
 # the maintained language toolchains from the sibling nitros9-languages
 # checkout: Microware BASIC09 (interpreter + RunB runtime + the GFX2
 # graphics package + sample programs), the OS-9 C compiler, and c3
 # (C-Cubed), plus the sources of the ar archiver, of Carl Kreider's KLibc C
-# library and of MicroEMACS.  The standard commands cputype and reboot round
-# out the utility set (neither is in the base Level 2 command list).
+# library and of MicroEMACS.  On Level 2 the standard commands cputype and
+# reboot round out the utility set (neither is in the base Level 2 command
+# list).
 #
 # Unlike the CoCo 3 and Wildbits mega images this recipe deliberately leaves
 # out Forth, the Level 2 BBS, and the Infocom interpreter/stories.
 
-# Mark this as a mega build so the base recipe puts every DriveWire virtual
-# channel in the bootfile.
+# Mark this as a mega build so the base recipe adds every DriveWire virtual
+# channel: in the bootfile on Level 2, in /Modules on Level 1.
 MEGA = 1
 
 # The image is a whole drive, with one 512 MiB partition for each master
-# descriptor /I0, /I1 and so on in IDE_PARTS: 4 GiB for the eight on Level 2.
-# The system goes on partition 0, which replaces the base recipe's 720K DS80
-# floppy geometry, and the others are formatted empty by MEGA_PARTITIONS.
+# descriptor /I0, /I1 and so on in IDE_PARTS: 4 GiB for the eight on
+# Level 2, 1 GiB for the two on Level 1.  The system goes on partition 0,
+# which replaces the base recipe's 720K DS80 floppy geometry, and the others
+# are formatted empty by MEGA_PARTITIONS.
 # Without -e, format writes only the sectors in use, so the image is sparse.
 PART_SECTORS   = 2097152
 PART_MB        = 512
@@ -115,8 +117,12 @@ $(C3_DSK): $(COCOC_CHECKOUT) $(C3_INPUTS)
 
 # basic09, runb and gfx2 are copied through the normal $(MODDIR) command path;
 # cputype (level1/cmds) and reboot (level2/cmds) resolve via the shared
-# vpath in rules.mak.
-CMDS_EXTRA += basic09 runb gfx2 cputype reboot
+# vpath in rules.mak.  Level 1 already has cputype and has no video console
+# for gfx2 to draw on, and reboot is a Level 2 command.
+CMDS_EXTRA += basic09 runb
+ifeq ($(LEVEL),2)
+CMDS_EXTRA += gfx2 cputype reboot
+endif
 
 # Carl Kreider's KLibc, a Microware-compatible C library, also ships as source.
 KLIBC_SRC = $(CCOMPILER_DIR)/klibc

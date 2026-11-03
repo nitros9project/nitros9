@@ -118,20 +118,25 @@ GFX      = vtio_picothing.dr copico term_gfx.dd
 # driver keeps a single owner of the pico's one keyboard stream.
 WIN      = vconw.dr w0_pt.dd \
            w1_pt.dd w2_pt.dd w3_pt.dd w4_pt.dd w5_pt.dd w6_pt.dd w7_pt.dd
-# Extra DriveWire descriptors (loadable).  The mega images instead build
-# every DriveWire virtual channel into the bootfile, where it can be
+# Extra DriveWire descriptors (loadable).  The Level 2 mega images instead
+# build every DriveWire virtual channel into the bootfile, where it can be
 # attached: the wildcard /N, /N1-/N13, /MIDI and the virtual windows
 # /Z1-/Z7.  The DriveWire /Term stays loadable, as it would clash with
 # the console's /Term.
 ifeq ($(MEGA),1)
-DW_EXTRA = ddx0.dd term_scdwv.dt clock2_dw
-DW      += scdwv.dr n_scdwv.dd \
+DW_CHANNELS = scdwv.dr n_scdwv.dd \
            n1_scdwv.dd n2_scdwv.dd n3_scdwv.dd n4_scdwv.dd \
            n5_scdwv.dd n6_scdwv.dd n7_scdwv.dd n8_scdwv.dd \
            n9_scdwv.dd n10_scdwv.dd n11_scdwv.dd n12_scdwv.dd \
            n13_scdwv.dd midi_scdwv.dd \
            z1_scdwv.dd z2_scdwv.dd z3_scdwv.dd z4_scdwv.dd \
            z5_scdwv.dd z6_scdwv.dd z7_scdwv.dd
+DW_EXTRA = ddx0.dd term_scdwv.dt clock2_dw
+ifeq ($(LEVEL),2)
+DW      += $(DW_CHANNELS)
+else
+DW_EXTRA += $(DW_CHANNELS)
+endif
 else
 DW_EXTRA = ddx0.dd scdwv.dr term_scdwv.dt n_scdwv.dd \
            n1_scdwv.dd n2_scdwv.dd n3_scdwv.dd n4_scdwv.dd clock2_dw
@@ -159,10 +164,13 @@ BOOTFILE = krn krnp2 init ioman $(SYSGO) $(CLOCK) $(SCF) $(RBF_CORE) \
 endif
 
 # Loadable modules placed in /Modules.  The Level 2 base image carries the
-# graphical console and the extra DriveWire descriptors; the Level 1 base
-# floppy has no /Modules directory.
+# graphical console and the extra DriveWire descriptors; the Level 1 mega
+# images carry the DriveWire descriptors only, and the Level 1 base floppy
+# has no /Modules directory.
 ifeq ($(LEVEL),2)
 LOADMODS = $(GFX) $(DW_EXTRA)
+else ifeq ($(MEGA),1)
+LOADMODS = $(DW_EXTRA)
 else
 LOADMODS =
 endif
@@ -522,6 +530,17 @@ $(DSKIMAGE): $(DSK_PREREQS)
 	$(MAKDIR) $@,PLAY
 	$(CPL) $(PLAY_FILES) $@,PLAY
 	$(OS9ATTR_TEXT) $(foreach f,$(notdir $(PLAY_FILES)),$@,PLAY/$(f))
+ifneq ($(strip $(LOADMODS)),)
+	$(MAKDIR) $@,Modules
+	$(OS9COPY) $(addprefix $(MODDIR)/,$(LOADMODS)) $@,Modules
+	$(OS9ATTR_EXEC) $(foreach m,$(LOADMODS),$@,Modules/$(m))
+endif
+ifneq ($(strip $(BASIC09_SAMPLES)),)
+	$(MAKDIR) $@,BASIC09
+	$(CPL) $(BASIC09_SAMPLES) $@,BASIC09
+	$(OS9ATTR_TEXT) $(foreach f,$(notdir $(BASIC09_SAMPLES)),$@,BASIC09/$(f))
+endif
+	$(call RECIPE_INSTALL,$@)
 endif
 
 # ---- system support files ------------------------------------------------
