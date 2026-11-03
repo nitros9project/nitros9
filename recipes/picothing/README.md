@@ -113,6 +113,17 @@ The software is:
   `LIB`. The C libraries are built on the target, once, before the first
   compile: `chx /dd/cmds; chd /dd/c3/src; shell <mklibs`. The r-utils come
   from a CoCo C checkout that the build fetches into `.external/`.
+- **ar** — Carl Kreider's OS-9 archiver (`.ar` files, LZ compression), as
+  K&R C source only, in `/SRC/AR`, from the same CoCo C checkout.
+  `chd /dd/src/ar; make CC=cc1` compiles it, but the link needs Carl
+  Kreider's C library (KLibc) for `patmatch`, `strucmp` and the
+  `_gs_*`/`_ss_*` calls, which is on the image as source only.
+- **KLibc** — Carl Kreider's C library, a Microware-compatible replacement
+  for `clib.l`, as source in `/SRC/KLIBC` (from `nitros9-languages/ccompiler/klibc`),
+  with its headers added to `/DEFS`. Its makefiles need Tim Kientzle's
+  make, installed as `kmake` (with `/SYS/make.default`) beside the Tandy
+  `make`. Build it on the target with `cc1`:
+  `chx /dd/cmds; chd /dd/src/klibc; kmake`.
 - The standard `cputype` and `reboot` commands, which the base Level 2
   command list omits.
 

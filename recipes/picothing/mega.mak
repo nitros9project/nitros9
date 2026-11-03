@@ -4,7 +4,8 @@
 # the maintained language toolchains from the sibling nitros9-languages
 # checkout: Microware BASIC09 (interpreter + RunB runtime + the GFX2
 # graphics package + sample programs), the OS-9 C compiler, and c3
-# (C-Cubed).  The standard commands cputype and reboot round out the utility
+# (C-Cubed), plus the sources of the ar archiver and of Carl Kreider's KLibc
+# C library.  The standard commands cputype and reboot round out the utility
 # set (neither is in the base Level 2 command list).
 #
 # Unlike the CoCo 3 and Wildbits mega images this recipe deliberately leaves
@@ -117,7 +118,23 @@ $(C3_DSK): $(COCOC_CHECKOUT) $(C3_INPUTS)
 # vpath in rules.mak.
 CMDS_EXTRA += basic09 runb gfx2 cputype reboot
 
-RECIPE_DEPS += $(CCOMPILER_DSK) $(C3_DSK) $(COCOC_CHECKOUT)
+# Carl Kreider's KLibc, a Microware-compatible C library, also ships as source.
+KLIBC_SRC = $(CCOMPILER_DIR)/klibc
+
+# KLibc's makefiles need Tim Kientzle's make (source in the C compiler's
+# make_src), not the Tandy make the C compiler installs as make.  It goes in
+# as kmake, with its default rules in SYS/make.default (which Tandy make
+# never reads), switched from cc to cc1 since there is no cc command and cc2
+# does not work.
+KMAKE = $(CCOMPILER_DIR)/make_src/CMDS/make
+KMAKE_DEFAULT = $(CCOMPILER_DIR)/make_src/SYS/make.default
+KLIBC_INPUTS = $(shell find $(KLIBC_SRC) -type f -not -name '* *')
+
+RECIPE_DEPS += $(CCOMPILER_DSK) $(C3_DSK) $(COCOC_CHECKOUT) $(KLIBC_INPUTS) \
+               $(KMAKE) $(KMAKE_DEFAULT)
+
+# Carl Kreider's ar archiver, from the CoCoC checkout, ships as source only.
+AR_SRC = $(COCOC_SRC)/Source/Archiver/AR
 
 # The C compiler ships as its own OS-9 disk; dsave its CMDS, LIB, DEFS and
 # SOURCES trees onto the mega image.
@@ -127,6 +144,11 @@ RECIPE_DEPS += $(CCOMPILER_DSK) $(C3_DSK) $(COCOC_CHECKOUT)
 # live under C3, apart from the C compiler's DEFS and LIB, which hold files
 # of the same names for a different ABI.  C3/LIB is empty until the
 # libraries are built on the target with C3/SRC/mklibs.
+#
+# The ar sources go in SRC/AR, to be built on the target with make.  The KLibc
+# sources go in SRC/KLIBC, with its headers added to DEFS, where cc1 looks
+# for them; none clashes with a Microware header.  Its lib.a/RELS objects are
+# binary, so they are copied without line-ending conversion.
 define RECIPE_INSTALL
 	$(OS9) dsave -e -r $(CCOMPILER_DSK),CMDS $(1),CMDS
 	@for cmd in $$($(OS9) dir $(CCOMPILER_DSK),CMDS | tail -n +3); do \
@@ -148,6 +170,34 @@ define RECIPE_INSTALL
 	@for mod in $$($(OS9) dir $(C3_DSK),Modules | tail -n +3); do \
 		$(OS9) copy -r "$(C3_DSK),Modules/$$mod" "$(1),Modules/$$mod" && \
 		$(OS9ATTR_EXEC) "$(1),Modules/$$mod"; \
+	done
+	$(MAKDIR) $(1),SRC
+	$(MAKDIR) $(1),SRC/AR
+	@for f in $(AR_SRC)/*; do \
+		$(CPL) "$$f" "$(1),SRC/AR/$$(basename "$$f")" && \
+		$(OS9ATTR_TEXT) "$(1),SRC/AR/$$(basename "$$f")"; \
+	done
+	$(MAKDIR) $(1),SRC/KLIBC
+	@for d in $$(cd $(KLIBC_SRC) && find . -mindepth 1 -type d | sed 's|^\./||' | sort); do \
+		$(MAKDIR) "$(1),SRC/KLIBC/$$d" || exit 1; \
+	done
+	@for f in $$(cd $(KLIBC_SRC) && find . -type f -not -name '* *' | sed 's|^\./||'); do \
+		case "$$f" in \
+		lib.a/RELS/*) $(OS9COPY) "$(KLIBC_SRC)/$$f" "$(1),SRC/KLIBC/$$f" ;; \
+		*) $(CPL) "$(KLIBC_SRC)/$$f" "$(1),SRC/KLIBC/$$f" ;; \
+		esac && $(OS9ATTR_TEXT) "$(1),SRC/KLIBC/$$f" || exit 1; \
+	done
+	$(OS9COPY) $(KMAKE) $(1),CMDS/kmake
+	$(OS9ATTR_EXEC) $(1),CMDS/kmake
+	tr '\r' '\n' <$(KMAKE_DEFAULT) | \
+		sed -e 's/^CC = cc$$/CC = cc1/' -e 's/^LINK = cc$$/LINK = cc1/' \
+		>$(1).make.default
+	$(CPL) $(1).make.default $(1),SYS/make.default
+	$(OS9ATTR_TEXT) $(1),SYS/make.default
+	$(RM) $(1).make.default
+	@for h in $(KLIBC_SRC)/defs/*.h; do \
+		$(CPL) "$$h" "$(1),DEFS/$$(basename "$$h")" && \
+		$(OS9ATTR_TEXT) "$(1),DEFS/$$(basename "$$h")" || exit 1; \
 	done
 	$(call MEGA_PARTITIONS,$(1))
 endef
