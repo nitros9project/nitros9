@@ -3,9 +3,9 @@
 # Expands the standard Level 2 image onto a whole partitioned drive and adds
 # the maintained language toolchains from the sibling nitros9-languages
 # checkout: Microware BASIC09 (interpreter + RunB runtime + the GFX2
-# graphics package + sample programs)
-# and the OS-9 C compiler.  The standard commands cputype and reboot round
-# out the utility set (neither is in the base Level 2 command list).
+# graphics package + sample programs), the OS-9 C compiler, and c3
+# (C-Cubed).  The standard commands cputype and reboot round out the utility
+# set (neither is in the base Level 2 command list).
 #
 # Unlike the CoCo 3 and Wildbits mega images this recipe deliberately leaves
 # out Forth, the Level 2 BBS, and the Infocom interpreter/stories.
@@ -78,6 +78,38 @@ $(CCOMPILER_DSK): $(CCOMPILER_INPUTS)
 	$(MAKE) -C $(CCOMPILER_DIR) --no-print-directory \
 		NITROS9DIR=$(NITROS9DIR) CCompiler.dsk
 
+# ---- c3, the C-Cubed compiler (from nitros9-languages) -------------------
+
+# c3 builds its own distribution disk.  Its on-target driver runs the
+# Microware r-utils (rma rlink mold rdump), which come from a CoCo C
+# checkout, fetched here at a pinned commit.  NFP09 may name an nfp09
+# checkout to add the MC6839 floating-point module.
+EXTERNAL_DIR ?= ../.external
+COCOC_REPO ?= https://github.com/DrPitre/CoCoC.git
+COCOC_REF ?= c2102e1ca02a0ad881ad104f1617a0de1b2da2e4
+COCOC_SRC = $(abspath $(EXTERNAL_DIR)/CoCoC)
+COCOC_CHECKOUT = $(COCOC_SRC)/.checkout-$(COCOC_REF)
+NFP09 ?=
+
+C3_DIR ?= $(LANGUAGES)/c3
+C3_DSK = $(C3_DIR)/c3.dsk
+# Names containing spaces (such as macOS "file 2.a" copies) are skipped, as make
+# would split them into separate words and try to build each one.
+C3_INPUTS = $(shell find $(C3_DIR) -type f \( -name '*.[ach]' -o -name '*.sh' \
+              -o -name mklibs -o -name '[Mm]akefile' -o -name '*.mak' \) \
+              -not -path '*/.diststage/*' -not -name '* *')
+
+$(COCOC_CHECKOUT):
+	@mkdir -p $(EXTERNAL_DIR)
+	@if test ! -d $(COCOC_SRC)/.git; then git clone $(COCOC_REPO) $(COCOC_SRC); fi
+	git -C $(COCOC_SRC) fetch --depth 1 origin $(COCOC_REF)
+	git -C $(COCOC_SRC) checkout --detach $(COCOC_REF)
+	@touch $@
+
+$(C3_DSK): $(COCOC_CHECKOUT) $(C3_INPUTS)
+	$(MAKE) -C $(C3_DIR) --no-print-directory \
+		NITROS9DIR=$(NITROS9DIR) COCOC=$(COCOC_SRC) NFP09=$(NFP09) dsk
+
 # ---- extra commands and disk install -------------------------------------
 
 # basic09, runb and gfx2 are copied through the normal $(MODDIR) command path;
@@ -85,10 +117,16 @@ $(CCOMPILER_DSK): $(CCOMPILER_INPUTS)
 # vpath in rules.mak.
 CMDS_EXTRA += basic09 runb gfx2 cputype reboot
 
-RECIPE_DEPS += $(CCOMPILER_DSK)
+RECIPE_DEPS += $(CCOMPILER_DSK) $(C3_DSK) $(COCOC_CHECKOUT)
 
 # The C compiler ships as its own OS-9 disk; dsave its CMDS, LIB, DEFS and
 # SOURCES trees onto the mega image.
+#
+# c3 ships as its own disk too.  Its commands join CMDS, except its make,
+# which would replace the C compiler's; its headers, libraries and sources
+# live under C3, apart from the C compiler's DEFS and LIB, which hold files
+# of the same names for a different ABI.  C3/LIB is empty until the
+# libraries are built on the target with C3/SRC/mklibs.
 define RECIPE_INSTALL
 	$(OS9) dsave -e -r $(CCOMPILER_DSK),CMDS $(1),CMDS
 	@for cmd in $$($(OS9) dir $(CCOMPILER_DSK),CMDS | tail -n +3); do \
@@ -100,5 +138,16 @@ define RECIPE_INSTALL
 	$(OS9) dsave -e -r $(CCOMPILER_DSK),DEFS $(1),DEFS
 	$(MAKDIR) $(1),SOURCES
 	$(OS9) dsave -e -r $(CCOMPILER_DSK),SOURCES $(1),SOURCES
+	@for cmd in $$($(OS9) dir $(C3_DSK),CMDS | tail -n +3); do \
+		test "$$cmd" = make && continue; \
+		$(OS9) copy -r "$(C3_DSK),CMDS/$$cmd" "$(1),CMDS/$$cmd" && \
+		$(OS9ATTR_EXEC) "$(1),CMDS/$$cmd"; \
+	done
+	$(MAKDIR) $(1),C3
+	$(OS9) dsave -e -r $(C3_DSK),C3 $(1),C3
+	@for mod in $$($(OS9) dir $(C3_DSK),Modules | tail -n +3); do \
+		$(OS9) copy -r "$(C3_DSK),Modules/$$mod" "$(1),Modules/$$mod" && \
+		$(OS9ATTR_EXEC) "$(1),Modules/$$mod"; \
+	done
 	$(call MEGA_PARTITIONS,$(1))
 endef

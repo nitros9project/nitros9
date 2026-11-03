@@ -107,6 +107,12 @@ The software is:
   the sample programs (installed under `/BASIC09`).
 - **The OS-9 C compiler** — its `CMDS`, `LIB`, `DEFS` and `SOURCES` trees
   dsaved onto the disk from the `nitros9-languages/ccompiler` build.
+- **c3 (C-Cubed)** — from the `nitros9-languages/c3` build: its commands and
+  the Microware `rma`, `rlink`, `mold` and `rdump` in `/CMDS`, and its
+  headers and sources under `/C3`, apart from the C compiler's `DEFS` and
+  `LIB`. The C libraries are built on the target, once, before the first
+  compile: `chx /dd/cmds; chd /dd/c3/src; shell <mklibs`. The r-utils come
+  from a CoCo C checkout that the build fetches into `.external/`.
 - The standard `cputype` and `reboot` commands, which the base Level 2
   command list omits.
 
