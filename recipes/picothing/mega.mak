@@ -45,8 +45,19 @@ endef
 
 BASIC09_CPU := $(if $(filter 6309,$(CPU)),6309,6809)
 BASIC09_DIR := $(LANGUAGES)/basic09
-BASIC09_SAMPLES = $(BASIC09_DIR)/kernel_utility.b09 \
-                  $(wildcard $(BASIC09_DIR)/samples/*)
+# The samples that run here.  Most of the rest call wild, the Wildbits
+# subroutine module; randomReal and dumpReal stop with a
+# parameter error.
+BASIC09_NOT_HERE = bigetest circle clock dumpReal filebrowser fontchar \
+                   fontload gdate gdow gfxdemo gtime Invaders joyprta line \
+                   mandelbrot mapblk mouse paint pokewpeekw randomReal sid \
+                   spaceInvader sprites
+# waveform draws through gfx2 on a video window, which Level 1 does not have.
+ifneq ($(LEVEL),2)
+BASIC09_NOT_HERE += waveform
+endif
+BASIC09_SAMPLES = $(filter-out $(addprefix $(BASIC09_DIR)/samples/,$(BASIC09_NOT_HERE)), \
+                  $(wildcard $(BASIC09_DIR)/samples/*))
 
 $(MODDIR)/basic09: $(BASIC09_DIR)/basic09_$(BASIC09_CPU) | $(MODDIR)
 	$(CP) $< $@
