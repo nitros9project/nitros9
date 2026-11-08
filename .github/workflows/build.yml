@@ -75,6 +75,12 @@ jobs:
         repository: nitros9project/nitros9-languages
         path: nitros9-languages
 
+    - name: Checkout NitrOS-9 apps
+      uses: actions/checkout@v5
+      with:
+        repository: nitros9project/nitros9-apps
+        path: nitros9-apps
+
     - name: Set up tools
       uses: ./.github/actions/setup-tools
 

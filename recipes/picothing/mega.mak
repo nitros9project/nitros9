@@ -4,9 +4,9 @@
 # the maintained language toolchains from the sibling nitros9-languages
 # checkout: Microware BASIC09 (interpreter + RunB runtime + the GFX2
 # graphics package + sample programs), the OS-9 C compiler, and c3
-# (C-Cubed), plus the sources of the ar archiver and of Carl Kreider's KLibc
-# C library.  The standard commands cputype and reboot round out the utility
-# set (neither is in the base Level 2 command list).
+# (C-Cubed), plus the sources of the ar archiver, of Carl Kreider's KLibc C
+# library and of MicroEMACS.  The standard commands cputype and reboot round
+# out the utility set (neither is in the base Level 2 command list).
 #
 # Unlike the CoCo 3 and Wildbits mega images this recipe deliberately leaves
 # out Forth, the Level 2 BBS, and the Infocom interpreter/stories.
@@ -131,10 +131,22 @@ KMAKE_DEFAULT = $(CCOMPILER_DIR)/make_src/SYS/make.default
 KLIBC_INPUTS = $(shell find $(KLIBC_SRC) -type f -not -name '* *')
 
 RECIPE_DEPS += $(CCOMPILER_DSK) $(C3_DSK) $(COCOC_CHECKOUT) $(KLIBC_INPUTS) \
-               $(KMAKE) $(KMAKE_DEFAULT)
+               $(KMAKE) $(KMAKE_DEFAULT) $(UEMACS_INPUTS) ../uemacs.mak
 
 # Carl Kreider's ar archiver, from the CoCoC checkout, ships as source only.
 AR_SRC = $(COCOC_SRC)/Source/Archiver/AR
+
+# MicroEMACS, from the nitros9-apps checkout, ships as source too, to be built on
+# the target with uemacs.mak (its own makefiles are for a host and for cc).  That
+# builds it for two terminals, so both back ends are sized here: CoCo control
+# codes for the 25x80 Pico-Thing consoles rather than the VDG screen, and ANSI
+# for a 24x80 terminal.
+UEMACS_SRC = $(NITROS9_APPS_DIR)/uemacs
+# Only the sources and documents: a host build of the checkout leaves objects
+# named .r, which the target's make would take as up to date and then fail to
+# link.
+UEMACS_INPUTS = $(wildcard $(UEMACS_SRC)/*.[ch]) $(UEMACS_SRC)/README \
+                $(UEMACS_SRC)/uemacs.doc $(UEMACS_SRC)/uemacs.hlp
 
 # The C compiler ships as its own OS-9 disk; dsave its CMDS, LIB, DEFS and
 # SOURCES trees onto the mega image.
@@ -199,5 +211,27 @@ define RECIPE_INSTALL
 		$(CPL) "$$h" "$(1),DEFS/$$(basename "$$h")" && \
 		$(OS9ATTR_TEXT) "$(1),DEFS/$$(basename "$$h")" || exit 1; \
 	done
+	$(MAKDIR) $(1),SRC/UEMACS
+	@for f in $(UEMACS_SRC)/*.[ch] $(UEMACS_SRC)/README $(UEMACS_SRC)/uemacs.doc \
+		$(UEMACS_SRC)/uemacs.hlp; do \
+		n=$$(basename "$$f"); \
+		case "$$n" in ueansi.c|uecoco.c) continue ;; esac; \
+		$(CPL) "$$f" "$(1),SRC/UEMACS/$$n" && \
+		$(OS9ATTR_TEXT) "$(1),SRC/UEMACS/$$n" || exit 1; \
+	done
+	$(CPL) ../uemacs.mak $(1),SRC/UEMACS/makefile
+	$(OS9ATTR_TEXT) $(1),SRC/UEMACS/makefile
+	sed -e 's/^#define NROW .*/#define NROW    25/' \
+		-e 's/^#define NCOL .*/#define NCOL    80/' \
+		$(UEMACS_SRC)/uecoco.c >$(1).uecoco.c
+	$(CPL) $(1).uecoco.c $(1),SRC/UEMACS/uecoco.c
+	$(OS9ATTR_TEXT) $(1),SRC/UEMACS/uecoco.c
+	$(RM) $(1).uecoco.c
+	sed -e 's/^#define NROW .*/#define NROW    24/' \
+		-e 's/^#define NCOL .*/#define NCOL    80/' \
+		$(UEMACS_SRC)/ueansi.c >$(1).ueansi.c
+	$(CPL) $(1).ueansi.c $(1),SRC/UEMACS/ueansi.c
+	$(OS9ATTR_TEXT) $(1),SRC/UEMACS/ueansi.c
+	$(RM) $(1).ueansi.c
 	$(call MEGA_PARTITIONS,$(1))
 endef
