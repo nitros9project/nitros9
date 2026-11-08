@@ -118,9 +118,11 @@ only. The software is:
   from a CoCo C checkout that the build fetches into `.external/`.
 - **ar** — Carl Kreider's OS-9 archiver (`.ar` files, LZ compression), as
   K&R C source only, in `/SRC/AR`, from the same CoCo C checkout.
-  `chd /dd/src/ar; make CC=cc1` compiles it, but the link needs Carl
-  Kreider's C library (KLibc) for `patmatch`, `strucmp` and the
-  `_gs_*`/`_ss_*` calls, which is on the image as source only.
+  It links against Carl Kreider's C library (KLibc), for `patmatch`, `strucmp`
+  and the `_gs_*`/`_ss_*` calls, so build KLibc first, copy its `clib.l` to
+  `/dd/lib/kclib.l`, then `chd /dd/src/ar; cc1 -r ar.c arsup.c dir.c`,
+  `cc1 -r lz1.c delz1.c lz1glob.c lz1init.c`, and link as the KLibc README
+  describes, adding `-M=2k`.
 - **MicroEMACS**: source only, in `/SRC/UEMACS`, from a `nitros9-apps` checkout
   beside this one (`NITROS9_APPS_DIR`). Build it with
   `chd /dd/src/uemacs; make`, which puts two programs in `/dd/cmds`: `umacs`
@@ -130,7 +132,9 @@ only. The software is:
   with its headers added to `/DEFS`. Its makefiles need Tim Kientzle's
   make, installed as `kmake` (with `/SYS/make.default`) beside the Tandy
   `make`. Build it on the target with `cc1`:
-  `chx /dd/cmds; chd /dd/src/klibc; kmake`.
+  `chx /dd/cmds; chd /dd/src/klibc; kmake`. Its `time.h` replaces the
+  Microware one in `/DEFS`, which it extends. Programs link against it with
+  `rlink` and `/LIB/sys.l`, as `ccompiler/klibc/README.md` describes.
 - On Level 2, the standard `cputype` and `reboot` commands, which the base
   Level 2 command list omits, and BASIC09's `gfx2`.
 
