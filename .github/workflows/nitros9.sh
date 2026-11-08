@@ -6,11 +6,14 @@ set -euo pipefail
 
 ls -al
 export NITROS9DIR="$(pwd)"
-# The workflow checks nitros9-languages out inside the workspace, but this
+# The workflow checks nitros9-languages and nitros9-apps out inside the workspace, but this
 # script runs under sudo, which drops the workflow's LANGUAGES setting, and
-# the recipes otherwise look for the checkout beside NITROS9DIR.
+# the recipes otherwise look for the checkouts beside NITROS9DIR.
 if [ -d "$NITROS9DIR/nitros9-languages" ]; then
     export LANGUAGES="$NITROS9DIR/nitros9-languages"
+fi
+if [ -d "$NITROS9DIR/nitros9-apps" ]; then
+    export NITROS9_APPS_DIR="$NITROS9DIR/nitros9-apps"
 fi
 if [ -d "$NITROS9DIR/nitros9-games" ]; then
     export NITROS9_GAMES_DIR="$NITROS9DIR/nitros9-games"

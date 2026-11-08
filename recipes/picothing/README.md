@@ -118,6 +118,10 @@ The software is:
   `chd /dd/src/ar; make CC=cc1` compiles it, but the link needs Carl
   Kreider's C library (KLibc) for `patmatch`, `strucmp` and the
   `_gs_*`/`_ss_*` calls, which is on the image as source only.
+- **MicroEMACS**: source only, in `/SRC/UEMACS`, from a `nitros9-apps` checkout
+  beside this one (`NITROS9_APPS_DIR`). Build it with
+  `chd /dd/src/uemacs; make`, which puts two programs in `/dd/cmds`: `umacs`
+  for a 24x80 ANSI terminal and `umacsc` for the 25x80 Pico-Thing consoles.
 - **KLibc** — Carl Kreider's C library, a Microware-compatible replacement
   for `clib.l`, as source in `/SRC/KLIBC` (from `nitros9-languages/ccompiler/klibc`),
   with its headers added to `/DEFS`. Its makefiles need Tim Kientzle's
@@ -132,7 +136,7 @@ Forth, the Level 2 BBS, and the Infocom interpreter/stories. The shared
 payload lives in [`mega.mak`](mega.mak); each leaf `recipe.mak` selects the
 boot medium and includes it.
 
-The full payload uses about 0.7 MB of partition 0, so there is ample room to
+The full payload uses about 2 MB of partition 0, so there is ample room to
 add more software. These recipes need the `nitros9-languages` checkout
 beside the NitrOS-9 tree (override `LANGUAGES` for another layout); CI
 provides it, so both mega images are part of the routine CI build.
