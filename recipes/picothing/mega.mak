@@ -4,10 +4,10 @@
 # the maintained language toolchains from the sibling nitros9-languages
 # checkout: Microware BASIC09 (interpreter + RunB runtime + the GFX2
 # graphics package + sample programs), the OS-9 C compiler, and c3
-# (C-Cubed), plus the sources of the ar archiver, of Carl Kreider's KLibc C
-# library and of MicroEMACS.  On Level 2 the standard commands cputype and
-# reboot round out the utility set (neither is in the base Level 2 command
-# list).
+# (C-Cubed) and the ed line editor, plus the sources of the ar archiver, of
+# Carl Kreider's KLibc C library and of MicroEMACS.  On Level 2 the standard
+# commands cputype and reboot round out the utility set (neither is in the
+# base Level 2 command list).
 #
 # Unlike the CoCo 3 and Wildbits mega images this recipe deliberately leaves
 # out Forth, the Level 2 BBS, and the Infocom interpreter/stories.
@@ -155,6 +155,17 @@ RECIPE_DEPS += $(CCOMPILER_DSK) $(C3_DSK) $(COCOC_CHECKOUT) $(KLIBC_INPUTS) \
 # Carl Kreider's ar archiver, from the CoCoC checkout, ships as source only.
 AR_SRC = $(COCOC_SRC)/Source/Archiver/AR
 
+# ed, the line editor from the nitros9-apps checkout, is cross-built here with
+# c3 and goes in CMDS ready to run.
+ED_DIR = $(NITROS9_APPS_DIR)/ed
+ED = $(ED_DIR)/ed
+ED_INPUTS = $(wildcard $(ED_DIR)/*.[ch]) $(ED_DIR)/Makefile
+
+$(ED): $(ED_INPUTS)
+	$(MAKE) -C $(ED_DIR) --no-print-directory NITROS9DIR=$(NITROS9DIR) ed
+
+RECIPE_DEPS += $(ED)
+
 # MicroEMACS, from the nitros9-apps checkout, ships as source too, to be built on
 # the target with uemacs.mak (its own makefiles are for a host and for cc).  That
 # builds it for two terminals, so both back ends are sized here: CoCo control
@@ -227,6 +238,8 @@ define RECIPE_INSTALL
 	$(OS9COPY) $(COCOC_SRC)/Lib/sys.l $(1),LIB/sys.l
 	$(OS9COPY) $(KMAKE) $(1),CMDS/kmake
 	$(OS9ATTR_EXEC) $(1),CMDS/kmake
+	$(OS9COPY) $(ED) $(1),CMDS/ed
+	$(OS9ATTR_EXEC) $(1),CMDS/ed
 	tr '\r' '\n' <$(KMAKE_DEFAULT) | \
 		sed -e 's/^CC = cc$$/CC = cc1/' -e 's/^LINK = cc$$/LINK = cc1/' \
 		    -e 's/ -r=$$(RDIR) / -r /' \
