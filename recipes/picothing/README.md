@@ -127,6 +127,10 @@ only. The software is:
   beside this one (`NITROS9_APPS_DIR`). Build it with
   `chd /dd/src/uemacs; make`, which puts two programs in `/dd/cmds`: `umacs`
   for a 24x80 ANSI terminal and `umacsc` for the 25x80 Pico-Thing consoles.
+- **ed** — the line editor, from the same `nitros9-apps` checkout, ready to
+  run in `/CMDS` (cross-built with c3), and as source in `/SRC/ED`. Build it
+  on the target with `chd /dd/src/ed; make`, which compiles it with `cc1`
+  and puts `ed` in the execution directory.
 - **KLibc** — Carl Kreider's C library, a Microware-compatible replacement
   for `clib.l`, as source in `/SRC/KLIBC` (from `nitros9-languages/ccompiler/klibc`),
   with its headers added to `/DEFS`. Its makefiles need Tim Kientzle's
