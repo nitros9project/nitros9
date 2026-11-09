@@ -156,15 +156,19 @@ RECIPE_DEPS += $(CCOMPILER_DSK) $(C3_DSK) $(COCOC_CHECKOUT) $(KLIBC_INPUTS) \
 AR_SRC = $(COCOC_SRC)/Source/Archiver/AR
 
 # ed, the line editor from the nitros9-apps checkout, is cross-built here with
-# c3 and goes in CMDS ready to run.
+# c3 and goes in CMDS ready to run.  Its source goes in SRC/ED too, to be
+# built on the target with ed.mak and cc1: its Makefile is the host's, and its
+# OS-9 scripts do not link.  Only the sources and README go, not the objects a
+# host build leaves beside them.
 ED_DIR = $(NITROS9_APPS_DIR)/ed
 ED = $(ED_DIR)/ed
 ED_INPUTS = $(wildcard $(ED_DIR)/*.[ch]) $(ED_DIR)/Makefile
+ED_SRC_INPUTS = $(wildcard $(ED_DIR)/*.[ch]) $(ED_DIR)/README
 
 $(ED): $(ED_INPUTS)
 	$(MAKE) -C $(ED_DIR) --no-print-directory NITROS9DIR=$(NITROS9DIR) ed
 
-RECIPE_DEPS += $(ED)
+RECIPE_DEPS += $(ED) $(ED_SRC_INPUTS) ../ed.mak
 
 # MicroEMACS, from the nitros9-apps checkout, ships as source too, to be built on
 # the target with uemacs.mak (its own makefiles are for a host and for cc).  That
@@ -240,6 +244,13 @@ define RECIPE_INSTALL
 	$(OS9ATTR_EXEC) $(1),CMDS/kmake
 	$(OS9COPY) $(ED) $(1),CMDS/ed
 	$(OS9ATTR_EXEC) $(1),CMDS/ed
+	$(MAKDIR) $(1),SRC/ED
+	@for f in $(ED_SRC_INPUTS); do \
+		$(CPL) "$$f" "$(1),SRC/ED/$$(basename "$$f")" && \
+		$(OS9ATTR_TEXT) "$(1),SRC/ED/$$(basename "$$f")" || exit 1; \
+	done
+	$(CPL) ../ed.mak $(1),SRC/ED/makefile
+	$(OS9ATTR_TEXT) $(1),SRC/ED/makefile
 	tr '\r' '\n' <$(KMAKE_DEFAULT) | \
 		sed -e 's/^CC = cc$$/CC = cc1/' -e 's/^LINK = cc$$/LINK = cc1/' \
 		    -e 's/ -r=$$(RDIR) / -r /' \
