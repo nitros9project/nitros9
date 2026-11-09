@@ -170,6 +170,22 @@ $(ED): $(ED_INPUTS)
 
 RECIPE_DEPS += $(ED) $(ED_SRC_INPUTS) ../ed.mak
 
+# Carl Kreider's public-domain C tools, from the nitros9-apps checkout, are
+# cross-built with c3 and go in CMDS ready to run.  Each one's source goes in
+# SRC/<TOOL>, with its os9.mak as the makefile that builds it on the target
+# with cc1, but not the objects a host build leaves beside it.
+KREIDER_DIR = $(NITROS9_APPS_DIR)/kreider
+KREIDER_TOOLS = uniq cb ppc dgrep lb
+KREIDER_CMDS = $(foreach t,$(KREIDER_TOOLS),$(KREIDER_DIR)/$(t)/$(t))
+KREIDER_INPUTS = $(wildcard $(KREIDER_DIR)/*/*.[ch] $(KREIDER_DIR)/*/*.doc \
+                 $(KREIDER_DIR)/*/*.hlp $(KREIDER_DIR)/*/Makefile \
+                 $(KREIDER_DIR)/*/os9.mak)
+
+$(KREIDER_CMDS): $(KREIDER_INPUTS)
+	$(MAKE) -C $(KREIDER_DIR) --no-print-directory NITROS9DIR=$(NITROS9DIR)
+
+RECIPE_DEPS += $(KREIDER_CMDS) $(KREIDER_INPUTS)
+
 # MicroEMACS, from the nitros9-apps checkout, ships as source too, to be built on
 # the target with uemacs.mak (its own makefiles are for a host and for cc).  That
 # builds it for two terminals, so both back ends are sized here: CoCo control
@@ -251,6 +267,19 @@ define RECIPE_INSTALL
 	done
 	$(CPL) ../ed.mak $(1),SRC/ED/makefile
 	$(OS9ATTR_TEXT) $(1),SRC/ED/makefile
+	@for t in $(KREIDER_TOOLS); do \
+		d=$(KREIDER_DIR)/$$t; s="$(1),SRC/$$(echo $$t | tr a-z A-Z)"; \
+		$(OS9COPY) "$$d/$$t" "$(1),CMDS/$$t" && \
+		$(OS9ATTR_EXEC) "$(1),CMDS/$$t" && \
+		$(MAKDIR) "$$s" || exit 1; \
+		for f in "$$d"/*.c "$$d"/*.h "$$d"/*.doc "$$d"/*.hlp; do \
+			test -f "$$f" || continue; \
+			$(CPL) "$$f" "$$s/$$(basename "$$f")" && \
+			$(OS9ATTR_TEXT) "$$s/$$(basename "$$f")" || exit 1; \
+		done; \
+		$(CPL) "$$d/os9.mak" "$$s/makefile" && \
+		$(OS9ATTR_TEXT) "$$s/makefile" || exit 1; \
+	done
 	tr '\r' '\n' <$(KMAKE_DEFAULT) | \
 		sed -e 's/^CC = cc$$/CC = cc1/' -e 's/^LINK = cc$$/LINK = cc1/' \
 		    -e 's/ -r=$$(RDIR) / -r /' \

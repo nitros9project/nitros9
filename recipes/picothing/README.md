@@ -131,6 +131,12 @@ only. The software is:
   run in `/CMDS` (cross-built with c3), and as source in `/SRC/ED`. Build it
   on the target with `chd /dd/src/ed; make`, which compiles it with `cc1`
   and puts `ed` in the execution directory.
+- **Carl Kreider's C tools** — from the same `nitros9-apps` checkout, ready to
+  run in `/CMDS` (cross-built with c3), each with its source in `/SRC`:
+  `uniq` (repeated lines), `cb` (C beautifier), `ppc` (paged, numbered C
+  listing), `dgrep` (DECUS grep with regular expressions, named so it does
+  not replace `grep`) and `lb` (splits a ROF library such as `clib.l` into
+  its modules). `chd /dd/src/<tool>; make` builds one with `cc1`.
 - **KLibc** — Carl Kreider's C library, a Microware-compatible replacement
   for `clib.l`, as source in `/SRC/KLIBC` (from `nitros9-languages/ccompiler/klibc`),
   with its headers added to `/DEFS`. Its makefiles need Tim Kientzle's
