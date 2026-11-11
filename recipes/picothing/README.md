@@ -137,6 +137,15 @@ only. The software is:
   listing), `dgrep` (DECUS grep with regular expressions, named so it does
   not replace `grep`) and `lb` (splits a ROF library such as `clib.l` into
   its modules). `chd /dd/src/<tool>; make` builds one with `cc1`.
+- **mroff and man** — Mark Griffith's `mroff` text formatter and `man` page
+  reader, from the same `nitros9-apps` checkout, ready to run in `/CMDS`
+  (cross-built with c3), with their sources in `/SRC/MROFF` and `/SRC/MAN`.
+  Griffith's manual pages for KLibc are in `/TEXT/CLIB` as mroff sources;
+  format them once with `chd /dd/text/clib; make.mans`, after which
+  `man fopen` shows a page and `man -k close` searches the summaries.
+  `man mroff` shows mroff's own manual, from `/TEXT/DOCS`. The `/SRC`
+  copies link against KLibc, so build it first; `make` then links each
+  with `rlink`.
 - **KLibc** — Carl Kreider's C library, a Microware-compatible replacement
   for `clib.l`, as source in `/SRC/KLIBC` (from `nitros9-languages/ccompiler/klibc`),
   with its headers added to `/DEFS`. Its makefiles need Tim Kientzle's
