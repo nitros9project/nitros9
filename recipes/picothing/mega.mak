@@ -186,6 +186,25 @@ $(KREIDER_CMDS): $(KREIDER_INPUTS)
 
 RECIPE_DEPS += $(KREIDER_CMDS) $(KREIDER_INPUTS)
 
+# Mark Griffith's mroff text formatter and man page reader, with his manual
+# pages for KLibc, from the nitros9-apps checkout.  mroff and man are
+# cross-built with c3 and go in CMDS, their sources in SRC/MROFF and SRC/MAN.
+# The page sources go in TEXT/CLIB, with the index and keyword files man
+# reads in TEXT/CLIB/MAN, where make.mans writes the formatted pages, and
+# mroff's own manual in TEXT/DOCS.
+MROFF_DIR = $(NITROS9_APPS_DIR)/mroff
+MROFF_CMDS = $(MROFF_DIR)/mroff/mroff $(MROFF_DIR)/man/man
+MROFF_INPUTS = $(wildcard $(MROFF_DIR)/*/*.[ch] $(MROFF_DIR)/*/Makefile \
+               $(MROFF_DIR)/*/os9.mak)
+MROFF_PAGES = $(filter-out %/man.index %/man.help,$(wildcard $(MROFF_DIR)/clib/*))
+
+$(MROFF_CMDS): $(MROFF_INPUTS)
+	$(MAKE) -C $(MROFF_DIR) --no-print-directory NITROS9DIR=$(NITROS9DIR)
+
+RECIPE_DEPS += $(MROFF_CMDS) $(MROFF_INPUTS) $(MROFF_PAGES) \
+               $(MROFF_DIR)/clib/man.index $(MROFF_DIR)/clib/man.help \
+               $(MROFF_DIR)/mroff/mroff.mdoc
+
 # MicroEMACS, from the nitros9-apps checkout, ships as source too, to be built on
 # the target with uemacs.mak (its own makefiles are for a host and for cc).  That
 # builds it for two terminals, so both back ends are sized here: CoCo control
@@ -279,6 +298,33 @@ define RECIPE_INSTALL
 		done; \
 		$(CPL) "$$d/os9.mak" "$$s/makefile" && \
 		$(OS9ATTR_TEXT) "$$s/makefile" || exit 1; \
+	done
+	@for t in mroff man; do \
+		d=$(MROFF_DIR)/$$t; s="$(1),SRC/$$(echo $$t | tr a-z A-Z)"; \
+		$(OS9COPY) "$$d/$$t" "$(1),CMDS/$$t" && \
+		$(OS9ATTR_EXEC) "$(1),CMDS/$$t" && \
+		$(MAKDIR) "$$s" || exit 1; \
+		for f in "$$d"/*.c "$$d"/*.h; do \
+			test -f "$$f" || continue; \
+			$(CPL) "$$f" "$$s/$$(basename "$$f")" && \
+			$(OS9ATTR_TEXT) "$$s/$$(basename "$$f")" || exit 1; \
+		done; \
+		$(CPL) "$$d/os9.mak" "$$s/makefile" && \
+		$(OS9ATTR_TEXT) "$$s/makefile" || exit 1; \
+	done
+	$(MAKDIR) $(1),TEXT
+	$(MAKDIR) $(1),TEXT/DOCS
+	$(CPL) $(MROFF_DIR)/mroff/mroff.mdoc $(1),TEXT/DOCS/mroff.mdoc
+	$(OS9ATTR_TEXT) $(1),TEXT/DOCS/mroff.mdoc
+	$(MAKDIR) $(1),TEXT/CLIB
+	$(MAKDIR) $(1),TEXT/CLIB/MAN
+	@for f in $(MROFF_PAGES); do \
+		$(CPL) "$$f" "$(1),TEXT/CLIB/$$(basename "$$f")" && \
+		$(OS9ATTR_TEXT) "$(1),TEXT/CLIB/$$(basename "$$f")" || exit 1; \
+	done
+	@for f in man.index man.help; do \
+		$(CPL) "$(MROFF_DIR)/clib/$$f" "$(1),TEXT/CLIB/MAN/$$f" && \
+		$(OS9ATTR_TEXT) "$(1),TEXT/CLIB/MAN/$$f" || exit 1; \
 	done
 	tr '\r' '\n' <$(KMAKE_DEFAULT) | \
 		sed -e 's/^CC = cc$$/CC = cc1/' -e 's/^LINK = cc$$/LINK = cc1/' \
