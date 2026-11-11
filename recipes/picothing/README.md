@@ -154,6 +154,12 @@ only. The software is:
   own Kermit; `kermit -l /n1 ...` uses a DriveWire virtual serial channel
   instead. `chd /dd/src/kermit; make` builds it with `cc1` against KLibc,
   so build KLibc first.
+- **sort** — a text sort with no limit on the number of lines, from the same
+  `nitros9-apps` checkout: ready to run in `/CMDS` (cross-built with c3), with
+  its source in `/SRC/SORT`. Input too large for memory is sorted in runs in
+  temporary files, in `/r0` if it can be used and otherwise the current
+  directory (`-T` chooses another). `chd /dd/src/sort; make` builds it with
+  `cc1`.
 - **KLibc** — Carl Kreider's C library, a Microware-compatible replacement
   for `clib.l`, as source in `/SRC/KLIBC` (from `nitros9-languages/ccompiler/klibc`),
   with its headers added to `/DEFS`. Its makefiles need Tim Kientzle's

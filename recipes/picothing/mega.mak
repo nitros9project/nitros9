@@ -221,6 +221,19 @@ $(KERMIT): $(KERMIT_INPUTS)
 
 RECIPE_DEPS += $(KERMIT) $(KERMIT_INPUTS)
 
+# sort, from the nitros9-apps checkout, is cross-built with c3 and goes in
+# CMDS, with its source in SRC/SORT and its os9.mak as the makefile that
+# builds it on the target with cc1.
+SORT_DIR = $(NITROS9_APPS_DIR)/sort
+SORT = $(SORT_DIR)/sort
+SORT_INPUTS = $(wildcard $(SORT_DIR)/*.[ch]) $(SORT_DIR)/Makefile \
+              $(SORT_DIR)/os9.mak $(SORT_DIR)/README.md
+
+$(SORT): $(SORT_INPUTS)
+	$(MAKE) -C $(SORT_DIR) --no-print-directory NITROS9DIR=$(NITROS9DIR) sort
+
+RECIPE_DEPS += $(SORT) $(SORT_INPUTS)
+
 # MicroEMACS, from the nitros9-apps checkout, ships as source too, to be built on
 # the target with uemacs.mak (its own makefiles are for a host and for cc).  That
 # builds it for two terminals, so both back ends are sized here: CoCo control
@@ -354,6 +367,15 @@ define RECIPE_INSTALL
 	$(OS9ATTR_TEXT) $(1),SRC/KERMIT/makefile
 	$(CPL) $(KERMIT_DIR)/kermit.doc $(1),TEXT/DOCS/kermit.docs
 	$(OS9ATTR_TEXT) $(1),TEXT/DOCS/kermit.docs
+	$(OS9COPY) $(SORT) $(1),CMDS/sort
+	$(OS9ATTR_EXEC) $(1),CMDS/sort
+	$(MAKDIR) $(1),SRC/SORT
+	@for f in $(SORT_DIR)/*.c $(SORT_DIR)/*.h $(SORT_DIR)/README.md; do \
+		$(CPL) "$$f" "$(1),SRC/SORT/$$(basename "$$f")" && \
+		$(OS9ATTR_TEXT) "$(1),SRC/SORT/$$(basename "$$f")" || exit 1; \
+	done
+	$(CPL) $(SORT_DIR)/os9.mak $(1),SRC/SORT/makefile
+	$(OS9ATTR_TEXT) $(1),SRC/SORT/makefile
 	tr '\r' '\n' <$(KMAKE_DEFAULT) | \
 		sed -e 's/^CC = cc$$/CC = cc1/' -e 's/^LINK = cc$$/LINK = cc1/' \
 		    -e 's/ -r=$$(RDIR) / -r /' \
