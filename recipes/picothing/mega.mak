@@ -205,6 +205,22 @@ RECIPE_DEPS += $(MROFF_CMDS) $(MROFF_INPUTS) $(MROFF_PAGES) \
                $(MROFF_DIR)/clib/man.index $(MROFF_DIR)/clib/man.help \
                $(MROFF_DIR)/mroff/mroff.mdoc
 
+# OS-9 Kermit, from the nitros9-apps checkout, is cross-built with c3 and goes
+# in CMDS.  Its source goes in SRC/KERMIT with its documentation and Read.Me,
+# which asks that they travel together, and its os9.mak as the makefile that
+# builds it on the target against KLibc.  Its manual also goes in TEXT/DOCS as
+# kermit.docs, where man finds it.
+KERMIT_DIR = $(NITROS9_APPS_DIR)/kermit
+KERMIT = $(KERMIT_DIR)/kermit
+KERMIT_INPUTS = $(wildcard $(KERMIT_DIR)/*.[ch]) $(KERMIT_DIR)/Makefile \
+                $(KERMIT_DIR)/os9.mak $(KERMIT_DIR)/kermit.doc \
+                $(KERMIT_DIR)/Read.Me
+
+$(KERMIT): $(KERMIT_INPUTS)
+	$(MAKE) -C $(KERMIT_DIR) --no-print-directory NITROS9DIR=$(NITROS9DIR) kermit
+
+RECIPE_DEPS += $(KERMIT) $(KERMIT_INPUTS)
+
 # MicroEMACS, from the nitros9-apps checkout, ships as source too, to be built on
 # the target with uemacs.mak (its own makefiles are for a host and for cc).  That
 # builds it for two terminals, so both back ends are sized here: CoCo control
@@ -326,6 +342,18 @@ define RECIPE_INSTALL
 		$(CPL) "$(MROFF_DIR)/clib/$$f" "$(1),TEXT/CLIB/MAN/$$f" && \
 		$(OS9ATTR_TEXT) "$(1),TEXT/CLIB/MAN/$$f" || exit 1; \
 	done
+	$(OS9COPY) $(KERMIT) $(1),CMDS/kermit
+	$(OS9ATTR_EXEC) $(1),CMDS/kermit
+	$(MAKDIR) $(1),SRC/KERMIT
+	@for f in $(KERMIT_DIR)/*.c $(KERMIT_DIR)/*.h $(KERMIT_DIR)/kermit.doc \
+		  $(KERMIT_DIR)/Read.Me; do \
+		$(CPL) "$$f" "$(1),SRC/KERMIT/$$(basename "$$f")" && \
+		$(OS9ATTR_TEXT) "$(1),SRC/KERMIT/$$(basename "$$f")" || exit 1; \
+	done
+	$(CPL) $(KERMIT_DIR)/os9.mak $(1),SRC/KERMIT/makefile
+	$(OS9ATTR_TEXT) $(1),SRC/KERMIT/makefile
+	$(CPL) $(KERMIT_DIR)/kermit.doc $(1),TEXT/DOCS/kermit.docs
+	$(OS9ATTR_TEXT) $(1),TEXT/DOCS/kermit.docs
 	tr '\r' '\n' <$(KMAKE_DEFAULT) | \
 		sed -e 's/^CC = cc$$/CC = cc1/' -e 's/^LINK = cc$$/LINK = cc1/' \
 		    -e 's/ -r=$$(RDIR) / -r /' \
