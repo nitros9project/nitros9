@@ -157,18 +157,19 @@ AR_SRC = $(COCOC_SRC)/Source/Archiver/AR
 
 # ed, the line editor from the nitros9-apps checkout, is cross-built here with
 # c3 and goes in CMDS ready to run.  Its source goes in SRC/ED too, to be
-# built on the target with ed.mak and cc1: its Makefile is the host's, and its
-# OS-9 scripts do not link.  Only the sources and README go, not the objects a
-# host build leaves beside them.
+# built on the target with cc1, by its os9.mak (installed as the makefile) or
+# its compile, makelib and makeed scripts.  Only the sources, scripts and
+# README go, not the objects a host build leaves beside them.
 ED_DIR = $(NITROS9_APPS_DIR)/ed
 ED = $(ED_DIR)/ed
 ED_INPUTS = $(wildcard $(ED_DIR)/*.[ch]) $(ED_DIR)/Makefile
-ED_SRC_INPUTS = $(wildcard $(ED_DIR)/*.[ch]) $(ED_DIR)/README
+ED_SRC_INPUTS = $(wildcard $(ED_DIR)/*.[ch]) $(ED_DIR)/README \
+                $(ED_DIR)/compile $(ED_DIR)/makelib $(ED_DIR)/makeed
 
 $(ED): $(ED_INPUTS)
 	$(MAKE) -C $(ED_DIR) --no-print-directory NITROS9DIR=$(NITROS9DIR) ed
 
-RECIPE_DEPS += $(ED) $(ED_SRC_INPUTS) ../ed.mak
+RECIPE_DEPS += $(ED) $(ED_SRC_INPUTS) $(ED_DIR)/os9.mak
 
 # Carl Kreider's public-domain C tools, from the nitros9-apps checkout, are
 # cross-built with c3 and go in CMDS ready to run.  Each one's source goes in
@@ -313,7 +314,7 @@ define RECIPE_INSTALL
 		$(CPL) "$$f" "$(1),SRC/ED/$$(basename "$$f")" && \
 		$(OS9ATTR_TEXT) "$(1),SRC/ED/$$(basename "$$f")" || exit 1; \
 	done
-	$(CPL) ../ed.mak $(1),SRC/ED/makefile
+	$(CPL) $(ED_DIR)/os9.mak $(1),SRC/ED/makefile
 	$(OS9ATTR_TEXT) $(1),SRC/ED/makefile
 	@for t in $(KREIDER_TOOLS); do \
 		d=$(KREIDER_DIR)/$$t; s="$(1),SRC/$$(echo $$t | tr a-z A-Z)"; \
