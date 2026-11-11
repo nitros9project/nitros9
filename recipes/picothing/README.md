@@ -146,6 +146,14 @@ only. The software is:
   `man mroff` shows mroff's own manual, from `/TEXT/DOCS`. The `/SRC`
   copies link against KLibc, so build it first; `make` then links each
   with `rlink`.
+- **Kermit** — OS-9 Kermit 21.5, public-domain file transfer over a serial
+  line, from the same `nitros9-apps` checkout: ready to run in `/CMDS`
+  (cross-built with c3), with its source, manual and `Read.Me` in
+  `/SRC/KERMIT`; `man kermit` shows the manual. On the console, run
+  `kermit -r` or `kermit -s file` and drive the transfer from the terminal's
+  own Kermit; `kermit -l /n1 ...` uses a DriveWire virtual serial channel
+  instead. `chd /dd/src/kermit; make` builds it with `cc1` against KLibc,
+  so build KLibc first.
 - **KLibc** — Carl Kreider's C library, a Microware-compatible replacement
   for `clib.l`, as source in `/SRC/KLIBC` (from `nitros9-languages/ccompiler/klibc`),
   with its headers added to `/DEFS`. Its makefiles need Tim Kientzle's
