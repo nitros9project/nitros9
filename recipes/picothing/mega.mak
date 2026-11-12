@@ -16,6 +16,15 @@
 # channel: in the bootfile on Level 2, in /Modules on Level 1.
 MEGA = 1
 
+# $(call files,patterns): the files matching the shell patterns, as
+# $(wildcard) gives, less any name containing a space.  Such names are the
+# "name 2.c" copies a synced folder (iCloud Drive, for one) leaves beside the
+# real file.  make would split one into words that name no file and stop with
+# "No rule to make target", and the install loops would copy it to the disk.
+files = $(shell for f in $(1); do \
+          case "$$f" in (*' '*) ;; (*) test -e "$$f" && echo "$$f" ;; esac; \
+        done)
+
 # The image is a whole drive, with one 512 MiB partition for each master
 # descriptor /I0, /I1 and so on in IDE_PARTS: 4 GiB for the eight on
 # Level 2, 1 GiB for the two on Level 1.  The system goes on partition 0,
@@ -57,7 +66,7 @@ ifneq ($(LEVEL),2)
 BASIC09_NOT_HERE += waveform
 endif
 BASIC09_SAMPLES = $(filter-out $(addprefix $(BASIC09_DIR)/samples/,$(BASIC09_NOT_HERE)), \
-                  $(wildcard $(BASIC09_DIR)/samples/*))
+                  $(call files,$(BASIC09_DIR)/samples/*))
 
 $(MODDIR)/basic09: $(BASIC09_DIR)/basic09_$(BASIC09_CPU) | $(MODDIR)
 	$(CP) $< $@
@@ -83,10 +92,10 @@ $(BASIC09_DIR)/gfx2:
 CCOMPILER_DIR ?= $(LANGUAGES)/ccompiler
 CCOMPILER_DSK = $(CCOMPILER_DIR)/CCompiler.dsk
 CCOMPILER_INPUTS = $(CCOMPILER_DIR)/Makefile $(CCOMPILER_DIR)/defsfile \
-                   $(wildcard $(CCOMPILER_DIR)/*.asm) \
-                   $(wildcard $(CCOMPILER_DIR)/defs/*) \
-                   $(wildcard $(CCOMPILER_DIR)/lib/*) \
-                   $(wildcard $(CCOMPILER_DIR)/sources/*)
+                   $(call files,$(CCOMPILER_DIR)/*.asm) \
+                   $(call files,$(CCOMPILER_DIR)/defs/*) \
+                   $(call files,$(CCOMPILER_DIR)/lib/*) \
+                   $(call files,$(CCOMPILER_DIR)/sources/*)
 
 $(CCOMPILER_DSK): $(CCOMPILER_INPUTS)
 	$(MAKE) -C $(CCOMPILER_DIR) --no-print-directory \
@@ -162,8 +171,8 @@ AR_SRC = $(COCOC_SRC)/Source/Archiver/AR
 # README go, not the objects a host build leaves beside them.
 ED_DIR = $(NITROS9_APPS_DIR)/ed
 ED = $(ED_DIR)/ed
-ED_INPUTS = $(wildcard $(ED_DIR)/*.[ch]) $(ED_DIR)/Makefile
-ED_SRC_INPUTS = $(wildcard $(ED_DIR)/*.[ch]) $(ED_DIR)/README \
+ED_INPUTS = $(call files,$(ED_DIR)/*.[ch]) $(ED_DIR)/Makefile
+ED_SRC_INPUTS = $(call files,$(ED_DIR)/*.[ch]) $(ED_DIR)/README \
                 $(ED_DIR)/compile $(ED_DIR)/makelib $(ED_DIR)/makeed
 
 $(ED): $(ED_INPUTS)
@@ -178,7 +187,7 @@ RECIPE_DEPS += $(ED) $(ED_SRC_INPUTS) $(ED_DIR)/os9.mak
 KREIDER_DIR = $(NITROS9_APPS_DIR)/kreider
 KREIDER_TOOLS = uniq cb ppc dgrep lb
 KREIDER_CMDS = $(foreach t,$(KREIDER_TOOLS),$(KREIDER_DIR)/$(t)/$(t))
-KREIDER_INPUTS = $(wildcard $(KREIDER_DIR)/*/*.[ch] $(KREIDER_DIR)/*/*.doc \
+KREIDER_INPUTS = $(call files,$(KREIDER_DIR)/*/*.[ch] $(KREIDER_DIR)/*/*.doc \
                  $(KREIDER_DIR)/*/*.hlp $(KREIDER_DIR)/*/Makefile \
                  $(KREIDER_DIR)/*/os9.mak)
 
@@ -195,9 +204,9 @@ RECIPE_DEPS += $(KREIDER_CMDS) $(KREIDER_INPUTS)
 # mroff's own manual in TEXT/DOCS.
 MROFF_DIR = $(NITROS9_APPS_DIR)/mroff
 MROFF_CMDS = $(MROFF_DIR)/mroff/mroff $(MROFF_DIR)/man/man
-MROFF_INPUTS = $(wildcard $(MROFF_DIR)/*/*.[ch] $(MROFF_DIR)/*/Makefile \
+MROFF_INPUTS = $(call files,$(MROFF_DIR)/*/*.[ch] $(MROFF_DIR)/*/Makefile \
                $(MROFF_DIR)/*/os9.mak)
-MROFF_PAGES = $(filter-out %/man.index %/man.help,$(wildcard $(MROFF_DIR)/clib/*))
+MROFF_PAGES = $(filter-out %/man.index %/man.help,$(call files,$(MROFF_DIR)/clib/*))
 
 $(MROFF_CMDS): $(MROFF_INPUTS)
 	$(MAKE) -C $(MROFF_DIR) --no-print-directory NITROS9DIR=$(NITROS9DIR)
@@ -213,7 +222,7 @@ RECIPE_DEPS += $(MROFF_CMDS) $(MROFF_INPUTS) $(MROFF_PAGES) \
 # kermit.docs, where man finds it.
 KERMIT_DIR = $(NITROS9_APPS_DIR)/kermit
 KERMIT = $(KERMIT_DIR)/kermit
-KERMIT_INPUTS = $(wildcard $(KERMIT_DIR)/*.[ch]) $(KERMIT_DIR)/Makefile \
+KERMIT_INPUTS = $(call files,$(KERMIT_DIR)/*.[ch]) $(KERMIT_DIR)/Makefile \
                 $(KERMIT_DIR)/os9.mak $(KERMIT_DIR)/kermit.doc \
                 $(KERMIT_DIR)/Read.Me
 
@@ -227,7 +236,7 @@ RECIPE_DEPS += $(KERMIT) $(KERMIT_INPUTS)
 # builds it on the target with cc1.
 SORT_DIR = $(NITROS9_APPS_DIR)/sort
 SORT = $(SORT_DIR)/sort
-SORT_INPUTS = $(wildcard $(SORT_DIR)/*.[ch]) $(SORT_DIR)/Makefile \
+SORT_INPUTS = $(call files,$(SORT_DIR)/*.[ch]) $(SORT_DIR)/Makefile \
               $(SORT_DIR)/os9.mak $(SORT_DIR)/README.md
 
 $(SORT): $(SORT_INPUTS)
@@ -244,7 +253,7 @@ UEMACS_SRC = $(NITROS9_APPS_DIR)/uemacs
 # Only the sources and documents: a host build of the checkout leaves objects
 # named .r, which the target's make would take as up to date and then fail to
 # link.
-UEMACS_INPUTS = $(wildcard $(UEMACS_SRC)/*.[ch]) $(UEMACS_SRC)/README \
+UEMACS_INPUTS = $(call files,$(UEMACS_SRC)/*.[ch]) $(UEMACS_SRC)/README \
                 $(UEMACS_SRC)/uemacs.doc $(UEMACS_SRC)/uemacs.hlp
 
 # The C compiler ships as its own OS-9 disk; dsave its CMDS, LIB, DEFS and
@@ -287,7 +296,7 @@ define RECIPE_INSTALL
 	done
 	$(MAKDIR) $(1),SRC
 	$(MAKDIR) $(1),SRC/AR
-	@for f in $(AR_SRC)/*; do \
+	@for f in $(call files,$(AR_SRC)/*); do \
 		test "$$(basename "$$f")" = Makefile && continue; \
 		$(CPL) "$$f" "$(1),SRC/AR/$$(basename "$$f")" && \
 		$(OS9ATTR_TEXT) "$(1),SRC/AR/$$(basename "$$f")"; \
@@ -323,6 +332,7 @@ define RECIPE_INSTALL
 		$(MAKDIR) "$$s" || exit 1; \
 		for f in "$$d"/*.c "$$d"/*.h "$$d"/*.doc "$$d"/*.hlp; do \
 			test -f "$$f" || continue; \
+			case "$$f" in *' '*) continue ;; esac; \
 			$(CPL) "$$f" "$$s/$$(basename "$$f")" && \
 			$(OS9ATTR_TEXT) "$$s/$$(basename "$$f")" || exit 1; \
 		done; \
@@ -336,6 +346,7 @@ define RECIPE_INSTALL
 		$(MAKDIR) "$$s" || exit 1; \
 		for f in "$$d"/*.c "$$d"/*.h; do \
 			test -f "$$f" || continue; \
+			case "$$f" in *' '*) continue ;; esac; \
 			$(CPL) "$$f" "$$s/$$(basename "$$f")" && \
 			$(OS9ATTR_TEXT) "$$s/$$(basename "$$f")" || exit 1; \
 		done; \
@@ -359,7 +370,7 @@ define RECIPE_INSTALL
 	$(OS9COPY) $(KERMIT) $(1),CMDS/kermit
 	$(OS9ATTR_EXEC) $(1),CMDS/kermit
 	$(MAKDIR) $(1),SRC/KERMIT
-	@for f in $(KERMIT_DIR)/*.c $(KERMIT_DIR)/*.h $(KERMIT_DIR)/kermit.doc \
+	@for f in $(call files,$(KERMIT_DIR)/*.[ch]) $(KERMIT_DIR)/kermit.doc \
 		  $(KERMIT_DIR)/Read.Me; do \
 		$(CPL) "$$f" "$(1),SRC/KERMIT/$$(basename "$$f")" && \
 		$(OS9ATTR_TEXT) "$(1),SRC/KERMIT/$$(basename "$$f")" || exit 1; \
@@ -371,7 +382,7 @@ define RECIPE_INSTALL
 	$(OS9COPY) $(SORT) $(1),CMDS/sort
 	$(OS9ATTR_EXEC) $(1),CMDS/sort
 	$(MAKDIR) $(1),SRC/SORT
-	@for f in $(SORT_DIR)/*.c $(SORT_DIR)/*.h $(SORT_DIR)/README.md; do \
+	@for f in $(call files,$(SORT_DIR)/*.[ch]) $(SORT_DIR)/README.md; do \
 		$(CPL) "$$f" "$(1),SRC/SORT/$$(basename "$$f")" && \
 		$(OS9ATTR_TEXT) "$(1),SRC/SORT/$$(basename "$$f")" || exit 1; \
 	done
@@ -384,12 +395,12 @@ define RECIPE_INSTALL
 	$(CPL) $(1).make.default $(1),SYS/make.default
 	$(OS9ATTR_TEXT) $(1),SYS/make.default
 	$(RM) $(1).make.default
-	@for h in $(KLIBC_SRC)/defs/*.h; do \
+	@for h in $(call files,$(KLIBC_SRC)/defs/*.h); do \
 		$(CPL) -r "$$h" "$(1),DEFS/$$(basename "$$h")" && \
 		$(OS9ATTR_TEXT) "$(1),DEFS/$$(basename "$$h")" || exit 1; \
 	done
 	$(MAKDIR) $(1),SRC/UEMACS
-	@for f in $(UEMACS_SRC)/*.[ch] $(UEMACS_SRC)/README $(UEMACS_SRC)/uemacs.doc \
+	@for f in $(call files,$(UEMACS_SRC)/*.[ch]) $(UEMACS_SRC)/README $(UEMACS_SRC)/uemacs.doc \
 		$(UEMACS_SRC)/uemacs.hlp; do \
 		n=$$(basename "$$f"); \
 		case "$$n" in ueansi.c|uecoco.c) continue ;; esac; \
