@@ -71,10 +71,10 @@ Two streams share the link:
 the pointer.
 
 **Colours are palette-register indices** (0–15 on CoCo3; widen for the Pico).
-`Palette` maps a register to an actual colour value. Each window has its own
-foreground and background register, as on a CoCo 3: set by `DWSet`, changed by
-`FColor`/`BColor` while it is the `Select` target, and used both for drawing and
-for its text (see *B*).
+`Palette` maps a register to an actual colour value. Each window (and each
+overlay) has its own foreground and background register, as on a CoCo 3: set by
+`DWSet`/`OWSet`, changed by `FColor`/`BColor` while it is the `Select` target,
+and used both for drawing and for its text (see *B*).
 
 ---
 
@@ -82,12 +82,12 @@ for its text (see *B*).
 
 | ESC | Name | Params (bytes) | Video-Pico action |
 |-----|------|----------------|--------------------|
-| `1B 20` | DWSet | 8: id, type, colStart, rowStart, width, height, foreClr, backClr | Create/redefine device window `id` of `type` (screen mode) at the char-grid position/size, in colours `foreClr` on `backClr` (palette registers). `type` is framed and ignored. A window that will not fit the panel is **clamped, not rejected**; the guest reads the actual geometry back (see below). |
+| `1B 20` | DWSet | 8: id, type, colStart, rowStart, width, height, foreClr, backClr | Create/redefine device window `id` of `type` (screen mode) at the char-grid position/size, in colours `foreClr` on `backClr` (palette registers). `type` is framed and ignored. A window that will not fit the panel is **clamped, not rejected**; the guest reads the actual geometry back (see below). Redefining a window forgets its overlays. |
 | `1B 21` | Select | 1: id | Make window `id` the **output target** — where text and graphics go. It does NOT change what is on screen. `id 0` = root = the physical panel. |
 | `1B 26` | DWShow | 1: id | **Pico-Thing addition:** make window `id` the one **on screen**. |
-| `1B 22` | OWSet | 7: saveSw, colStart, rowStart, width, height, foreClr, backClr | Open an overlay window. **Framed but currently inert.** |
-| `1B 23` | OWEnd | 0 | Close the overlay. **Framed but currently inert.** |
-| `1B 24` | DWEnd | 0 | Close the target window; if it was on screen, the root is shown. |
+| `1B 22` | OWSet | 7: saveSw, colStart, rowStart, width, height, foreClr, backClr | Open an overlay inside the target window; it takes the window's output until closed. See *Overlay windows* below. |
+| `1B 23` | OWEnd | 0 | Close the target window's innermost overlay, restoring what it covered if `saveSw` was on. |
+| `1B 24` | DWEnd | 0 | Close the target window and forget its overlays; if it was on screen, the root is shown. |
 | `1B 25` | CWArea | 4: colStart, rowStart, width, height | Set the working area inside the window (reversible: `DWSet` restores the whole window). `VID.Info` reports it. |
 
 `type` selects the screen mode. The CoCo3 values (CoWin's table at `L07F9`)
@@ -123,6 +123,42 @@ step but every field is shifted by one.
 save the area under the overlay so that `OWEnd` can restore it. Unlike `DWSet`
 there is no screen type and no border; the overlay shares its parent's screen.
 
+### Overlay windows (`OWSet` / `OWEnd`)
+
+As CoCo 3 GrfDrv has them (`grfdrv.asm` `L046A`, `L053A`), which is what
+DynaStar's menus and help panels need:
+
+- An overlay opens **inside the `Select` target** and becomes where that
+  window's output goes: cursor addressing (`$02`), clear (`$0C`), the erases,
+  scrolling, `CWArea`, `VID.Info` and the `ESC [ 18 t` size query are all
+  relative to it. Its cursor starts at home; closing it returns the window's
+  output, and cursor, to what was beneath.
+- **Overlays nest**; `OWEnd` closes the innermost. Each window keeps its own
+  stack: `Select`ing another window and back finds the overlay still current.
+  `DWSet` and `DWEnd` forget a window's overlays.
+- `colStart`/`rowStart` are measured from the **window's** corner (not the
+  overlay beneath, and ignoring `CWArea`), as GrfDrv does. An overlay that does
+  not fit is **clamped** to the window, as `DWSet` is to the panel (GrfDrv
+  refuses with an error; this link has no error channel); read `VID.Info` to
+  see what was built.
+- **`saveSw` non-zero**: the cells under the overlay are saved, the overlay is
+  cleared in its own colours, and `OWEnd` puts the saved cells back exactly.
+  **`saveSw` zero**: neither, as on a CoCo 3 — the overlay opens on what is
+  there and its text stays after `OWEnd`.
+- `foreClr`/`backClr` are the overlay's colours. It inherits graphics
+  protection and inverse from its window. **Its text is always opaque**
+  (whatever `TCharSw` says for the window): an overlay is there to cover. It
+  may be switched with `TCharSw` once open.
+- **Text is saved, not pixels.** The graphics plane belongs to no window; the
+  overlay's opaque text covers a drawing without changing it, so closing the
+  overlay brings the drawing back. Graphics drawn *while* an overlay is open
+  stay after it closes (on a CoCo 3 the save would remove them).
+- Limits: 12 overlays open at once across all windows; the saves use spare
+  window-store slots in PSRAM (9). A 13th `OWSet` is refused and its `OWEnd`
+  closes nothing (the pair stays balanced). With no slot to save into (or no
+  PSRAM) the overlay still opens and works, and `OWEnd` clears its area in the
+  colours beneath instead of restoring it. `status` on the Pico counts both.
+
 **Window identity — Pico-Thing divergence from CoCo3 (deliberate).** On CoCo3
 window identity rides on the device path (`/w1`…`/w7`) and never reaches the byte
 stream. The Pico-Thing link is a single stateless pipe with no per-path window
@@ -131,8 +167,8 @@ take a leading `id` byte (guest-chosen id space, no allocation protocol; `DWSet`
 is re-definable — same id, new geometry). `id 0` is the root = the physical panel,
 so `Select 0` returns to it. This lets a guest switch between long-lived *sibling*
 windows (multiple text screens / shells), which a pure nesting stack cannot
-express. Overlays (`OWSet`/`OWEnd`) would nest on the current window and carry no
-id (they are not implemented yet). The extra `id` byte and the divergence are
+express. Overlays (`OWSet`/`OWEnd`) nest on the current window and carry no
+id. The extra `id` byte and the divergence are
 noted in the firmware framing table.
 
 **`Select` and `DWShow` are separate on purpose.** A driver selects a window
@@ -289,7 +325,7 @@ extreme pixels at the top, bottom, left and right.
 | `1B 36` | DWProtSw | 1: on/off | Window protect on/off. **Graphics only:** off lets drawing leave the window (coordinates still measure from its corner); text always stays inside, since wrap and scroll are defined by the window. |
 | `1B 39` | GCSet | 2: group, buffer | Set the graphics (mouse) cursor sprite from a buffer. |
 | `1B 3A` | Font | 2: group, buffer | Select the text font from a buffer (a **loadable** face, not a firmware index). |
-| `1B 3C` | TCharSw | 1: on/off | Transparent characters on/off, **per window**: on, a cell's background shows the graphics plane instead of `BColor`. Windows start transparent (a Pico-Thing default; a CoCo 3 starts opaque). |
+| `1B 3C` | TCharSw | 1: on/off | Transparent characters on/off, **per window**: on, a cell's background shows the graphics plane instead of `BColor`. Windows start transparent (a Pico-Thing default; a CoCo 3 starts opaque); overlays start opaque. |
 | `1B 3D` | Bold | 1: on/off | Bold text on/off. |
 | `1B 3F` | PropSw | 1: on/off | Proportional spacing on/off. **Accepted but inert:** proportional text is a separate text layer, not a flag on this cell grid (cursor, wrap, scroll, the dirty map and the parked window screens are all column-indexed, and a variable-width glyph has no column). A guest that needs it is a design conversation, not a missing case. |
 
