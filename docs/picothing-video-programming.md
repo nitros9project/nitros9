@@ -24,7 +24,12 @@ Level 2 mega images; C and assembly programs write the same bytes to the path.
   Switching windows switches the text, not the drawing.
 - **Colours are 16 palette registers, shared by every window**, loaded with
   CoCo 3 6-bit RGB values. On a CoCo 3 each screen has its own palette,
-  shared by the windows on it.
+  shared by the windows on it. Each window (and each overlay) has its own
+  foreground and background register, set by `DWSet` and changed by `Color`.
+  Text takes its colours through the palette, as CoCo 3 hardware text does:
+  foreground from registers 8–15, background from 0–7, so changing a palette
+  register recolours text already on screen. The default palette is CoWin's,
+  and the root window starts white on black.
 - **The eight windows are the eight devices** `/W0`–`/W7`. All of them cover
   the whole panel; F1–F8 show them. A program writes to its own window
   whether or not it is on screen.
@@ -37,12 +42,12 @@ except where noted.
 | Area | GFX2 calls | Notes |
 |---|---|---|
 | Drawing | `SetDPtr`, `Point`, `Line`, `Box`, `Bar`, `Circle`, `FCircle`, `Ellipse`, `FEllipse`, `Arc`, `Fill`, `Draw` | `Fill` is a 4-connected flood fill from the draw pointer. |
-| Colour | `Color`, `Palette`, `DefCol` | 16 registers, shared by all windows. |
+| Colour | `Color`, `Palette`, `DefCol` | 16 registers, shared by all windows. The foreground and background `Color` sets belong to the window, and its text uses them. |
 | Pattern and mix | `Pattern`, `Logic` (`OFF`, `AND`, `OR`, `XOR`) | Mixing combines with the graphics plane, not with the text over it. A pattern tile can be any size. |
 | Buffers | `DefBuff`, `KillBuff`, `Get`, `Put`, `GPLoad` | Buffers live on the video Pico (2 MB). Pixels are RGB332, one byte each; see *Image and font formats* below. |
 | Graphics cursor | `GCSet`, `PutGC` | The pointer follows the mouse on screen by itself. |
 | Text | `CurHome`, `CurXY`, `CurOn`, `CurOff`, the cursor moves, `ErLine`, `ErEOLine`, `ErEOWndw`, `Clear`, `CrRtn`, `Bell`, `ReVOn`, `ReVOff`, `InsLin`, `DelLin`, `TCharSw`, `BoldSw`, `Font` | |
-| Windows | `CWArea`, `DWProtSw` | `DWProtSw` off lets drawing leave the window; text always stays inside. |
+| Windows | `CWArea`, `DWProtSw`, `OWSet`, `OWEnd` | `DWProtSw` off lets drawing leave the window; text always stays inside. Overlays differ from a CoCo 3: one that does not fit is clamped, not refused; its text is always opaque; only text is saved, not pixels; at most 12 are open at once; and with nowhere to save, `OWEnd` clears the overlay's area instead of restoring it. |
 | Sound | `Tone`, `Bell` | One voice. `Tone` returns when the note ends. |
 | Keyboard | `INPUT`, `GET`, `ONMOUSE` with signal 0 | See *Input* below. |
 | Status | `SS.Ready`, `SS.ScSiz`, `SS.ScTyp`, `SS.EOF`, `SS.SSig`, `SS.Relea`, `SS.Tone` | `SS.ScTyp` always reports type 2 (80-column text). `SS.ScSiz` always reports 128×30, after a `CWArea` too. |
@@ -53,7 +58,6 @@ These are read and dropped, so they do no harm, but they have no effect.
 
 | GFX2 call | Why |
 |---|---|
-| `OWSet`, `OWEnd` | Overlay windows are not built. Text goes to the window underneath. |
 | `Border` | The panel has no border; it is active edge to edge. |
 | `ScaleSw` | Coordinates are always panel pixels. |
 | `PropSw` | The text is a fixed grid of cells; proportional text would need a different text layer. |
