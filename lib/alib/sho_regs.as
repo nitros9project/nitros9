@@ -2,7 +2,7 @@
 ;;;
 ;;; Display the 6809 registers to the standard error.
 ;;;
-;;; Dependencies: BIN2HEX, BIN_HEX, PUTS
+;;; Dependencies: BIN2HEX, BIN_HEX, FPUTC, FPUTS
 ;;;
 ;;; Entry:  None.
 ;;;

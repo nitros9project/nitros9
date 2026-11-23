@@ -2,14 +2,17 @@
 ;;;
 ;;; Decimal to binary conversion routine.
 ;;;
-;;; Dependencies: BIN_ASC
+;;; Dependencies: DECTAB$, IS_DIGIT, IS_TERMIN
 ;;;
 ;;; Entry:   X = The ASCII decimal string terminated with a space, comma,
-;;;              carriage return, or null.
+;;;              carriage return, or null. A leading minus sign gives the
+;;;              two's complement of the value.
+;;;          U = The caller's data area, which holds the one-byte sign flag.
 ;;;
 ;;; Exit:    D = The binary value.
-;;;          Y = The address of the terminator or error character.
-;;;         CC = Carry set an error occurred (too large, or not numeric.)
+;;;          Y = The address of the terminator, or the address after the
+;;;              error character.
+;;;         CC = Carry set if an error occurred (too large, or not numeric).
 ;;;
 
                     section   .bss

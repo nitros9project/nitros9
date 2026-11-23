@@ -2,7 +2,7 @@
 ;;;
 ;;; Convert a date to a string.
 ;;;
-;;; Dependencies: BIN_ASC
+;;; Dependencies: BIN_DEC
 ;;;
 ;;; Entry:   X = The address of the 6-byte binary date/time.
 ;;;          Y = The buffer that holds the ASCII representation.

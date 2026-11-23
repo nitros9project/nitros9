@@ -2,6 +2,8 @@
 ;;;
 ;;; Print a decimal number to the standard output.
 ;;;
+;;; Dependencies: BIN_DEC, PUTS
+;;;
 ;;; Entry:   D = The value to print.
 ;;;
 ;;; Error:   B = A non-zero error code.

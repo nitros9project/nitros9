@@ -2,6 +2,8 @@
 ;;;
 ;;; Parse a sign bit terminated string.
 ;;;
+;;; Dependencies: STRHCPY, STRHLEN
+;;;
 ;;; Entry:   X = The address of the sign bit terminated string.
 ;;;          Y = The buffer for the null-terminated string.
 ;;;

@@ -2,6 +2,8 @@
 ;;;
 ;;; Print a hexadecimal number to the standard output.
 ;;;
+;;; Dependencies: BIN_HEX, PUTS
+;;;
 ;;; Entry:   D = The value to print.
 ;;;
 ;;; Error:   B = A non-zero error code.

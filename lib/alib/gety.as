@@ -2,6 +2,8 @@
 ;;;
 ;;; Read a single word from the standard input
 ;;;
+;;; Dependencies: FGETY
+;;;
 ;;; Entry:  None
 ;;;
 ;;; Exit:    Y = The read value.
