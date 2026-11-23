@@ -4,15 +4,16 @@
 ;;;
 ;;; Dependencies: DECTAB$, IS_DIGIT, IS_TERMIN
 ;;;
-;;; Entry:   X = The ASCII decimal string terminated with a space, comma,
-;;;              carriage return, or null. A leading minus sign gives the
-;;;              two's complement of the value.
+;;; Entry:   X = An ASCII string of 1 to 5 decimal digits terminated with a
+;;;              space, comma, carriage return, or null. A leading minus sign
+;;;              gives the two's complement of the value.
 ;;;          U = The caller's data area, which holds the one-byte sign flag.
 ;;;
 ;;; Exit:    D = The binary value.
 ;;;          Y = The address of the terminator, or the address after the
 ;;;              error character.
-;;;         CC = Carry set if an error occurred (too large, or not numeric).
+;;;         CC = Carry set if an error occurred (too large, or not numeric),
+;;;              with D zero.
 ;;;
 
                     section   .bss
@@ -42,7 +43,7 @@ decbn3              lbsr      IS_TERMIN           valid terminator?
 
 ok                  tsta                          length = 0?
                     beq       error               yes, error
-                    cmpa      #6                  more than 6 chars?
+                    cmpa      #5                  more than 5 digits?
                     bhi       error               yes, error
 
                     ldx       3,s                 get start of string again
@@ -76,8 +77,8 @@ decbn6              leay      2,Y                 next entry
                     clr       ,s+                 clean up and clear carry
                     bra       exit
 
-error               clr       0,s                 force data = 0
-                    clr       1,s
+error               clr       1,s                 force data = 0
+                    clr       2,s
                     com       ,s+                 clean up and set carry
 
 exit                tfr       x,y                 end of string/error char
