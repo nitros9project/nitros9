@@ -196,7 +196,7 @@ endif
 
 CMDS_DISK = $(CMDS) $(CMDS_MERGED)
 
-SHELLMODS = shellplus echo iniz link load save unlink
+SHELLMODS = shellplus echo iniz link load save
 UTILPAK1  = attr copy date del deldir dir display list makdir mdir \
             merge mfree procs rename tmode unlink
 
