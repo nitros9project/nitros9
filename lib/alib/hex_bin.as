@@ -10,8 +10,9 @@
 ;;; Exit:    D = The binary value.
 ;;;          Y = The terminator or error character position.
 ;;;
-;;; Error:   B = A non-zero error code.
-;;;         CC = Carry flag set to indicate error (too large, non-numeric).
+;;; Error:   D = Zero.
+;;;         CC = Carry flag set to indicate error (too large, non-numeric, or
+;;;              no digits).
 
                     section   .text
 

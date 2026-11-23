@@ -4,7 +4,8 @@
 ;;;
 ;;; Entry:   B = The binary value to convert.
 ;;;
-;;; Exit:    D = Two-byte hexadecimal digits.
+;;; Exit:    A = The ASCII hexadecimal digit for the high four bits.
+;;;          B = The ASCII hexadecimal digit for the low four bits.
 
                     section   .text
 
@@ -12,11 +13,11 @@ BIN2HEX:            pshs      b
                     lsrb                          get msn
                     lsrb
                     lsrb
-                    lsrb                          fall through to convert msn and return
-                    bsr       ToHex
+                    lsrb
+                    bsr       ToHex               convert msn
                     tfr       b,a                 1st digit in A
                     puls      b                   get lsn
-                    andb      #%00001111          keep msn
+                    andb      #%00001111          keep lsn
 
 ToHex               addb      #'0                 convert to ascii
                     cmpb      #'9

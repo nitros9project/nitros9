@@ -2,6 +2,8 @@
 ;;;
 ;;; Test if a character is a hexadecimal digit from 0-9, a-f, or A-F.
 ;;;
+;;; Dependencies: IS_DIGIT
+;;;
 ;;; Entry:   B = The character to test.
 ;;;
 ;;; Exit:   CC = Zero is 1 if the character is a hexadecimal digit; otherwise,

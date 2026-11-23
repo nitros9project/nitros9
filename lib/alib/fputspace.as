@@ -2,6 +2,8 @@
 ;;;
 ;;; Prints a space to a device.
 ;;;
+;;; Dependencies: FPUTC
+;;;
 ;;; Entry:   A = The path to print to.
 ;;;
 ;;; Error:   B = A non-zero error code.

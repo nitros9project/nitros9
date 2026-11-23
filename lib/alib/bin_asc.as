@@ -1,6 +1,6 @@
 ;;; BIN_ASC
 ;;;
-;;; Binary word to ASCII string conversion.
+;;; Binary word to a string of 16 base-2 digits ("0" and "1").
 ;;;
 ;;; Entry:   D = The binary value to convert.
 ;;;          X = The address of a 17-byte buffer for 16 binary digits

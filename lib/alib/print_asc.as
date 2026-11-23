@@ -2,6 +2,8 @@
 ;;;
 ;;; Print a binary number to the standard output.
 ;;;
+;;; Dependencies: BIN_ASC, PUTS
+;;;
 ;;; Entry:   D = The value to print.
 ;;;
 ;;; Error:   B = A non-zero error code.
