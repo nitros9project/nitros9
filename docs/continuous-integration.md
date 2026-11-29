@@ -202,12 +202,13 @@ suite separately measures global resource stability around balanced work.
 Run just these native contracts (without the 1,000-cycle module stress) with:
 
 ```sh
-make -C recipes/coco3/module_group_mame_test check-kernel CPU=6809 \
+make -B -C recipes/coco3/module_group_mame_test check-kernel CPU=6809 \
   MAME_ROMPATH=/path/to/roms
-make -C recipes/coco3/module_group_mame_test check-kernel CPU=6309 \
+make -B -C recipes/coco3/module_group_mame_test check-kernel CPU=6309 \
   MODDIR=.mods-6309 DSKIMAGE=l2_kernel_6309.dsk MAME_ROMPATH=/path/to/roms
 ```
 
-Separate module directories and disk names avoid reusing the other CPU's
-cached binaries. Focused runs have a 120-second emulator/wall limit and keep
+The forced rebuild also refreshes shared boot artifacts when switching CPU;
+separate module directories and disk names retain both CPU builds. The host
+requires the matching kernel CPU banner, not just a CPU label in the JSON. Focused runs have a 120-second emulator/wall limit and keep
 console, command, binary report, and result JSON in `.kernel-test-<cpu>`.

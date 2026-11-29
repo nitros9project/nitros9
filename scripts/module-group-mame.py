@@ -93,6 +93,7 @@ def main():
     (root/'command.json').write_text(json.dumps(command,indent=2)+'\n')
     with (root/'mame.log').open('w') as log:subprocess.run(command,stdout=log,stderr=subprocess.STDOUT,check=True,timeout=(120 if a.kernel_only else 3600))
     console=(root/'console.log').read_bytes();(root/'console.txt').write_bytes(console.replace(b'\r',b'\n'))
+    assert ('NitrOS-9/'+a.cpu).encode() in console, ('wrong kernel CPU',a.cpu)
     required=(b'KERNELCONTRACTPASS',marker.encode()) if a.kernel_only else (b'KERNELCONTRACTPASS',b'MODULEGROUPPASS',b'MULTIPROCESSPASS',b'RESOURCELEAKPASS',b'RUNTIMEGROUPSPASS')
     assert all(item in console for item in required),('guest regression failed',str(root/'console.txt'))
     spec=importlib.util.spec_from_file_location('runtime_evidence',ROOT/'scripts/module-runtime-evidence.py')
