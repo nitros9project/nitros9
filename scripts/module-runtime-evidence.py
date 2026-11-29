@@ -73,3 +73,22 @@ def resources(data, cycles):
         for key in ('metrics', 'dat', 'links', 'paths'):
             assert state[key] == baseline[key], ('resource leak', state['sequence'], key, baseline[key], state[key])
     return dict(cycles=cycles, checkpoints=states, baseline=baseline['metrics'])
+
+
+def kernel_contracts(data):
+    """Level Two native probe: 12-byte header and two 512-byte descriptors."""
+    assert len(data) == 1036, ('incomplete kernel contract evidence', len(data))
+    assert data[:4] == b'KCP1', 'invalid kernel contract evidence'
+    word = lambda offset: int.from_bytes(data[offset:offset+2], 'big')
+    cycles, memory, paths, size = (word(n) for n in (4, 6, 8, 10))
+    assert cycles == memory == paths == 16, ('missing kernel cycles', cycles, memory, paths)
+    assert 0 < size < 0x6000 and size % 256 == 0, ('invalid baseline size', size)
+    before, after = data[12:524], data[524:]
+    assert before[0] == after[0] and before[0] != 0, 'process identity changed'
+    assert before[7] == after[7] == size//256, 'page count not restored'
+    assert before[0x40:0x50] == after[0x40:0x50], 'DAT mappings not restored'
+    assert before[0x30:0x40] == after[0x30:0x40], 'local paths not restored'
+    assert all(before[0x30:0x34]) and before[0x34:0x40] == bytes(12), 'unexpected initial paths'
+    return dict(memory_cycles=memory, path_cycles=paths, data_bytes=size,
+                pid=before[0], paths=list(after[0x30:0x40]),
+                dat=[int.from_bytes(after[n:n+2], 'big') for n in range(0x40, 0x50, 2)])

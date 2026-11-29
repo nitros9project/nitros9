@@ -77,3 +77,26 @@ class OwnershipEvidenceTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class KernelContractEvidenceTests(unittest.TestCase):
+    def packet(self):
+        header=b'KCP1'+(16).to_bytes(2,'big')*3+(0x800).to_bytes(2,'big')
+        descriptor=bytearray(512)
+        descriptor[0]=7; descriptor[7]=8
+        descriptor[0x30:0x34]=bytes([1,2,3,4])
+        descriptor[0x40:0x50]=bytes(range(16))
+        return header+descriptor+descriptor
+
+    def test_complete_native_cycles(self):
+        result=runtime.kernel_contracts(self.packet())
+        self.assertEqual(result['memory_cycles'],16)
+        self.assertEqual(result['path_cycles'],16)
+
+    def test_missing_cycles_or_changed_resources_fail(self):
+        for offset in (0,5,7,9,11,524,524+7,524+0x34,524+0x40):
+            with self.subTest(offset=offset):
+                data=bytearray(self.packet());data[offset]^=1
+                with self.assertRaises(AssertionError):runtime.kernel_contracts(data)
+        for data in (b'',self.packet()[:-1],self.packet()+b'x'):
+            with self.assertRaises(AssertionError):runtime.kernel_contracts(data)
