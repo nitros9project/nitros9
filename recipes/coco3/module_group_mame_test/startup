@@ -1,3 +1,4 @@
+kerncheck
 groupcheck
 multiproc
 leakcheck
