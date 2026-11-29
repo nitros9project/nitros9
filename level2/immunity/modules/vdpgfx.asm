@@ -1164,9 +1164,8 @@ VdpOe3              ldd       3,s
 * working area, 8 pixels per text column and per row (0-319 or 0-639 for a
 * full 40 or 80 column screen, 0-191 vertically). X is scaled by 3/4 to the
 * 6-pixel columns, Y is used as is, so drawings line up with the text.
-* Points outside the working area are not drawn, a line with an end
-* outside it is ignored (no line clipping yet), boxes and bars are clipped
-* to the working area.
+* Points outside the working area are not drawn; lines, boxes and bars are
+* clipped to it.
 ********************************************************************
 * VdpFg: A = the foreground colour (low nibble)
 VdpFg
@@ -1241,21 +1240,262 @@ OpPoint
                     leas      V9CB,s
 VdpPt9              rts
 
-* OpLine: LINE from the draw pointer to V9.GX,GY in the foreground colour.
+* VdpMulDiv: D = A, X = B, Y = C (unsigned, B <= C, C > 0) -> D = A*B/C,
+* truncated. A 32-bit product, then a 16-step shift-and-subtract division
+* (the quotient fits 16 bits because B <= C). Preserves X and Y.
+*   Stack: 0 step counter, 1-4 product (1 = MSB), 5 A, 7 B, 9 C.
+VdpMulDiv
+                    pshs      d,x,y
+                    leas      -5,s
+                    lda       6,s
+                    ldb       8,s
+                    mul
+                    std       3,s       ; alo*Blo
+                    lda       5,s
+                    ldb       7,s
+                    mul
+                    std       1,s       ; ahi*Bhi
+                    lda       6,s
+                    ldb       7,s
+                    mul                 ; alo*Bhi
+                    addd      2,s
+                    std       2,s
+                    bcc       VdpMd1
+                    inc       1,s
+VdpMd1              lda       5,s
+                    ldb       8,s
+                    mul                 ; ahi*Blo
+                    addd      2,s
+                    std       2,s
+                    bcc       VdpMd2
+                    inc       1,s
+VdpMd2              lda       #16
+                    sta       0,s
+                    ldd       1,s       ; remainder = high word of the product
+VdpMd3              lsl       4,s
+                    rol       3,s
+                    rolb
+                    rola                ; remainder:low word << 1
+                    bcs       VdpMd4    ; 17-bit remainder: certainly >= C
+                    cmpd      9,s
+                    blo       VdpMd5
+VdpMd4              subd      9,s
+                    inc       4,s       ; quotient bit
+VdpMd5              dec       0,s
+                    bne       VdpMd3
+                    ldd       3,s       ; quotient
+                    leas      11,s
+                    rts
+
+* VdpIntp: Y = {pa, qa, pb, qb, bb}, five signed words: the point P (pa,pb)
+* and Q (qa,qb) of a line, and a boundary value bb of the b axis lying
+* between pb and qb. D = the a coordinate where the line crosses b = bb:
+*   pa + (qa-pa)*(bb-pb)/(qb-pb)
+* Preserves X and Y.
+VdpIntp
+                    pshs      x
+                    clr       ,-s       ; sign of qa-pa
+                    ldd       2,y
+                    subd      0,y
+                    bpl       VdpIp1
+                    inc       ,s
+                    coma
+                    comb
+                    addd      #1
+VdpIp1              pshs      d         ; |qa-pa|
+                    ldd       8,y
+                    subd      4,y
+                    bpl       VdpIp2
+                    coma
+                    comb
+                    addd      #1
+VdpIp2              tfr       d,x       ; |bb-pb|
+                    ldd       6,y
+                    subd      4,y
+                    bpl       VdpIp3
+                    coma
+                    comb
+                    addd      #1        ; |qb-pb|
+VdpIp3              pshs      y
+                    tfr       d,y
+                    ldd       2,s       ; |qa-pa|
+                    lbsr      VdpMulDiv
+                    puls      y         ; now 0,s |qa-pa|  2,s sign
+                    tst       2,s
+                    beq       VdpIp4
+                    coma
+                    comb
+                    addd      #1
+VdpIp4              addd      0,y       ; + pa
+                    leas      3,s
+                    puls      x,pc
+
+* VdpOut: Y = a point (x, y). A = its outcode: 1 left (x < 0), 2 right
+* (x > xmax), 4 top (y < 0), 8 bottom (y > ymax). Only called by
+* VdpClipLn: xmax and ymax are at 2,s and 4,s on entry. Clobbers B.
+VdpOut
+                    clr       ,-s       ; the code; xmax now at 3,s, ymax at 5,s
+                    ldd       ,y
+                    bpl       VdpOt1
+                    inc       ,s
+                    bra       VdpOt2
+VdpOt1              cmpd      3,s
+                    ble       VdpOt2
+                    lda       ,s
+                    ora       #2
+                    sta       ,s
+VdpOt2              ldd       2,y
+                    bpl       VdpOt3
+                    lda       ,s
+                    ora       #4
+                    sta       ,s
+                    bra       VdpOt4
+VdpOt3              cmpd      5,s
+                    ble       VdpOt4
+                    lda       ,s
+                    ora       #8
+                    sta       ,s
+VdpOt4              puls      a,pc
+
+* VdpClipLn: X = {x1, y1, x2, y2}, a line in window coordinates (each in
+* -$4000..$3FFF). Cohen-Sutherland: the ends are moved onto the working
+* area's edges. Carry set when no part of the line is inside. Point 1 is
+* always the one moved, so the ends may come back swapped.
+*   Stack: 0 xmax, 2 ymax, 4 code of point 1, 5 code of point 2.
+VdpClipLn
+                    leas      -6,s
+                    lda       V9.AW,u
+                    ldb       #8
+                    mul
+                    subd      #1
+                    std       0,s
+                    lda       V9.AH,u
+                    ldb       #8
+                    mul
+                    subd      #1
+                    std       2,s
+VdpCn1              leay      ,x
+                    lbsr      VdpOut
+                    sta       4,s
+                    leay      4,x
+                    lbsr      VdpOut
+                    sta       5,s
+                    ora       4,s
+                    lbeq      VdpCnOk   ; both inside
+                    lda       4,s
+                    anda      5,s
+                    lbne      VdpCnNo   ; both beyond the same edge
+                    lda       4,s
+                    bne       VdpCn2
+                    ldd       0,x       ; point 1 is inside: swap the ends
+                    ldy       4,x
+                    std       4,x
+                    sty       0,x
+                    ldd       2,x
+                    ldy       6,x
+                    std       6,x
+                    sty       2,x
+                    lda       5,s
+                    sta       4,s
+VdpCn2              leas      -10,s     ; {pa,qa,pb,qb,bb}; xmax 10,s ymax 12,s code 14,s
+                    bita      #$0C
+                    beq       VdpCn4
+                    ldd       0,x       ; top or bottom edge: solve x
+                    std       0,s
+                    ldd       4,x
+                    std       2,s
+                    ldd       2,x
+                    std       4,s
+                    ldd       6,x
+                    std       6,s
+                    lda       14,s
+                    bita      #4
+                    bne       VdpCn3
+                    ldd       12,s      ; bottom: ymax
+                    bra       VdpCn3a
+VdpCn3              ldd       #0        ; top: 0
+VdpCn3a             std       8,s
+                    leay      ,s
+                    lbsr      VdpIntp
+                    std       0,x
+                    ldd       8,s
+                    std       2,x
+                    bra       VdpCn6
+VdpCn4              ldd       2,x       ; left or right edge: solve y
+                    std       0,s
+                    ldd       6,x
+                    std       2,s
+                    ldd       0,x
+                    std       4,s
+                    ldd       4,x
+                    std       6,s
+                    lda       14,s
+                    bita      #1
+                    bne       VdpCn5
+                    ldd       10,s      ; right: xmax
+                    bra       VdpCn5a
+VdpCn5              ldd       #0        ; left: 0
+VdpCn5a             std       8,s
+                    leay      ,s
+                    lbsr      VdpIntp
+                    std       2,x
+                    ldd       8,s
+                    std       0,x
+VdpCn6              leas      10,s
+                    lbra      VdpCn1
+VdpCnOk             leas      6,s
+                    andcc     #$FE
+                    rts
+VdpCnNo             leas      6,s
+                    orcc      #1
+                    rts
+
+* OpLine: LINE from the draw pointer to V9.GX,GY in the foreground colour,
+* clipped to the working area. Coordinates outside -$4000..$3FFF are
+* ignored (they would overflow the clipping arithmetic).
 * The VDP wants the start (DX,DY), the long side (NX) and the short side
 * (NY) as distances, with MAJ (ARG bit 0: the long side is Y) and the
 * directions DIX (bit 2: to the left) and DIY (bit 3: up).
-*   Stack after LEAS -V9CB: 0-14 the block, 15 x2, 17 y2, 19 x1, 21 y1.
+*   Stack: 0-7 the line {x1,y1,x2,y2}; after LEAS -V9CB below: 0-14 the
+*   block, 15 x2, 17 y2, 19 x1, 21 y1 (screen pixels), 23 the line.
 OpLine
-                    ldx       V9.DPX,u
-                    ldy       V9.DPY,u
+                    leas      -8,s
+                    ldd       V9.DPX,u
+                    std       0,s
+                    ldd       V9.DPY,u
+                    std       2,s
+                    ldd       V9.GX,u
+                    std       4,s
+                    ldd       V9.GY,u
+                    std       6,s
+                    ldd       0,s
+                    addd      #$4000
+                    cmpd      #$8000
+                    lbhs      VdpLn9
+                    ldd       2,s
+                    addd      #$4000
+                    cmpd      #$8000
+                    lbhs      VdpLn9
+                    ldd       4,s
+                    addd      #$4000
+                    cmpd      #$8000
+                    lbhs      VdpLn9
+                    ldd       6,s
+                    addd      #$4000
+                    cmpd      #$8000
+                    lbhs      VdpLn9
+                    leax      ,s
+                    lbsr      VdpClipLn
+                    lbcs      VdpLn9    ; nothing inside
+                    ldx       0,s
+                    ldy       2,s
                     lbsr      VdpGPos
-                    bcs       VdpLn9
-                    pshs      x,y       ; start
-                    ldx       V9.GX,u
-                    ldy       V9.GY,u
+                    lbcs      VdpLn9
+                    pshs      x,y       ; start (the line is now at 4,s)
+                    ldx       8,s
+                    ldy       10,s
                     lbsr      VdpGPos
-                    bcs       VdpLn8
+                    lbcs      VdpLn8
                     pshs      x,y       ; end
                     leas      -V9CB,s
                     ldd       19,s
@@ -1305,10 +1545,11 @@ VdpLn5              ldd       #0
                     sta       14,s
                     leax      ,s
                     lbsr      VdpExec
-                    leas      V9CB+8,s
+                    leas      V9CB+16,s
                     rts
 VdpLn8              leas      4,s
-VdpLn9              rts
+VdpLn9              leas      8,s
+                    rts
 
 * VdpClX / VdpClY: D = signed window X / Y -> D clamped to the working
 * area (0 .. width-1 / height-1, in CoCo 3 pixels)
