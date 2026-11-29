@@ -686,9 +686,11 @@ V9GpLen             clr       <V9.St,u
 * point); Line, Box and Bar leave it where it was.
 V9Draw              cmpa      #$50
                     lbeq      V9Circ    ; circle has two parameter bytes
+                    cmpa      #$51
+                    beq       V9DrA     ; ellipse: four bytes, like the others
                     cmpa      #$4B
                     lbhi      V9Dr0     ; $4c-$4F: not supported here yet
-                    sta       <V9.St,u  ; the command, while the parameters arrive
+V9DrA               sta       <V9.St,u  ; the command, while the parameters arrive
                     ldb       #2        ; hbx LBX
                     leax      V9Dr1,pcr
                     lbra      GChar
