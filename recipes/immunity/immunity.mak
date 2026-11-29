@@ -75,6 +75,8 @@ endif
 # SSFM=1 adds /V9, a text screen on the SuperSprite-FM+ (V9958): 40x24 or
 # 80x24 (SSFM_COLS=40|80), true lower case. CLEAR/SHIFT-CLEAR switch
 # between it and the VDG screens (start a shell with "shell i=/v9&").
+# SSFM=3 is SSFM=1 with /V9 as a bitmap screen (G4 256x192 for 40 columns,
+# G6 512x192 for 80) and 16 colours per character (vdpgfx.asm).
 # SSFM_MPI=1 when the board is jumpered to $FF58-$FF5E (MPI/MultiPack),
 # 0 for $FF78-$FF7E (Y-cable module). SSFM_SLOTSW=1 also selects the
 # board's MPI slot around every VDP access (needed when the board is in
@@ -97,8 +99,10 @@ SSFMDEV =
 AFLAGS_VDG += -DUSEV9=$(SSFM_COLS)
 else ifeq ($(SSFM),1)
 SSFMDEV = ssv9.dw
+else ifeq ($(SSFM),3)
+SSFMDEV = ssv9.dw
 else
-$(error Unsupported SSFM "$(SSFM)"; use SSFM=0, 1 or 2)
+$(error Unsupported SSFM "$(SSFM)"; use SSFM=0, 1, 2 or 3)
 endif
 else
 AFLAGS_SSFM =
@@ -282,14 +286,14 @@ $(MODDIR)/cohr.io: $(L2PMD)/cohr.asm | $(MODDIR)
 	$(AS) $(AFLAGS) $< $(ASOUT)$@ $(HIRES_FLAGS) $(AFLAGS_SSFM)
 $(MODDIR)/co42.io: $(L2PMD)/cohr.asm $(L2PMD)/co42font.asm | $(MODDIR)
 	$(AS) $(AFLAGS) $< $(ASOUT)$@ $(HIRES_FLAGS) -DUSECO42=1 $(AFLAGS_SSFM)
-$(MODDIR)/cohr.io $(MODDIR)/co42.io: ssfm.asm vdp9958.asm vdpfont.asm
+$(MODDIR)/cohr.io $(MODDIR)/co42.io: ssfm.asm vdp9958.asm vdpgfx.asm vdpfont.asm
 
 # ---------------------------------------------------------------------------
 # Module variants
 
 $(MODDIR)/covdg.io: covdg.asm | $(MODDIR)
 	$(AS) $(AFLAGS) $< $(ASOUT)$@ -DALLCAPS=$(UPPERCASE) $(AFLAGS_SSFM)
-$(MODDIR)/covdg.io: ssfm.asm vdp9958.asm vdpfont.asm
+$(MODDIR)/covdg.io: ssfm.asm vdp9958.asm vdpgfx.asm vdpfont.asm
 
 # V9958 text screen descriptor (-DCOLS=40 or 80)
 $(MODDIR)/ssv9.dw: v9win.asm | $(MODDIR)
