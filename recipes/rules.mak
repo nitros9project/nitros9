@@ -209,6 +209,7 @@ $(MODDIR)/%: $(OBJDIR)/%.o | $(MODDIR)
 # NOS9MAJ=1
 # NOS9MIN=1
 # NOS9RC=1
+# NOS9DATE=2026-11-29
 # NOS9SUFFIX=
 -include $(NITROS9DIR)/release_$(PORT)
 
@@ -242,7 +243,8 @@ buildinfo:
 	fi; \
 	COMMITHASH="$$(git rev-parse --short HEAD)"; \
 	BRANCHNAME="$$(git branch --show-current)"; \
-	echo " fcc !$${BUILDDATE} ($${COMMITHASH} - $${BRANCHNAME})!" > buildinfo;
+	echo " fcc !$${BUILDDATE} ($${COMMITHASH} - $${BRANCHNAME})!" > buildinfo; \
+	printf ' fcc " %s"\n' "$(if $(strip $(NOS9DATE)),$(NOS9DATE),$${BUILDDATE})" > "builddate";
 
 STDCMDS = asm attr backup bawk binex build cmp copy date dcheck debug \
 	ded deiniz del deldir devs dir dirsort disasm display dmode dsave \

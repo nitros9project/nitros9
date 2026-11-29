@@ -91,12 +91,17 @@ show a release-candidate line below the version:
 
 ```sh
 make -C recipes/coco3/floppy clean
-make -C recipes/coco3/floppy NOS9VER=3 NOS9MAJ=4 NOS9MIN=0 NOS9RC=1
+make -C recipes/coco3/floppy NOS9VER=3 NOS9MAJ=4 NOS9MIN=0 NOS9RC=1 NOS9DATE=2026-11-29
 ```
 
 This displays `NitrOS-9/6809 Level 2 v3.4.0`, followed by
-`Release candidate 1` and the machine name. Omit `NOS9RC` (or set it to zero)
+`Release candidate 1 2026-11-29` and the machine name. Omit `NOS9RC` (or set it to zero)
 for a final release, which displays `Official release` on the second line.
+The status line includes a date for both RC and final releases. Set
+`NOS9DATE=YYYY-MM-DD` to pin the release date; when omitted, the date comes
+from `SOURCE_DATE_EPOCH` if set, otherwise the last commit date. It does
+not use the current clock.
+
 An optional `NOS9SUFFIX` is appended to the first-line version only when
 `NOS9RC=0`.
 
