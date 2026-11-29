@@ -114,8 +114,10 @@ OSStr               equ       *
                     fcc       /Level /
                     fcb       '0+Level
                     ifne      NOS9VER
-                    fcc       / V/
+                    fcc       / v/
+                    ifgt      NOS9VER/10
                     fcb       '0+(NOS9VER/10)
+                    endc
                     fcb       '0+(NOS9VER%10)
                     fcc       /./
                     ifgt      NOS9MAJ/10
@@ -123,12 +125,27 @@ OSStr               equ       *
                     endc
                     fcb       '0+(NOS9MAJ%10)
                     fcc       /./
-                    ifgt      NOS9MAJ/10
+                    ifgt      NOS9MIN/10
                     fcb       '0+(NOS9MIN/10)
                     endc
                     fcb       '0+(NOS9MIN%10)
+                    ifne      NOS9RC
+                    fcb       C$CR,C$LF
+                    fcc       /Release candidate /
+                    ifgt      NOS9RC/10
+                    fcb       '0+(NOS9RC/10)
+                    endc
+                    fcb       '0+(NOS9RC%10)
                     else
-                    fcc       "-DEV"
+                    ifne      NOS9SUFFIX
+                    use       buildsuffix
+                    endc
+                    fcb       C$CR,C$LF
+                    fcc       /Official release/
+                    endc
+                    else
+                    fcb       C$CR,C$LF
+                    fcc       /Development version/
                     endc
                     fcb       0
 
