@@ -149,17 +149,7 @@ FSendShutDownIrqs   orcc      #IntMasks ; shut down IRQ's
                     ldb       R$B,u     ; get signal code
                     bne       FSendTarget ; not a kill signal, skip ahead
                     ldb       #E$PrcAbt ; get error 228
-                  IFNE    H6309   ; begin conditional assembly for H6309
-                    oim       #Condem,P$State,y condem process
-FSendTarget         aim       #^Suspend,P$State,y take process out of suspend state
-                  ELSE
-                    lda       P$State,y ; load A from P$State,y
-                    ora       #Condem   ; merge #Condem into A
-                    sta       P$State,y ; store A at P$State,y
-FSendTarget         lda       P$State,y ; load A from P$State,y
-                    anda      #^Suspend ; mask A with #^Suspend
-                    sta       P$State,y ; store A at P$State,y
-                  ENDC
+FSendTarget         equ       *
                     lda       <P$Signal,y ; already have a pending signal?
                     beq       FSendSigDesc ; nope, go on
                     deca                ; is it a wakeup signal?
@@ -169,7 +159,26 @@ FSendTarget         lda       P$State,y ; load A from P$State,y
                     puls      cc,a,y,u,pc ; return
 
 * Update sleeping process queue
-FSendSigDesc        stb       P$Signal,y ; save signal code in descriptor
+* Validate pending signals before mutating state. A rejected kill must not
+* condemn the recipient, and a rejected send must not clear Suspend.
+FSendSigDesc        tst       R$B,u     ; accepted kill request?
+                    bne       FSendAccepted
+                  IFNE    H6309
+                    oim       #Condem,P$State,y
+                  ELSE
+                    lda       P$State,y
+                    ora       #Condem
+                    sta       P$State,y
+                  ENDC
+FSendAccepted       equ       *
+                  IFNE    H6309
+                    aim       #^Suspend,P$State,y
+                  ELSE
+                    lda       P$State,y
+                    anda      #^Suspend
+                    sta       P$State,y
+                  ENDC
+                    stb       P$Signal,y ; save accepted signal code in descriptor
                     ldx       #(D.SProcQ-P$Queue) ; get pointer to sleeping process queue
                   IFNE    H6309   ; begin conditional assembly for H6309
                     clrd                ; faster than 2 memory clears

@@ -4,7 +4,7 @@
 calls, without a C compiler or library. They run on the actual Level Two
 kernel on 6809 and native 6309 through the module-group MAME recipe.
 
-Eight rounds run four child cases each (32 children):
+Eight rounds run nine child cases each (72 children):
 
 1. A child installs an intercept, acknowledges readiness, and blocks in an
    empty classic PipeMan read. S$Wake must leave that read blocked and must
@@ -26,11 +26,40 @@ Eight rounds run four child cases each (32 children):
    S$Wake must resume it without invoking the intercept. The remaining sleep
    count must be nonzero, and the child acknowledges the wake and exits 23.
 
+The five pending-signal cases extend these delivery checks:
+
+| Case | Initially pending | Further sends and expected result | Child result |
+| --- | --- | --- | --- |
+| 5 | User signal 128 | User 129 returns E$USigP; 128 remains pending | Intercept 128 once; exit 41 |
+| 6 | User signal 128 | Wake returns E$USigP; 128 remains pending | Intercept 128 once; exit 41 |
+| 7 | Queued wake | Another wake coalesces; user 128 replaces it successfully | Intercept 128 once; exit 41 |
+| 8 | Queued wake | Kill replaces it; later user/wake/kill requests return E$USigP without replacing the accepted kill | E$PrcAbt (228) |
+| 9 | User signal 128 | Kill returns E$USigP and must not condemn the child | Intercept 128 once; exit 41 |
+
+A wake that activates a sleeper is consumed immediately. The fixture first
+activates the child, then queues another wake while it remains ready but
+unscheduled. Descriptor reads verify that this second wake is actually pending.
+The parent uses priority 255 while the child has priority 1 for the collision
+sequence. Every pending value is checked before and after further sends;
+no test assumes that two fast sends happened before delivery. The parent's
+original priority is restored before allowing the child to run and is also
+checked in the final evidence. The child checks its intercept count again
+after an acknowledgment handshake, detecting duplicate delivery.
+
+## Rejected-kill regression
+
+The Level Two F$Send implementation formerly set Condem and cleared Suspend
+before checking the pending-signal slot. A kill rejected with E$USigP could
+therefore condemn a process anyway. State changes now happen only after
+pending-signal validation succeeds. The native regression fails against the
+old kernel at case 9; accepted kill still maps to E$PrcAbt and bypasses the
+intercept. Level One's separate implementation is unchanged.
+
 Every child is reaped once, followed by E$NoChld on an additional wait.
 F$GPrDsc must reject the reaped child's ID before the next fork. Independent
 pipe pairs must repeatedly reuse parent paths 4 and 5. The parent's before
 and after descriptor snapshots must retain its PID, empty child chain, and
-local paths. Active global path-descriptor counts must also match, checking
+local paths and priority. Active global path-descriptor counts must also match, checking
 that private pipe paths from terminated children did not remain allocated.
 This measures active descriptors, not every descriptor's reference count.
 
@@ -43,9 +72,9 @@ Polling is bounded; it does not measure exact delivery latency or fairness.
 
 ## Evidence and running
 
-A 1,162-byte report contains a version header, round count, active path counts,
-32 case/PID/status records, and two Level Two process descriptors. The host
-requires the complete report, all expected statuses/cases, matching kernel CPU
+A 1,466-byte version-2 report contains a version header, round count, active path counts,
+72 case/PID/status/last-result/pending records, and two Level Two process descriptors. The host
+requires the complete report, all expected statuses, collision results, and pending values, matching kernel CPU
 banner, and final completion markers. Mutation tests reject malformed reports,
 missing/reordered cases, invalid PIDs/statuses, resource changes, and truncation.
 
@@ -65,7 +94,6 @@ runs keep console, disk, report, and result JSON in `.signal-test-<cpu>` and
 have 120-second emulator and wall limits. The fixture enables classic
 PipeMan and runs against private disk copies.
 
-This covers one signal at a time, child processes owned by the sender, and
-Level Two/classic PipeMan. It does not cover pending-signal collisions,
-signal broadcast, permissions across user IDs, nested intercepts, write-side
+This exercises the kernel's single pending-signal slot for child processes
+owned by the sender on Level Two/classic PipeMan. It does not cover signal broadcast, permissions across user IDs, nested intercepts, write-side
 interruption, named PipeMan, Level One, or physical hardware.

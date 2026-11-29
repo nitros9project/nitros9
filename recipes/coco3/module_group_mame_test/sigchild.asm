@@ -21,6 +21,8 @@ start               lda       ,x
                     cmpa      #'n'
                     beq       ready
                     leax      intercept,pcr
+                    cmpa      #'p'
+                    beq       install
                     cmpa      #'i'
                     beq       install
                     leax      fatalintercept,pcr
@@ -39,11 +41,38 @@ ready               lda       #'R'
                     cmpx      #0
                     lbeq      fail
                     lda       mode,u
+                    cmpa      #'p'
+                    beq       pendingdone
                     cmpa      #'w'
                     lbne      fail
                     lda       #'W'
                     lbsr      token
                     ldb       #23
+                    os9       F$Exit
+pendingdone         lda       event,u
+                    cmpa      #$80
+                    lbne      fail
+                    lda       count,u
+                    cmpa      #1
+                    lbne      fail
+                    lda       #'P'
+                    lbsr      token
+                    leax      byte,u
+                    ldy       #1
+                    clra
+                    os9       I$Read
+                    lbcs      fail
+                    cmpy      #1
+                    lbne      fail
+                    lda       byte,u
+                    cmpa      #'G'
+                    lbne      fail
+                    lda       count,u
+                    cmpa      #1
+                    lbne      fail
+                    lda       #'D'
+                    lbsr      token
+                    ldb       #41
                     os9       F$Exit
 nohandler           leax      byte,u
                     ldy       #1

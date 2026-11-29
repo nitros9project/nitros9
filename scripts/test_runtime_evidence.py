@@ -103,18 +103,20 @@ class SignalContractEvidenceTests(unittest.TestCase):
         descriptor=bytearray(512);descriptor[0]=5
         descriptor[0x30:0x34]=bytes([2,1,1,4])
         records=bytearray()
-        for n in range(32):
-            case=n%4+1
-            records+=bytes([case,4,(37,129,228,23)[case-1],1])
-        return b'SGP1\x00\x08'+b'\x00\x07'*2+records+descriptor+descriptor
+        for n in range(72):
+            case=n%9+1
+            error=0xE9 if case in (5,6,8,9) else 0
+            pending=128 if case in (5,6,7,9) else 228 if case==8 else 0
+            records+=bytes([case,4,(37,129,228,23,41,41,41,228,41)[case-1],1,error,pending])
+        return b'SGP2\x00\x08'+b'\x00\x07'*2+records+descriptor+descriptor
 
     def test_complete_signal_rounds(self):
         result=runtime.signal_contracts(self.packet())
-        self.assertEqual(result['children'],32)
+        self.assertEqual(result['children'],72)
         self.assertEqual(result['rounds'],8)
 
     def test_bad_pid_status_case_and_missing_evidence_fail(self):
-        for offset in (0,5,6,8,10,11,12,13,10+31*4,138,650,650+3,650+0x34):
+        for offset in (0,5,6,8,10,11,12,13,14,15,10+71*6,442,954,954+3,954+10,954+0x34):
             with self.subTest(offset=offset):
                 data=bytearray(self.packet());data[offset]^=1
                 with self.assertRaises(AssertionError):runtime.signal_contracts(data)

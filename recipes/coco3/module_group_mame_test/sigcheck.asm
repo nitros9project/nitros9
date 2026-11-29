@@ -10,7 +10,12 @@ saveout             rmb       1
 child               rmb       1
 kind                rmb       1
 rounds              rmb       1
-recordcount         rmb       1
+recordptr           rmb       2
+parent              rmb       1
+oldprior            rmb       1
+pending             rmb       1
+seenpending         rmb       1
+sendresult          rmb       1
 expected            rmb       1
 stage               rmb       1
 stable              rmb       1
@@ -18,7 +23,7 @@ polls               rmb       1
 statmask            rmb       1
 byte                rmb       1
 report              rmb       10
-records             rmb       128
+records             rmb       432
 before              rmb       P$Size
 after               rmb       P$Size
 scratch             rmb       P$Size
@@ -37,15 +42,16 @@ reportname          fcc       "/dd/signals.bin"
 pipename            fcc       "/pipe"
                     fcb       C$CR
 worker              fcs       /SigChild/
-params              fcb       'i',C$CR,'n',C$CR,'k',C$CR,'w',C$CR
-magic               fcc       /SGP1/
+params              fcb       'i',C$CR,'n',C$CR,'k',C$CR,'w',C$CR,'p',C$CR,'p',C$CR,'p',C$CR,'k',C$CR,'p',C$CR
+magic               fcc       /SGP2/
 passed              fcc       /SIGNALCONTRACTPASS/
                     fcb       C$CR
 passedsize          equ       *-passed
 failed              fcc       /SIGNALCONTRACTFAIL phase /
 failedsize          equ       *-failed
 start               clr       child,u
-                    clr       recordcount,u
+                    leax      records,u
+                    stx       recordptr,u
                     lda       #'0'
                     sta       stage,u
                     leax      reportname,pcr
@@ -61,6 +67,10 @@ start               clr       child,u
                     std       report+6,u
                     leax      before,u
                     lbsr      descriptor
+                    lda       before+P$ID,u
+                    sta       parent,u
+                    lda       before+P$Prior,u
+                    sta       oldprior,u
                     lda       #8
                     sta       rounds,u
 round               lda       #1
@@ -69,6 +79,8 @@ nextcase            lbsr      forkchild
                     lda       #'R'
                     lbsr      receive
                     lda       kind,u
+                    cmpa      #5
+                    lbhs      pendingcase
                     cmpa      #1
                     beq       handled
                     cmpa      #2
@@ -84,17 +96,17 @@ nextcase            lbsr      forkchild
                     lda       #'W'
                     lbsr      receive
                     lda       #23
-                    bra       reaped
+                    lbra      reaped
 killed              ldb       #S$Kill
                     lbsr      send
                     lda       #E$PrcAbt
-                    bra       reaped
+                    lbra      reaped
 unhandled           lda       #SysState
                     lbsr      blocked
                     ldb       #$81
                     lbsr      send
                     lda       #$81
-                    bra       reaped
+                    lbra      reaped
 * Wake alone leaves an empty pipe read blocked and never calls the intercept.
 handled             lda       #SysState
                     lbsr      blocked
@@ -116,6 +128,130 @@ handled             lda       #SysState
                     lda       #'D'
                     lbsr      receive
                     lda       #37
+                    lbra      reaped
+* Parent cannot be displaced by the low-priority child during these sends.
+* Every pending value is checked before and after the second F$Send.
+pendingcase         lda       #TimSleep
+                    lbsr      blocked
+                    lda       child,u
+                    ldb       #1
+                    os9       F$SPrior
+                    lbcs      fail
+                    lda       parent,u
+                    ldb       #255
+                    os9       F$SPrior
+                    lbcs      fail
+                    lda       #'P'
+                    sta       stage,u
+                    lda       kind,u
+                    cmpa      #7
+                    beq       primewake
+                    cmpa      #8
+                    bne       preparesignal
+* Waking a sleeper consumes S$Wake immediately. Queue another wake only
+* after it is active, while this higher-priority parent still holds the CPU.
+primewake           ldb       #S$Wake
+                    lbsr      send
+                    clr       pending,u
+                    lbsr      checkpending
+preparesignal       ldb       #$80
+                    lda       kind,u
+                    cmpa      #7
+                    beq       firstwake
+                    cmpa      #8
+                    bne       firstsignal
+firstwake           ldb       #S$Wake
+firstsignal         stb       pending,u
+                    lbsr      send
+                    lbsr      checkpending
+                    lda       pending,u
+                    cmpa      #S$Wake
+                    bne       choosecollision
+                    ldb       #S$Wake
+                    lbsr      send
+                    lbsr      checkpending
+choosecollision     lda       kind,u
+                    cmpa      #5
+                    beq       seconduser
+                    cmpa      #6
+                    beq       secondwake
+                    cmpa      #7
+                    beq       replacewake
+                    cmpa      #8
+                    beq       killwake
+                    ldb       #S$Kill
+                    bra       rejected
+seconduser          ldb       #$81
+                    bra       rejected
+secondwake          ldb       #S$Wake
+rejected            lbsr      rejectsend
+                    bra       releasechild
+replacewake         ldb       #$80
+                    stb       pending,u
+                    lbsr      send
+                    lbsr      checkpending
+                    bra       releasechild
+killwake            ldb       #S$Kill
+                    lbsr      send
+                    lda       #E$PrcAbt
+                    sta       pending,u
+                    lbsr      checkpending
+* A pending accepted kill is not replaced by later user/wake/kill sends.
+                    ldb       #$81
+                    lbsr      rejectsend
+                    ldb       #S$Wake
+                    lbsr      rejectsend
+                    ldb       #S$Kill
+                    lbsr      rejectsend
+releasechild        lda       parent,u
+                    ldb       oldprior,u
+                    os9       F$SPrior
+                    lbcs      fail
+                    lda       kind,u
+                    cmpa      #8
+                    beq       killedpending
+                    lda       #'P'
+                    lbsr      receive
+                    lda       #'G'
+                    sta       byte,u
+                    leax      byte,u
+                    ldy       #1
+                    lda       datapipe,u
+                    os9       I$Write
+                    lbcs      fail
+                    lda       #'D'
+                    lbsr      receive
+                    lda       #41
+                    lbra      reaped
+killedpending       lda       #E$PrcAbt
+                    lbra      reaped
+rejectsend          lda       child,u
+                    os9       F$Send
+                    lbcc      bad
+                    cmpb      #E$USigP
+                    lbne      bad
+                    stb       sendresult,u
+                    lbsr      checkpending
+                    rts
+checkpending        lda       child,u
+                    leax      scratch,u
+                    os9       F$GPrDsc
+                    lbcs      fail
+                    lda       scratch+P$Signal,u
+                    sta       seenpending,u
+                    cmpa      pending,u
+                    lbne      bad
+                    lda       pending,u
+                    cmpa      #E$PrcAbt
+                    beq       pendingkill
+                    lda       scratch+P$State,u
+                    bita      #Condem+Dead
+                    lbne      bad
+                    rts
+pendingkill         lda       scratch+P$State,u
+                    bita      #Condem
+                    lbeq      bad
+                    rts
 reaped              sta       expected,u
                     lda       #'W'
                     sta       stage,u
@@ -145,7 +281,7 @@ reaped              sta       expected,u
                     lbcs      fail
                     inc       kind,u
                     lda       kind,u
-                    cmpa      #4
+                    cmpa      #9
                     lbls      nextcase
                     dec       rounds,u
                     lbne      round
@@ -173,7 +309,7 @@ copymagic           lda       ,x+
                     ldd       #8
                     std       report+4,u
                     leax      report,u
-                    ldy       #10+128+P$Size*2
+                    ldy       #10+432+P$Size*2
                     lda       outpath,u
                     os9       I$Write
                     lbcs      fail
@@ -187,11 +323,7 @@ copymagic           lda       ,x+
                     lbcs      fail
                     clrb
                     os9       F$Exit
-record              ldb       recordcount,u
-                    lslb
-                    lslb
-                    leax      records,u
-                    abx
+record              ldx       recordptr,u
                     lda       kind,u
                     sta       ,x+
                     lda       child,u
@@ -199,10 +331,16 @@ record              ldb       recordcount,u
                     lda       expected,u
                     sta       ,x+
                     lda       #1
-                    sta       ,x
-                    inc       recordcount,u
+                    sta       ,x+
+                    lda       sendresult,u
+                    sta       ,x+
+                    lda       seenpending,u
+                    sta       ,x+
+                    stx       recordptr,u
                     rts
-forkchild           lda       #'F'
+forkchild           clr       sendresult,u
+                    clr       seenpending,u
+                    lda       #'F'
                     sta       stage,u
                     leax      pipename,pcr
                     lda       #UPDAT.
@@ -417,12 +555,27 @@ fail                lda       child,u
                     beq       diagnose
                     ldb       #S$Kill
                     os9       F$Send
-                    os9       F$Wait
+                    bcc       cleanupwait
+                    cmpb      #E$USigP
+                    bne       cleanupwait
+                    ldx       #2
+                    os9       F$Sleep
+                    lda       child,u
+                    ldb       #S$Kill
+                    os9       F$Send
+cleanupwait         os9       F$Wait
 diagnose            leax      failed,pcr
                     ldy       #failedsize
                     lda       #2
                     os9       I$Write
                     leax      stage,u
+                    ldy       #1
+                    lda       #2
+                    os9       I$Write
+                    lda       kind,u
+                    adda      #'0'
+                    sta       byte,u
+                    leax      byte,u
                     ldy       #1
                     lda       #2
                     os9       I$Write
