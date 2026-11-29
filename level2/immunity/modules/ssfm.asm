@@ -685,9 +685,9 @@ V9GpLen             clr       <V9.St,u
 * instead. Only SetDPtr and LineM move the draw pointer (LineM to the end
 * point); Line, Box and Bar leave it where it was.
 V9Draw              cmpa      #$50
-                    beq       V9Circ    ; circle has two parameter bytes
+                    lbeq      V9Circ    ; circle has two parameter bytes
                     cmpa      #$4B
-                    bhi       V9Dr0     ; $4c-$4F: not supported here yet
+                    lbhi      V9Dr0     ; $4c-$4F: not supported here yet
                     sta       <V9.St,u  ; the command, while the parameters arrive
                     ldb       #2        ; hbx LBX
                     leax      V9Dr1,pcr

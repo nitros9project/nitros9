@@ -1779,7 +1779,7 @@ VdpEl4              ldd       2,s       ; after quadrants 1 and 3: flip Y
                     std       6,s
 VdpEl5              lda       9,s
                     cmpa      #4
-                    blo       VdpEl3    ; (after 4 flips the signs are back)
+                    lblo      VdpEl3    ; (after 4 flips the signs are back)
                     ldd       4,s
                     std       0,s       ; point k becomes the previous one
                     ldd       6,s
@@ -1787,7 +1787,7 @@ VdpEl5              lda       9,s
                     inc       8,s
                     lda       8,s
                     cmpa      #16
-                    bls       VdpEl2
+                    lbls      VdpEl2
                     leas      18,s
                     rts
 
