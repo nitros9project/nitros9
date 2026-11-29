@@ -1451,13 +1451,7 @@ VdpCnNo             leas      6,s
                     rts
 
 * OpLine: LINE from the draw pointer to V9.GX,GY in the foreground colour,
-* clipped to the working area. Coordinates outside -$4000..$3FFF are
-* ignored (they would overflow the clipping arithmetic).
-* The VDP wants the start (DX,DY), the long side (NX) and the short side
-* (NY) as distances, with MAJ (ARG bit 0: the long side is Y) and the
-* directions DIX (bit 2: to the left) and DIY (bit 3: up).
-*   Stack: 0-7 the line {x1,y1,x2,y2}; after LEAS -V9CB below: 0-14 the
-*   block, 15 x2, 17 y2, 19 x1, 21 y1 (screen pixels), 23 the line.
+* clipped to the working area.
 OpLine
                     leas      -8,s
                     ldd       V9.DPX,u
@@ -1468,32 +1462,48 @@ OpLine
                     std       4,s
                     ldd       V9.GY,u
                     std       6,s
-                    ldd       0,s
-                    addd      #$4000
-                    cmpd      #$8000
-                    lbhs      VdpLn9
-                    ldd       2,s
-                    addd      #$4000
-                    cmpd      #$8000
-                    lbhs      VdpLn9
-                    ldd       4,s
-                    addd      #$4000
-                    cmpd      #$8000
-                    lbhs      VdpLn9
-                    ldd       6,s
-                    addd      #$4000
-                    cmpd      #$8000
-                    lbhs      VdpLn9
                     leax      ,s
+                    lbsr      VdpLineW
+                    leas      8,s
+                    rts
+
+* VdpLineW: X = {x1,y1,x2,y2}, a line in window coordinates. Draws it in
+* the foreground colour, clipped to the working area (the block is changed
+* by the clipping). Coordinates outside -$4000..$3FFF are ignored (they
+* would overflow the clipping arithmetic).
+* The VDP wants the start (DX,DY), the long side (NX) and the short side
+* (NY) as distances, with MAJ (ARG bit 0: the long side is Y) and the
+* directions DIX (bit 2: to the left) and DIY (bit 3: up).
+*   Stack after LEAS -V9CB below: 0-14 the block, 15 x2, 17 y2, 19 x1,
+*   21 y1 (screen pixels), 23 the line pointer.
+VdpLineW
+                    ldd       0,x
+                    addd      #$4000
+                    cmpd      #$8000
+                    lbhs      VdpLn9
+                    ldd       2,x
+                    addd      #$4000
+                    cmpd      #$8000
+                    lbhs      VdpLn9
+                    ldd       4,x
+                    addd      #$4000
+                    cmpd      #$8000
+                    lbhs      VdpLn9
+                    ldd       6,x
+                    addd      #$4000
+                    cmpd      #$8000
+                    lbhs      VdpLn9
                     lbsr      VdpClipLn
                     lbcs      VdpLn9    ; nothing inside
-                    ldx       0,s
-                    ldy       2,s
+                    pshs      x         ; the line
+                    ldy       2,x
+                    ldx       0,x
                     lbsr      VdpGPos
-                    lbcs      VdpLn9
-                    pshs      x,y       ; start (the line is now at 4,s)
-                    ldx       8,s
-                    ldy       10,s
+                    lbcs      VdpLn7
+                    pshs      x,y       ; start
+                    ldx       4,s
+                    ldy       6,x
+                    ldx       4,x
                     lbsr      VdpGPos
                     lbcs      VdpLn8
                     pshs      x,y       ; end
@@ -1545,11 +1555,11 @@ VdpLn5              ldd       #0
                     sta       14,s
                     leax      ,s
                     lbsr      VdpExec
-                    leas      V9CB+16,s
+                    leas      V9CB+10,s
                     rts
 VdpLn8              leas      4,s
-VdpLn9              leas      8,s
-                    rts
+VdpLn7              leas      2,s
+VdpLn9              rts
 
 * VdpClX / VdpClY: D = signed window X / Y -> D clamped to the working
 * area (0 .. width-1 / height-1, in CoCo 3 pixels)
@@ -1678,6 +1688,107 @@ VdpRc4              addd      #1
                     rts
 VdpRc8              leas      4,s
 VdpRc9              leas      1,s
+                    rts
+
+* VdpSin: sin(k * 90/16 degrees) * 256, k = 0..16
+VdpSin              fdb       0,25,50,74,98,121,142,162,181,198,213,226,237,245,251,255,256
+
+* OpEllipse: ellipse centred on the draw pointer, radii V9.GX (X) and V9.GY
+* (Y) in window coordinates (Circle passes the same radius in both). Drawn
+* as 64 lines, 16 per quadrant, through VdpLineW, so it is clipped too.
+* For k = 1..16 the offsets (rx*cos, ry*sin) of point k are worked out once
+* and the side k-1 -> k is drawn in the four quadrants by flipping signs.
+*   Stack: 0 previous ox, 2 previous oy, 4 ox, 6 oy, 8 k, 9 quadrant,
+*   10-17 the line given to VdpLineW.
+OpEllipse
+                    ldd       V9.GX,u
+                    bpl       VdpEl0
+                    coma
+                    comb
+                    addd      #1
+                    std       V9.GX,u   ; |rx|
+VdpEl0              ldd       V9.GY,u
+                    bpl       VdpEl1
+                    coma
+                    comb
+                    addd      #1
+                    std       V9.GY,u   ; |ry|
+VdpEl1              leas      -18,s
+                    ldd       V9.GX,u
+                    std       0,s       ; point 0: (rx, 0)
+                    ldd       #0
+                    std       2,s
+                    lda       #1
+                    sta       8,s
+VdpEl2              leay      VdpSin,pcr
+                    ldb       #16
+                    subb      8,s
+                    aslb
+                    ldx       b,y       ; cos k = sin (16-k)
+                    ldy       #256
+                    ldd       V9.GX,u
+                    lbsr      VdpMulDiv
+                    std       4,s       ; ox = rx*cos
+                    leay      VdpSin,pcr
+                    ldb       8,s
+                    aslb
+                    ldx       b,y
+                    ldy       #256
+                    ldd       V9.GY,u
+                    lbsr      VdpMulDiv
+                    std       6,s       ; oy = ry*sin
+                    clr       9,s
+VdpEl3              ldd       V9.DPX,u  ; the side in this quadrant
+                    addd      0,s
+                    std       10,s
+                    ldd       V9.DPY,u
+                    addd      2,s
+                    std       12,s
+                    ldd       V9.DPX,u
+                    addd      4,s
+                    std       14,s
+                    ldd       V9.DPY,u
+                    addd      6,s
+                    std       16,s
+                    leax      10,s
+                    lbsr      VdpLineW
+                    lda       9,s
+                    inc       9,s
+                    bita      #1
+                    bne       VdpEl4
+                    ldd       0,s       ; after quadrants 0 and 2: flip X
+                    coma
+                    comb
+                    addd      #1
+                    std       0,s
+                    ldd       4,s
+                    coma
+                    comb
+                    addd      #1
+                    std       4,s
+                    bra       VdpEl5
+VdpEl4              ldd       2,s       ; after quadrants 1 and 3: flip Y
+                    coma
+                    comb
+                    addd      #1
+                    std       2,s
+                    ldd       6,s
+                    coma
+                    comb
+                    addd      #1
+                    std       6,s
+VdpEl5              lda       9,s
+                    cmpa      #4
+                    blo       VdpEl3    ; (after 4 flips the signs are back)
+                    ldd       4,s
+                    std       0,s       ; point k becomes the previous one
+                    ldd       6,s
+                    std       2,s
+                    inc       8,s
+                    lda       8,s
+                    cmpa      #16
+                    bls       VdpEl2
+                    leas      18,s
                     rts
 
 ********************************************************************

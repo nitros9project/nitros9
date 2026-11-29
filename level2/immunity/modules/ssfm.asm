@@ -342,7 +342,8 @@ V9RevOff
 *   $25 CWArea,
 *   $30 DefColr, $31 Palette, $32 FColor, $33 BColor.
 *   SSFM=3 only: $40-$4B SetDPtr, RSetDPtr, Point, RPoint, Line, RLine,
-*   LineM, RLineM, Box, RBox, Bar, RBar (see V9Draw).
+*   LineM, RLineM, Box, RBox, Bar, RBar, $50 Circle, $51 Ellipse (see
+*   V9Draw). $4C-$4F are swallowed as before.
 * Private commands (not in the manual; $28, $37, $38, $3B and $3E are
 * unused there), parameters are raw bytes (no +$20 offset):
 *   $1B $28 n          CWArea clears the whole window (n <> 0)
@@ -386,9 +387,9 @@ V9Esc               lda       <VD.NChar,u
                     cmpa      #$3E
                     lbeq      V9RPoke
                   IFEQ    SSFM-3
-                    cmpa      #$40      ; $40-$4B: draw pointer, point, line,
-                    blo       V9Ec1     ; box, bar
-                    cmpa      #$4B
+                    cmpa      #$40      ; $40-$51: draw pointer, point, line,
+                    blo       V9Ec1     ; box, bar, circle, ellipse
+                    cmpa      #$51
                     lbls      V9Draw
 V9Ec1
                   ENDC
@@ -677,12 +678,17 @@ V9GpLen             clr       <V9.St,u
                     lbra      V9Swallow
 
                   IFEQ    SSFM-3
+* $1B $51 HBRx LBRx HBRy LBRy: ellipse around the draw pointer (radii).
 * $1B $40-$4B HBX LBX HBY LBY: SetDPtr, Point, Line, LineM, Box, Bar with
 * window coordinates (CoCo 3 pixels); the odd codes (RSetDPtr, RPoint,
 * RLine, RLineM, RBox, RBar) take signed offsets from the draw pointer
 * instead. Only SetDPtr and LineM move the draw pointer (LineM to the end
 * point); Line, Box and Bar leave it where it was.
-V9Draw              sta       <V9.St,u  ; the command, while the parameters arrive
+V9Draw              cmpa      #$50
+                    beq       V9Circ    ; circle has two parameter bytes
+                    cmpa      #$4B
+                    bhi       V9Dr0     ; $4c-$4F: not supported here yet
+                    sta       <V9.St,u  ; the command, while the parameters arrive
                     ldb       #2        ; hbx LBX
                     leax      V9Dr1,pcr
                     lbra      GChar
@@ -697,8 +703,10 @@ V9Dr2               ldd       <VD.NChar,u ; y
                     ldx       <V9.Skip,u ; x
                     pshs      d
                     lda       <V9.St,u
+                    cmpa      #$51      ; ellipse: radii, not offsets
+                    beq       V9Dr2a
                     bita      #1        ; odd code: relative
-                    puls      d         ; (PULS keeps the flags)
+V9Dr2a              puls      d         ; (PULS keeps the flags)
                     beq       V9Dr3
                     addd      <V9.DPY,u
                     pshs      d
@@ -715,6 +723,8 @@ V9Dr3               std       <V9.GY,u
                     beq       V9DrSet   ; setdptr
                     cmpa      #$42
                     beq       V9DrPt    ; point
+                    cmpa      #$50
+                    beq       V9DrEl    ; ellipse (radii in V9.GX, V9.GY)
                     cmpa      #$48
                     bhs       V9DrRc    ; box or Bar
                     leay      OpLine,pcr ; line or LineM
@@ -735,6 +745,28 @@ V9DrRc              leay      OpRect,pcr ; a = $48 box, $4A bar
                     lbsr      VdpDo
                     clrb
                     rts
+V9DrEl              leay      OpEllipse,pcr
+                    lbsr      VdpDo
+                    clrb
+                    rts
+
+* $1B $50 HBR LBR: circle of radius R around the draw pointer
+V9Circ              ldb       #2
+                    leax      V9Ci1,pcr
+                    lbra      GChar
+V9Ci1               ldd       <VD.NChar,u
+                    std       <V9.GX,u
+                    std       <V9.GY,u
+                    bra       V9DrEl
+
+* $1B $4C-$4F: swallow their parameters as before ($4F FFill has none)
+V9Dr0               suba      #$20
+                    leax      V9EscTab,pcr
+                    ldb       a,x
+                    lbeq      V9Nop
+                    clra
+                    clr       <V9.St,u
+                    lbra      V9Swallow
                   ENDC
 
 * $1B $30: default palette
