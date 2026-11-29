@@ -11,6 +11,9 @@
 * that bit at Init, Term, Write, GetStat, SetStat and the select entry.
 *
 * SSFM=1: one extra V9958 screen (/V9, page 0) next to the VDG consoles.
+* SSFM=3: like SSFM=1 (one /V9), but the screen is a bitmap (G4 for 40
+* columns, G6 for 80) drawn by vdpgfx.asm instead of vdp9958.asm, with
+* 16 colours per character. Only the IFEQ SSFM-3 blocks below differ.
 * SSFM=2: every VDG-type console (/Term and /V1../V7) is a V9958 screen,
 * in its own VRAM page, n*$2000 with n = 0 for /Term and 1-7 for /V1-/V7.
 * All screens share one geometry, V9COLS (40 or 80), because the VDP has a
@@ -86,7 +89,11 @@ V9ALL               equ       0
 SSFMDBG             equ       0         1 = route the monitor to the V9958 at INIZ /V9
                   ENDC
 
+                  IFEQ    SSFM-3
+                    use       vdpgfx.asm
+                  ELSE
                     use       vdp9958.asm
+                  ENDC
 
 ********************************************************************
 * Init - entered from the hook at the top of CoVDG's Init, with
@@ -636,6 +643,15 @@ V9Fa
                     ora       ,s+
                     sta       <V9.R7,u
                     lbsr      V9ApplyR7
+                  IFEQ    SSFM-3
+* In a bitmap the colours belong to the pixels: OpSetDW cleared the screen
+* in the old background, so clear it again in the new one.
+                    tst       <V9.Err,u
+                    bne       V9Dc1     ; dwset was refused: leave the screen alone
+                    leay      OpDWCol,pcr
+                    lbsr      VdpDo
+V9Dc1
+                  ENDC
                     clr       <V9.St,u
                     ldd       #1        ; prn3 (border): swallow
                     lbra      V9Swallow
@@ -875,8 +891,12 @@ V9Cursr             clra
                     ldb       <V9.CurY,u
                     addb      #$20
                     std       R$Y,x
+                  IFEQ    SSFM-3
+                    lda       #$20      ; a bitmap has no screen codes: a space
+                  ELSE
                     lda       <V9.CurSv,u
                     adda      #$20      ; screen code back to ASCII
+                  ENDC
                     sta       R$A,x
                     clrb
                     rts

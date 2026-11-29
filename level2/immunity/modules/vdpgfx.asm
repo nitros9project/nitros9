@@ -1,0 +1,1245 @@
+********************************************************************
+* vdpgfx.asm  v1 - V9958 bitmap console for the SuperSprite-FM+ (SSFM=3)
+*
+* DRAFT: lwasm syntax, NOT assembled, NOT tested.
+*
+* Included by ssfm.asm instead of vdp9958.asm when SSFM=3. It offers the
+* same entry points (VdpOpen/Close, VdpMux/Show/Hide, VdpReg, VdpGetAt/
+* PutAt, VdpPalette, VdpSetPal, VdpInitMode, VdpInitPage, VdpSelPage,
+* VdpDo, VdpPutChar and the Op* routines), so ssfm.asm and covdg.asm are
+* unchanged apart from the few IFEQ SSFM-3 blocks in ssfm.asm.
+*
+* Screen modes (V9.Cols comes from the descriptor, as for SSFM=1):
+*   40 columns: G4, 256x192x16, 128 bytes per line, 4 pages of 32K
+*   80 columns: G6, 512x192x16, 256 bytes per line, 2 pages of 64K
+* Characters are 6x8 (the same font as the text modes) = 3 bytes per row
+* in both modes. 40*6 = 240 and 80*6 = 480 pixels, centred with an 8 (G4)
+* or 16 (G6) pixel left margin. 24 rows * 8 = 192 lines (R#9 LN=0).
+*
+* Every character is drawn with its own colours: the current V9.R7
+* (foreground high nibble, background low nibble), or V9.R12 while $1F $24
+* is on, swapped for reverse video. FColor/BColor therefore only change
+* what is printed afterwards, as in CoWin. Palette changes recolour the
+* whole screen at once.
+*
+* The CPU draws the glyphs; scrolling, insert/delete line, clearing and
+* the overlay save/restore are done by the VDP command engine (HMMM,
+* HMMV), the cursor with LMMV in XOR mode (no screen code to save).
+*
+* VRAM: page 0 is the screen. Overlay windows are saved in pixel lines
+* 256 and up (G4: 256-1023, the other 3 pages; G6: 256-511, the upper
+* 64K). A record is one header line (V9HDR bytes written by the CPU at
+* the start of the line) followed by the saved rectangle, 8 lines per
+* text row, copied there with HMMM at X = 0. V9.OvTop and V9.OvEnd hold
+* line numbers (OvTop = 0: no overlay).
+*
+* Not available in this mode: SS.Cursr returns a space as the character
+* under the cursor (a bitmap has no screen codes).
+********************************************************************
+
+                  IFNE    MPI
+VDPDAT              equ       $FF58     port 0: VRAM data
+VDPCMD              equ       $FF59     port 1: status, registers, VRAM address
+VDPPAL              equ       $FF5A     port 2: palette
+VDPIND              equ       $FF5B     port 3: indirect register (R#17)
+VIDMUX              equ       $FF5E     0 = V9958, 1 = MC6847
+                  ELSE
+VDPDAT              equ       $FF78
+VDPCMD              equ       $FF79
+VDPPAL              equ       $FF7A
+VDPIND              equ       $FF7B
+VIDMUX              equ       $FF7E
+                  ENDC
+MPICFG              equ       $FF7F     MPI slot select register
+                    IFNDEF    V9SLOT
+V9SLOT              equ       0
+                  ENDC
+
+V9ROWS              equ       24
+V9R9                equ       $00       R#9: 192 lines, 60 Hz (as the text modes)
+V9R8                equ       $0A       R#8: VR + SPD (sprites off), TP off: colour 0
+*                           is palette entry 0, not transparent
+V9R18               equ       $00       R#18: display adjust (the text modes use $04
+*                           because their picture is narrower)
+V9CWCLR             equ       1         1: CWArea clears the whole window
+V9HDR               equ       13        size of an overlay record header
+V9COL               equ       $51       default colours: 5 (yellow) on 1 (blue)
+V9ALT               equ       $C1       default $1F $24 colours: 12 on 1
+V9FG0               equ       0         colour 0 needs no redirection in the
+*                           graphics modes (see V9R8); keep it 0 here
+V9STRD              equ       1         1: read S#0 when the VDP is closed
+V9CURH              equ       8         cursor height in lines, from the bottom of
+*                           the cell (8 = block, 1 or 2 = underline)
+V9OVL0              equ       256       first pixel line of the overlay save area
+V9CB                equ       15        size of a command block, see VdpCmd
+
+* Scratch for the rectangle routines (the blink-table scratch of
+* vdp9958.asm, unused here): column, row, width, height, destination row.
+V9.QX               equ       V9.T1
+V9.QY               equ       V9.T1+1
+V9.QW               equ       V9.T2
+V9.QH               equ       V9.T2+1
+V9.QD               equ       V9.T4
+* V9.CurSv holds the XOR colour of the cursor while it is drawn, 0 when
+* it is not (it is not a screen code in this mode).
+
+********************************************************************
+* VdpOpen / VdpClose - as in vdp9958.asm
+********************************************************************
+VdpOpen
+                    pshs      a,cc
+                    orcc      #$50
+                    tst       V9.VNest,u
+                    lbne      VdpO1
+                    lda       ,s
+                    anda      #$50
+                    sta       V9.SvCC,u
+                  IFNE    SLOTSW
+                    lda       MPICFG
+                    sta       V9.SvSlot,u
+                    lda       #V9SLOT
+                    sta       MPICFG
+                  ENDC
+VdpO1               inc       V9.VNest,u
+                    lda       ,s
+                    ora       #$50
+                    sta       ,s
+                    puls      cc,a,pc
+
+VdpClose
+                    pshs      a,cc
+                    dec       V9.VNest,u
+                    lbne      VdpC1
+                  IFNE    V9STRD
+                    lda       VDPCMD
+                  ENDC
+                  IFNE    SLOTSW
+                    lda       V9.SvSlot,u
+                    sta       MPICFG
+                  ENDC
+                    lda       ,s
+                    anda      #$AF
+                    ora       V9.SvCC,u
+                    sta       ,s
+VdpC1               puls      cc,a,pc
+
+********************************************************************
+* VdpMux / VdpShow / VdpHide - as in vdp9958.asm
+********************************************************************
+VdpMux
+                    pshs      cc,b
+                    orcc      #$50
+                  IFNE    SLOTSW
+                    ldb       MPICFG
+                    pshs      b
+                    ldb       #V9SLOT
+                    stb       MPICFG
+                  ENDC
+                    sta       VIDMUX
+                  IFNE    SLOTSW
+                    puls      b
+                    stb       MPICFG
+                  ENDC
+                    puls      cc,b,pc
+
+VdpShow             clra
+                    lbra      VdpMux
+VdpHide             lda       #1
+                    lbra      VdpMux
+
+********************************************************************
+* Low-level VDP access (between VdpOpen and VdpClose)
+********************************************************************
+* VdpReg: A = value, B = register number
+VdpReg              sta       VDPCMD
+                    orb       #$80
+                    stb       VDPCMD
+                    rts
+
+* VdpSetWr / VdpSetRd: X = VRAM address, V9.Hi = 4 for the upper 64K.
+* Clobber A,B.
+VdpSetWr
+                    tfr       x,d
+                    pshs      d
+                    lsra
+                    lsra
+                    lsra
+                    lsra
+                    lsra
+                    lsra
+                    ora       V9.Hi,u
+                    sta       VDPCMD
+                    lda       #$8E
+                    sta       VDPCMD    ; r#14
+                    puls      d
+                    stb       VDPCMD
+                    anda      #$3F
+                    ora       #$40
+                    sta       VDPCMD
+                    rts
+
+VdpSetRd
+                    tfr       x,d
+                    pshs      d
+                    lsra
+                    lsra
+                    lsra
+                    lsra
+                    lsra
+                    lsra
+                    ora       V9.Hi,u
+                    sta       VDPCMD
+                    lda       #$8E
+                    sta       VDPCMD
+                    puls      d
+                    stb       VDPCMD
+                    anda      #$3F
+                    sta       VDPCMD
+                    rts
+
+* VdpPutAt: A = byte, X = VRAM address. VdpGetAt: X = address, A = byte.
+* (Only the debugging commands $1B $38 / $1B $3B use them here.)
+VdpPutAt
+                    pshs      a
+                    lbsr      VdpWait
+                    lbsr      VdpSetWr
+                    puls      a
+                    sta       VDPDAT
+                    rts
+
+VdpGetAt
+                    lbsr      VdpWait
+                    lbsr      VdpSetRd
+                    lda       VDPDAT
+                    rts
+
+* VdpStream: send B bytes from X to port 1 (value,register|$80 pairs)
+VdpStream
+VdpS1               lda       ,x+
+                    sta       VDPCMD
+                    decb
+                    bne       VdpS1
+                    rts
+
+********************************************************************
+* Command engine
+********************************************************************
+* VdpWait: wait until the command engine is idle (S#2 bit 0, CE). Reading
+* S#2 needs R#15 = 2; R#15 is put back to 0 at once, because VdpClose
+* reads S#0. Between polls the interrupt masks of the outer VdpOpen are
+* restored for a moment, so a long HMMM (a G6 scroll takes tens of ms)
+* does not stop the clock. With SLOTSW=1 they stay masked: the MPI slot is
+* switched to the SuperSprite and an interrupt routine could need the
+* disk controller's slot. Preserves all registers.
+VdpWait
+                    pshs      a,cc
+VdpW1               lda       #2
+                    sta       VDPCMD
+                    lda       #$8F
+                    sta       VDPCMD    ; r#15 = 2
+                    lda       VDPCMD    ; s#2
+                    pshs      a
+                    clra
+                    sta       VDPCMD
+                    lda       #$8F
+                    sta       VDPCMD    ; r#15 = 0
+                    puls      a
+                    bita      #1
+                    beq       VdpW9
+                  IFEQ    SLOTSW
+                    tfr       cc,a
+                    anda      #$AF
+                    ora       V9.SvCC,u
+                    tfr       a,cc      ; let pending interrupts in
+                    nop
+                    orcc      #$50
+                  ENDC
+                    bra       VdpW1
+VdpW9               puls      cc,a,pc
+
+* VdpCmd: X = command block, V9CB bytes:
+*   +0 SX  +2 SY  +4 DX  +6 DY  +8 NX  +10 NY   (16 bits, big endian)
+*   +12 CLR  +13 ARG  +14 CMD
+* Waits for the engine, then writes R#32-R#46 through port 3 with R#17
+* auto-increment (low byte first, as the VDP wants). Writing R#46 starts
+* the command. Preserves all registers.
+VdpCmd
+                    pshs      d,x
+                    lbsr      VdpWait
+                    lda       #32
+                    sta       VDPCMD
+                    lda       #$91
+                    sta       VDPCMD    ; r#17 = 32, auto increment
+                    ldb       #6
+VdpCm1              lda       1,x
+                    sta       VDPIND    ; low byte
+                    lda       ,x
+                    sta       VDPIND    ; high byte
+                    leax      2,x
+                    decb
+                    bne       VdpCm1
+                    lda       ,x+
+                    sta       VDPIND    ; r#44 clr
+                    lda       ,x+
+                    sta       VDPIND    ; r#45 arg
+                    lda       ,x
+                    sta       VDPIND    ; r#46 cmd: go
+                    puls      d,x,pc
+
+* VdpPX: A = absolute column -> D = its X pixel (margin + 6*column)
+VdpPX
+                    ldb       #6
+                    mul
+                    addd      #8
+                    pshs      d
+                    lda       V9.Cols,u
+                    cmpa      #80
+                    puls      d         ; (PULS D keeps the flags)
+                    bne       VdpPX9
+                    addd      #8        ; g6: 16-pixel margin
+VdpPX9              rts
+
+* VdpPY: A = absolute row -> D = its first pixel line
+VdpPY
+                    ldb       #8
+                    mul
+                    rts
+
+* VdpBg: A = the background colour in both pixels of a byte (HMMV)
+VdpBg
+                    lda       V9.R7,u
+                    anda      #$0F
+                    ldb       #$11
+                    mul
+                    tfr       b,a
+                    rts
+
+* VdpFillQ: fill the cells V9.QX,QY,QW,QH (absolute) with the background
+* colour. Nothing if the width or height is 0.
+VdpFillQ
+                    lda       V9.QW,u
+                    beq       VdpFq9
+                    lda       V9.QH,u
+                    beq       VdpFq9
+                    leas      -V9CB,s
+                    ldd       #0
+                    std       0,s
+                    std       2,s
+                    lda       V9.QX,u
+                    lbsr      VdpPX
+                    std       4,s
+                    lda       V9.QY,u
+                    lbsr      VdpPY
+                    std       6,s
+                    lda       V9.QW,u
+                    ldb       #6
+                    mul
+                    std       8,s
+                    lda       V9.QH,u
+                    ldb       #8
+                    mul
+                    std       10,s
+                    lbsr      VdpBg
+                    sta       12,s
+                    clr       13,s
+                    lda       #$C0      ; hmmv
+                    sta       14,s
+                    leax      ,s
+                    lbsr      VdpCmd
+                    leas      V9CB,s
+VdpFq9              rts
+
+* VdpMoveQ: move the cells V9.QX,QY,QW,QH (absolute) to row V9.QD, same
+* columns. Rows may overlap: moving down starts from the bottom line
+* (ARG DIY = 1).
+VdpMoveQ
+                    lda       V9.QW,u
+                    beq       VdpMq9
+                    lda       V9.QH,u
+                    beq       VdpMq9
+                    leas      -V9CB,s
+                    lda       V9.QX,u
+                    lbsr      VdpPX
+                    std       0,s       ; sx
+                    std       4,s       ; dx
+                    lda       V9.QW,u
+                    ldb       #6
+                    mul
+                    std       8,s
+                    lda       V9.QH,u
+                    ldb       #8
+                    mul
+                    std       10,s
+                    clr       12,s
+                    clr       13,s
+                    lda       #$D0      ; hmmm
+                    sta       14,s
+                    lda       V9.QD,u
+                    cmpa      V9.QY,u
+                    bhi       VdpMq2
+                    lda       V9.QY,u   ; up: top line first
+                    lbsr      VdpPY
+                    std       2,s
+                    lda       V9.QD,u
+                    lbsr      VdpPY
+                    std       6,s
+                    bra       VdpMq3
+VdpMq2              lda       V9.QY,u   ; down: bottom line first
+                    adda      V9.QH,u
+                    lbsr      VdpPY
+                    subd      #1
+                    std       2,s
+                    lda       V9.QD,u
+                    adda      V9.QH,u
+                    lbsr      VdpPY
+                    subd      #1
+                    std       6,s
+                    lda       #$08      ; diy
+                    sta       13,s
+VdpMq3              leax      ,s
+                    lbsr      VdpCmd
+                    leas      V9CB,s
+VdpMq9              rts
+
+* VdpClrAll: the whole bitmap (margins included, 212 lines) in the
+* background colour.
+VdpClrAll
+                    leas      -V9CB,s
+                    ldd       #0
+                    std       0,s
+                    std       2,s
+                    std       4,s
+                    std       6,s
+                    lda       V9.Cols,u
+                    cmpa      #80
+                    bne       VdpCa1
+                    ldd       #512
+                    bra       VdpCa2
+VdpCa1              ldd       #256
+VdpCa2              std       8,s
+                    ldd       #212
+                    std       10,s
+                    lbsr      VdpBg
+                    sta       12,s
+                    clr       13,s
+                    lda       #$C0      ; hmmv
+                    sta       14,s
+                    leax      ,s
+                    lbsr      VdpCmd
+                    leas      V9CB,s
+                    rts
+
+********************************************************************
+* Palette - as in vdp9958.asm
+********************************************************************
+VdpPalette
+                    clra
+                    sta       VDPCMD
+                    lda       #$90
+                    sta       VDPCMD
+                    leax      VdpDefPal,pcr
+                    ldb       #32
+VdpP1               lda       ,x+
+                    sta       VDPPAL
+                    decb
+                    bne       VdpP1
+                    rts
+
+* VdpSetPal: A = palette register (0-15), B = CoCo 3 colour (0-63)
+VdpSetPal
+                    pshs      d
+                    anda      #$0F
+                    sta       VDPCMD
+                    lda       #$90
+                    sta       VDPCMD
+                    ldb       1,s
+                    andb      #$3F
+                    aslb
+                    leax      VdpCol,pcr
+                    abx
+                    lda       ,x+
+                    sta       VDPPAL
+                    lda       ,x
+                    sta       VDPPAL
+                    puls      d,pc
+
+* Default palette, RB,0G pairs (same as vdp9958.asm)
+VdpDefPal
+                    fcb       $77,$07   0 white
+                    fcb       $07,$00   1 blue
+                    fcb       $00,$00   2 black
+                    fcb       $22,$07   3 green
+                    fcb       $70,$00   4 red
+                    fcb       $62,$06   5 yellow
+                    fcb       $77,$02   6 magenta
+                    fcb       $27,$07   7 cyan
+                    fcb       $77,$07   8 white
+                    fcb       $27,$03   9 light blue
+                    fcb       $55,$05   10 grey
+                    fcb       $33,$07   11 light green
+                    fcb       $73,$03   12 light red
+                    fcb       $73,$07   13 light yellow
+                    fcb       $77,$03   14 light magenta
+                    fcb       $37,$07   15 light cyan
+
+* CoCo 3 colour (0-63) to V9958 RB,0G (levels 0,2,5,7), as in vdp9958.asm
+VdpCol
+                    fcb       $00,$00,$02,$00,$00,$02,$02,$02 ; 0-3
+                    fcb       $20,$00,$22,$00,$20,$02,$22,$02 ; 4-7
+                    fcb       $05,$00,$07,$00,$05,$02,$07,$02 ; 8-11
+                    fcb       $25,$00,$27,$00,$25,$02,$27,$02 ; 12-15
+                    fcb       $00,$05,$02,$05,$00,$07,$02,$07 ; 16-19
+                    fcb       $20,$05,$22,$05,$20,$07,$22,$07 ; 20-23
+                    fcb       $05,$05,$07,$05,$05,$07,$07,$07 ; 24-27
+                    fcb       $25,$05,$27,$05,$25,$07,$27,$07 ; 28-31
+                    fcb       $50,$00,$52,$00,$50,$02,$52,$02 ; 32-35
+                    fcb       $70,$00,$72,$00,$70,$02,$72,$02 ; 36-39
+                    fcb       $55,$00,$57,$00,$55,$02,$57,$02 ; 40-43
+                    fcb       $75,$00,$77,$00,$75,$02,$77,$02 ; 44-47
+                    fcb       $50,$05,$52,$05,$50,$07,$52,$07 ; 48-51
+                    fcb       $70,$05,$72,$05,$70,$07,$72,$07 ; 52-55
+                    fcb       $55,$05,$57,$05,$55,$07,$57,$07 ; 56-59
+                    fcb       $75,$05,$77,$05,$75,$07,$77,$07 ; 60-63
+
+* VdpAscii: A = ASCII, returns A = glyph number (ASCII - $20, else space)
+VdpAscii
+                    cmpa      #$20
+                    blo       VdpA0
+                    cmpa      #$7F
+                    bhi       VdpA0
+                    suba      #$20
+                    rts
+VdpA0               clra
+                    rts
+
+********************************************************************
+* VdpGlyph - A = ASCII. Draw it in the cursor cell.
+*   A 4-byte table on the stack turns each pair of font bits (bits 7-2 of
+*   a font byte are the 6 pixels, left first) into one VRAM byte:
+*   00 bg:bg  01 bg:fg  10 fg:bg  11 fg:fg  (high nibble = left pixel).
+*   Address of the cell's first line: G4 (row*4):(4+3*col),
+*   G6 (row*8):(8+3*col); the next line is +128 (G4) or +256 (G6).
+*   Stack: 0-3 table, 4 lines left, 5 work, 6-7 line step.
+********************************************************************
+VdpGlyph
+                    lbsr      VdpAscii
+                    ldb       #8
+                    mul
+                    leay      VdpFont,pcr
+                    leay      d,y       ; y = the glyph's 8 bytes
+                    leas      -8,s
+                    lda       V9.R7,u
+                    tst       V9.Alt,u
+                    beq       VdpGy1
+                    lda       V9.R12,u  ; $1F $24: alternate colours
+VdpGy1              sta       5,s       ; fg:bg
+                    anda      #$0F
+                    ldb       #$11
+                    mul
+                    stb       0,s       ; bg:bg
+                    lda       5,s
+                    lsra
+                    lsra
+                    lsra
+                    lsra
+                    ldb       #$11
+                    mul
+                    stb       3,s       ; fg:fg
+                    tst       V9.Attr,u ; $80 = reverse video
+                    bpl       VdpGy2
+                    lda       0,s
+                    ldb       3,s
+                    stb       0,s
+                    sta       3,s
+VdpGy2              lda       0,s
+                    anda      #$F0
+                    sta       5,s
+                    lda       3,s
+                    anda      #$0F
+                    ora       5,s
+                    sta       1,s       ; bg:fg
+                    lda       3,s
+                    anda      #$F0
+                    sta       5,s
+                    lda       0,s
+                    anda      #$0F
+                    ora       5,s
+                    sta       2,s       ; fg:bg
+                    lda       V9.Cols,u
+                    cmpa      #80
+                    beq       VdpGy3
+                    ldd       #128
+                    bra       VdpGy4
+VdpGy3              ldd       #256
+VdpGy4              std       6,s       ; line step
+                    lda       V9.AX,u
+                    adda      V9.CurX,u
+                    ldb       #3
+                    mul                 ; b = 3*column
+                    addb      #4
+                    lda       V9.Cols,u
+                    cmpa      #80
+                    bne       VdpGy5
+                    addb      #4        ; g6: 8 + 3*column
+VdpGy5              stb       5,s       ; low byte of the address
+                    lda       V9.AY,u
+                    adda      V9.CurY,u
+                    lsla
+                    lsla                ; g4: row*4
+                    ldb       V9.Cols,u
+                    cmpb      #80
+                    bne       VdpGy6
+                    lsla                ; g6: row*8
+VdpGy6              ldb       5,s
+                    tfr       d,x       ; x = VRAM address of the first line
+                    lda       #8
+                    sta       4,s
+                    lbsr      VdpWait   ; a command may still be using the cell
+VdpGy7              lbsr      VdpSetWr
+                    lda       ,y+       ; font byte
+                    clrb
+                    lsla
+                    rolb
+                    lsla
+                    rolb                ; b = pixels 0,1
+                    sta       5,s
+                    ldb       b,s
+                    stb       VDPDAT
+                    lda       5,s
+                    clrb
+                    lsla
+                    rolb
+                    lsla
+                    rolb                ; pixels 2,3
+                    sta       5,s
+                    ldb       b,s
+                    stb       VDPDAT
+                    lda       5,s
+                    clrb
+                    lsla
+                    rolb
+                    lsla
+                    rolb                ; pixels 4,5
+                    ldb       b,s
+                    stb       VDPDAT
+                    tfr       x,d
+                    addd      6,s
+                    tfr       d,x       ; next line
+                    dec       4,s
+                    bne       VdpGy7
+                    leas      8,s
+                    rts
+
+********************************************************************
+* Cursor: an LMMV in XOR mode over the bottom V9CURH lines of the cell,
+* with fg XOR bg, so the cell's two colours swap (15 if they are equal).
+* Drawing it again removes it. V9.CurSv keeps the XOR colour while it is
+* shown (FColor/BColor can change V9.R7 in between).
+********************************************************************
+VdpCurShow
+                    clr       V9.CurSv,u
+                    tst       V9.CurOn,u
+                    beq       VdpCs9
+                    lda       V9.R7,u
+                    tfr       a,b
+                    lsrb
+                    lsrb
+                    lsrb
+                    lsrb
+                    anda      #$0F
+                    pshs      b
+                    eora      ,s+
+                    bne       VdpCs1
+                    lda       #$0F
+VdpCs1              sta       V9.CurSv,u
+                    lbra      VdpCurXor
+VdpCs9              rts
+
+VdpCurHide
+                    lda       V9.CurSv,u
+                    beq       VdpCh9
+                    clr       V9.CurSv,u
+                    lbra      VdpCurXor
+VdpCh9              rts
+
+* VdpCurXor: A = colour to XOR into the cursor cell
+VdpCurXor
+                    pshs      a
+                    leas      -V9CB,s
+                    ldd       #0
+                    std       0,s
+                    std       2,s
+                    lda       V9.AX,u
+                    adda      V9.CurX,u
+                    lbsr      VdpPX
+                    std       4,s
+                    lda       V9.AY,u
+                    adda      V9.CurY,u
+                    inca
+                    lbsr      VdpPY
+                    subd      #V9CURH
+                    std       6,s
+                    ldd       #6
+                    std       8,s
+                    ldd       #V9CURH
+                    std       10,s
+                    lda       V9CB,s
+                    sta       12,s
+                    clr       13,s
+                    lda       #$83      ; lmmv, logical operation XOR
+                    sta       14,s
+                    leax      ,s
+                    lbsr      VdpCmd
+                    leas      V9CB+1,s
+                    rts
+
+********************************************************************
+* VdpInitMode - program G4 (40 columns) or G6 (80), load the palette.
+* VdpInitPage - empty overlay stack, clear the bitmap, draw the cursor.
+* VdpSelPage  - the screen becomes the displayed one: R#2 (page 0) and
+*               R#7 (border = background).
+********************************************************************
+VdpInitMode
+                    lbsr      VdpOpen
+                  IFNE    V9STRD
+                    lda       VDPCMD
+                  ENDC
+                    lda       V9.Cols,u
+                    cmpa      #80
+                    beq       VdpIm80
+                    leax      VdpG4Tab,pcr
+                    bra       VdpIm1
+VdpIm80             leax      VdpG6Tab,pcr
+VdpIm1              ldb       #V9GLEN
+                    lbsr      VdpStream
+                    lbsr      VdpPalette
+                    lbra      VdpClose
+
+VdpInitPage
+                    lbsr      VdpOpen
+                    ldd       #0
+                    std       V9.OvTop,u
+                    ldd       #V9OVL0
+                    std       V9.OvEnd,u
+                    clr       V9.CurSv,u
+                    lbsr      VdpClrAll
+                    lbsr      OpCls
+                    lbsr      VdpCurShow
+                    lbra      VdpClose
+
+VdpSelPage
+                    lda       #$1F
+                    ldb       #2
+                    lbsr      VdpReg    ; r#2: page 0
+                    lda       V9.R7,u
+                    ldb       #7
+                    lbra      VdpReg
+
+* G4: 256x192x16. Pairs of (value, register|$80).
+VdpG4Tab            fcb       $06,$80   R#0  M4 M3
+                    fcb       $40,$81   R#1  display on
+                    fcb       $1F,$82   R#2  page 0
+                    fcb       V9R8,$88  R#8
+                    fcb       V9R9,$89  R#9
+                    fcb       V9COL,$87 R#7  border (low nibble)
+                    fcb       $00,$97   R#23 no vertical scroll
+                    fcb       V9R18,$92 R#18
+                    fcb       $00,$99   R#25
+                    fcb       $00,$8F   R#15 status register 0
+                    fcb       $00,$8E   R#14
+V9GLEN              equ       *-VdpG4Tab
+
+* G6: 512x192x16 (same length as the G4 table)
+VdpG6Tab            fcb       $0A,$80   R#0  M5 M3
+                    fcb       $40,$81
+                    fcb       $1F,$82
+                    fcb       V9R8,$88
+                    fcb       V9R9,$89
+                    fcb       V9COL,$87
+                    fcb       $00,$97
+                    fcb       V9R18,$92
+                    fcb       $00,$99
+                    fcb       $00,$8F
+                    fcb       $00,$8E
+
+********************************************************************
+* Operations. Each runs inside VdpDo with the cursor hidden and VdpOpen
+* held, and gets the caller's A and B. Cursor positions are relative to
+* the working area (V9.AX, V9.AY, V9.AW, V9.AH).
+********************************************************************
+OpNone              rts
+
+OpCR                clr       V9.CurX,u
+                    rts
+
+OpHome              clr       V9.CurX,u
+                    clr       V9.CurY,u
+                    rts
+
+OpLeft              lda       V9.CurX,u
+                    beq       OpL1
+                    dec       V9.CurX,u
+                    rts
+OpL1                lda       V9.CurY,u
+                    beq       OpL9
+                    dec       V9.CurY,u
+                    lda       V9.AW,u
+                    deca
+                    sta       V9.CurX,u
+OpL9                rts
+
+OpRight             lda       V9.CurX,u
+                    inca
+                    cmpa      V9.AW,u
+                    bhs       OpR1
+                    sta       V9.CurX,u
+                    rts
+OpR1                lda       V9.CurY,u
+                    inca
+                    cmpa      V9.AH,u
+                    bhs       OpR9
+                    sta       V9.CurY,u
+                    clr       V9.CurX,u
+OpR9                rts
+
+OpUp                lda       V9.CurY,u
+                    beq       OpU9
+                    dec       V9.CurY,u
+OpU9                rts
+
+OpDown              lbra      VdpLF
+
+OpGoto              cmpa      V9.AW,u
+                    bhs       OpG9
+                    cmpb      V9.AH,u
+                    bhs       OpG9
+                    sta       V9.CurX,u
+                    stb       V9.CurY,u
+OpG9                rts
+
+* OpDelLine ($03) falls into OpEraseEOL
+OpDelLine
+                    clr       V9.CurX,u
+OpEraseEOL
+                    lda       V9.AX,u
+                    adda      V9.CurX,u
+                    sta       V9.QX,u
+                    lda       V9.AY,u
+                    adda      V9.CurY,u
+                    sta       V9.QY,u
+                    lda       V9.AW,u
+                    suba      V9.CurX,u
+                    sta       V9.QW,u
+                    lda       #1
+                    sta       V9.QH,u
+                    lbra      VdpFillQ
+
+OpEraseEOS
+                    lbsr      OpEraseEOL
+                    lda       V9.AH,u
+                    suba      V9.CurY,u
+                    deca                ; rows below the cursor
+                    beq       VdpEs9
+                    sta       V9.QH,u
+                    lda       V9.AX,u
+                    sta       V9.QX,u
+                    lda       V9.AW,u
+                    sta       V9.QW,u
+                    lda       V9.AY,u
+                    adda      V9.CurY,u
+                    inca
+                    sta       V9.QY,u
+                    lbra      VdpFillQ
+VdpEs9              rts
+
+OpCls               clr       V9.CurX,u
+                    clr       V9.CurY,u
+                    ldd       V9.AX,u   ; ax, AY
+                    std       V9.QX,u
+                    ldd       V9.AW,u   ; aw, AH
+                    std       V9.QW,u
+                    lbra      VdpFillQ
+
+* OpDWCol (SSFM=3 only, called by ssfm.asm after DWSet has set the new
+* colours): the whole bitmap in the new background, cursor home.
+OpDWCol             lbsr      VdpClrAll
+                    clr       V9.CurX,u
+                    clr       V9.CurY,u
+                    rts
+
+* VdpLF: line feed, scrolling the area when it passes its last row
+VdpLF               inc       V9.CurY,u
+                    lda       V9.CurY,u
+                    cmpa      V9.AH,u
+                    blo       VdpLF9
+                    lda       V9.AH,u
+                    deca
+                    sta       V9.CurY,u
+                    clra
+                    lbra      VdpRowsUp
+VdpLF9              rts
+
+* OpInsLn (1F 30): insert a line at the cursor row
+OpInsLn
+                    lda       V9.AH,u
+                    suba      V9.CurY,u
+                    deca                ; rows to move down
+                    beq       VdpIn3
+                    sta       V9.QH,u
+                    lda       V9.AX,u
+                    sta       V9.QX,u
+                    lda       V9.AW,u
+                    sta       V9.QW,u
+                    lda       V9.AY,u
+                    adda      V9.CurY,u
+                    sta       V9.QY,u
+                    inca
+                    sta       V9.QD,u
+                    lbsr      VdpMoveQ
+VdpIn3              lda       V9.CurY,u
+                    lbra      VdpRowBlank
+
+* OpDelLn (1F 31): delete the cursor row
+OpDelLn             lda       V9.CurY,u
+                    lbra      VdpRowsUp
+
+* VdpRowsUp: A = first row (relative). Rows A+1..AH-1 move up one row,
+* the last row is blanked.
+VdpRowsUp
+                    pshs      a
+                    lda       V9.AH,u
+                    suba      ,s
+                    deca                ; rows to move
+                    beq       VdpRu2
+                    sta       V9.QH,u
+                    lda       V9.AX,u
+                    sta       V9.QX,u
+                    lda       V9.AW,u
+                    sta       V9.QW,u
+                    lda       V9.AY,u
+                    adda      ,s
+                    sta       V9.QD,u
+                    inca
+                    sta       V9.QY,u
+                    lbsr      VdpMoveQ
+VdpRu2              leas      1,s
+                    lda       V9.AH,u
+                    deca
+* VdpRowBlank: A = row relative to the area. Blank its cells.
+VdpRowBlank
+                    adda      V9.AY,u
+                    sta       V9.QY,u
+                    lda       V9.AX,u
+                    sta       V9.QX,u
+                    lda       V9.AW,u
+                    sta       V9.QW,u
+                    lda       #1
+                    sta       V9.QH,u
+                    lbra      VdpFillQ
+
+* OpSetDW: as in vdp9958.asm (whole screen cleared, window = V9.NX..NH)
+OpSetDW             clr       V9.AX,u
+                    clr       V9.AY,u
+                    lda       V9.Cols,u
+                    sta       V9.AW,u
+                    lda       #V9ROWS
+                    sta       V9.AH,u
+                    lbsr      OpCls
+                    ldd       V9.NX,u
+                    std       V9.DX,u
+                    std       V9.AX,u
+                    std       V9.WX,u
+                    ldd       V9.NW,u
+                    std       V9.DW,u
+                    std       V9.AW,u
+                    std       V9.WW,u
+                    ldd       #0
+                    std       V9.OvTop,u ; any overlay is gone
+                    ldd       #V9OVL0
+                    std       V9.OvEnd,u
+                    rts
+
+* OpSetCW: as in vdp9958.asm
+OpSetCW             lda       V9.WX,u
+                    adda      V9.NX,u
+                    sta       V9.AX,u
+                    lda       V9.WY,u
+                    adda      V9.NY,u
+                    sta       V9.AY,u
+                    ldd       V9.NW,u
+                    std       V9.AW,u
+                    clr       V9.CurX,u
+                    clr       V9.CurY,u
+                    tst       V9.CwClr,u
+                    beq       VdpCw9
+                    ldd       V9.WX,u
+                    std       V9.NX,u
+                    ldd       V9.WW,u
+                    std       V9.NW,u
+                    lbsr      VdpClrRect
+VdpCw9              rts
+
+* VdpClrRect: blank the rectangle V9.NX..NH (absolute)
+VdpClrRect
+                    ldd       V9.NX,u
+                    std       V9.QX,u
+                    ldd       V9.NW,u
+                    std       V9.QW,u
+                    lbra      VdpFillQ
+
+********************************************************************
+* Overlay windows (see the VRAM notes at the top). Header, V9HDR bytes:
+* +0 previous OvTop, +2 flags (bit 0: the area was saved), +3 previous
+* working area, +7 previous window, +11 previous cursor.
+********************************************************************
+* VdpLineAddr: D = pixel line -> X = VRAM address of its first byte,
+* V9.Hi = its bit 16 (4 or 0). G4: line*128, G6: line*256.
+VdpLineAddr
+                    pshs      d
+                    clr       V9.Hi,u
+                    lda       V9.Cols,u
+                    cmpa      #80
+                    beq       VdpLa6
+                    lda       ,s        ; g4: bit 16 = line bit 9
+                    bita      #2
+                    beq       VdpLa1
+                    ldb       #4
+                    stb       V9.Hi,u
+VdpLa1              ldd       ,s
+                    anda      #1        ; line bits 8-0
+                    lsra
+                    rorb                ; b = line bits 8-1, carry = bit 0
+                    tfr       b,a       ; (TFR and LDB leave the carry alone)
+                    ldb       #0
+                    bcc       VdpLa2
+                    ldb       #$80
+VdpLa2              tfr       d,x
+                    puls      d,pc
+VdpLa6              lda       ,s        ; g6: bit 16 = line bit 8
+                    anda      #1
+                    beq       VdpLa7
+                    ldb       #4
+                    stb       V9.Hi,u
+VdpLa7              lda       1,s
+                    clrb
+                    tfr       d,x
+                    puls      d,pc
+
+* VdpHdrPut: B bytes from RAM at Y to VRAM at X (V9.Hi set by VdpLineAddr)
+VdpHdrPut
+                    pshs      b
+                    lbsr      VdpSetWr
+                    ldb       ,s+
+VdpHp1              lda       ,y+
+                    sta       VDPDAT
+                    decb
+                    bne       VdpHp1
+                    clr       V9.Hi,u
+                    rts
+
+* VdpHdrGet: B bytes from VRAM at X to RAM at Y
+VdpHdrGet
+                    pshs      b
+                    lbsr      VdpSetRd
+                    ldb       ,s+
+VdpHg1              lda       VDPDAT
+                    sta       ,y+
+                    decb
+                    bne       VdpHg1
+                    clr       V9.Hi,u
+                    rts
+
+* OpOvSet: open an overlay on V9.NX..NH (relative to the device window;
+* V9.Sv = save switch). The record takes 1 line, plus 8 per row when the
+* area is saved. On failure V9.Err gets an error code and nothing changes.
+OpOvSet             lda       V9.DX,u
+                    adda      V9.NX,u
+                    sta       V9.NX,u
+                    lda       V9.DY,u
+                    adda      V9.NY,u
+                    sta       V9.NY,u
+                    ldd       #1
+                    pshs      d         ; lines needed, at ,s
+                    tst       V9.Sv,u
+                    beq       VdpOv1
+                    lda       V9.NH,u
+                    ldb       #8
+                    mul
+                    addd      #1
+                    std       ,s
+VdpOv1              ldd       V9.OvEnd,u
+                    addd      ,s
+                    pshs      d         ; end of the new record
+                    lda       V9.Cols,u
+                    cmpa      #80
+                    beq       VdpOv2
+                    ldd       #1024     ; g4: lines 256-1023
+                    bra       VdpOv3
+VdpOv2              ldd       #512      ; g6: lines 256-511
+VdpOv3              cmpd      ,s++
+                    bhs       VdpOv4
+                    leas      2,s
+                    lda       #E$NoRAM
+                    sta       V9.Err,u
+                    rts
+VdpOv4              leas      -V9HDR,s  ; header, built on the stack
+                    ldd       V9.OvTop,u
+                    std       0,s
+                    clr       2,s
+                    tst       V9.Sv,u
+                    beq       VdpOv5
+                    lda       #1
+                    sta       2,s
+VdpOv5              ldd       V9.AX,u
+                    std       3,s
+                    ldd       V9.AW,u
+                    std       5,s
+                    ldd       V9.WX,u
+                    std       7,s
+                    ldd       V9.WW,u
+                    std       9,s
+                    ldd       V9.CurX,u
+                    std       11,s
+                    lbsr      VdpWait
+                    ldd       V9.OvEnd,u
+                    lbsr      VdpLineAddr
+                    leay      ,s
+                    ldb       #V9HDR
+                    lbsr      VdpHdrPut
+                    leas      V9HDR,s
+                    tst       V9.Sv,u
+                    beq       VdpOv6
+                    leas      -V9CB,s   ; hmmm: screen -> save area
+                    lda       V9.NX,u
+                    lbsr      VdpPX
+                    std       0,s
+                    lda       V9.NY,u
+                    lbsr      VdpPY
+                    std       2,s
+                    ldd       #0
+                    std       4,s
+                    ldd       V9.OvEnd,u
+                    addd      #1
+                    std       6,s
+                    lda       V9.NW,u
+                    ldb       #6
+                    mul
+                    std       8,s
+                    lda       V9.NH,u
+                    ldb       #8
+                    mul
+                    std       10,s
+                    clr       12,s
+                    clr       13,s
+                    lda       #$D0
+                    sta       14,s
+                    leax      ,s
+                    lbsr      VdpCmd
+                    leas      V9CB,s
+VdpOv6              ldd       V9.OvEnd,u
+                    std       V9.OvTop,u
+                    addd      ,s++
+                    std       V9.OvEnd,u
+                    ldd       V9.NX,u
+                    std       V9.WX,u
+                    std       V9.AX,u
+                    ldd       V9.NW,u
+                    std       V9.WW,u
+                    std       V9.AW,u
+                    tst       V9.Sv,u
+                    beq       VdpOv7
+                    lbra      OpCls
+VdpOv7              clr       V9.CurX,u
+                    clr       V9.CurY,u
+                    rts
+
+* OpOvEnd: close the top overlay, restore what it covered (if saved) and
+* the previous window, working area and cursor.
+OpOvEnd             ldd       V9.OvTop,u
+                    bne       VdpOe1
+                    lda       #E$IWDef
+                    sta       V9.Err,u
+                    rts
+VdpOe1              leas      -V9HDR,s
+                    lbsr      VdpWait
+                    ldd       V9.OvTop,u
+                    lbsr      VdpLineAddr
+                    leay      ,s
+                    ldb       #V9HDR
+                    lbsr      VdpHdrGet
+                    lda       2,s
+                    anda      #1
+                    beq       VdpOe3
+                    leas      -V9CB,s   ; hmmm: save area -> screen
+                    ldd       #0
+                    std       0,s
+                    ldd       V9.OvTop,u
+                    addd      #1
+                    std       2,s
+                    lda       V9.WX,u
+                    lbsr      VdpPX
+                    std       4,s
+                    lda       V9.WY,u
+                    lbsr      VdpPY
+                    std       6,s
+                    lda       V9.WW,u
+                    ldb       #6
+                    mul
+                    std       8,s
+                    lda       V9.WH,u
+                    ldb       #8
+                    mul
+                    std       10,s
+                    clr       12,s
+                    clr       13,s
+                    lda       #$D0
+                    sta       14,s
+                    leax      ,s
+                    lbsr      VdpCmd
+                    leas      V9CB,s
+VdpOe3              ldd       3,s
+                    std       V9.AX,u
+                    ldd       5,s
+                    std       V9.AW,u
+                    ldd       7,s
+                    std       V9.WX,u
+                    ldd       9,s
+                    std       V9.WW,u
+                    ldd       11,s
+                    std       V9.CurX,u
+                    ldd       V9.OvTop,u
+                    std       V9.OvEnd,u
+                    ldd       0,s
+                    std       V9.OvTop,u
+                    leas      V9HDR,s
+                    rts
+
+********************************************************************
+* Entry points for the co-module (as in vdp9958.asm)
+********************************************************************
+VdpDo               pshs      d,x
+                    lbsr      VdpOpen
+                    lbsr      VdpCurHide
+                    ldd       ,s
+                    jsr       ,y
+                    lbsr      VdpCurShow
+                    lbsr      VdpClose
+                    puls      d,x,pc
+
+VdpPutChar
+                    pshs      d,x,y
+                    lbsr      VdpOpen
+                    lbsr      VdpCurHide
+                    lda       ,s
+                    lbsr      VdpGlyph
+                    inc       V9.CurX,u
+                    lda       V9.CurX,u
+                    cmpa      V9.AW,u
+                    blo       VdpPc1
+                    clr       V9.CurX,u
+                    lbsr      VdpLF
+VdpPc1              lbsr      VdpCurShow
+                    lbsr      VdpClose
+                    puls      d,x,y,pc
+
+                    use       vdpfont.asm
