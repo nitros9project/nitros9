@@ -71,7 +71,7 @@ V9STRD              equ       1         1: read S#0 when the VDP is closed
 V9CURH              equ       8         cursor height in lines, from the bottom of
 *                           the cell (8 = block, 1 or 2 = underline)
 V9OVL0              equ       256       first pixel line of the overlay save area
-V9CB                equ       15        size of a command block, see VdpCmd
+V9CB                equ       15        size of a command block, see VdpExec
 
 * Scratch for the rectangle routines (the blink-table scratch of
 * vdp9958.asm, unused here): column, row, width, height, destination row.
@@ -257,13 +257,13 @@ VdpW1               lda       #2
                     bra       VdpW1
 VdpW9               puls      cc,a,pc
 
-* VdpCmd: X = command block, V9CB bytes:
+* VdpExec: X = command block, V9CB bytes:
 *   +0 SX  +2 SY  +4 DX  +6 DY  +8 NX  +10 NY   (16 bits, big endian)
 *   +12 CLR  +13 ARG  +14 CMD
 * Waits for the engine, then writes R#32-R#46 through port 3 with R#17
 * auto-increment (low byte first, as the VDP wants). Writing R#46 starts
 * the command. Preserves all registers.
-VdpCmd
+VdpExec
                     pshs      d,x
                     lbsr      VdpWait
                     lda       #32
@@ -271,13 +271,13 @@ VdpCmd
                     lda       #$91
                     sta       VDPCMD    ; r#17 = 32, auto increment
                     ldb       #6
-VdpCm1              lda       1,x
+VdpEx1              lda       1,x
                     sta       VDPIND    ; low byte
                     lda       ,x
                     sta       VDPIND    ; high byte
                     leax      2,x
                     decb
-                    bne       VdpCm1
+                    bne       VdpEx1
                     lda       ,x+
                     sta       VDPIND    ; r#44 clr
                     lda       ,x+
@@ -345,7 +345,7 @@ VdpFillQ
                     lda       #$C0      ; hmmv
                     sta       14,s
                     leax      ,s
-                    lbsr      VdpCmd
+                    lbsr      VdpExec
                     leas      V9CB,s
 VdpFq9              rts
 
@@ -397,7 +397,7 @@ VdpMq2              lda       V9.QY,u   ; down: bottom line first
                     lda       #$08      ; diy
                     sta       13,s
 VdpMq3              leax      ,s
-                    lbsr      VdpCmd
+                    lbsr      VdpExec
                     leas      V9CB,s
 VdpMq9              rts
 
@@ -425,7 +425,7 @@ VdpCa2              std       8,s
                     lda       #$C0      ; hmmv
                     sta       14,s
                     leax      ,s
-                    lbsr      VdpCmd
+                    lbsr      VdpExec
                     leas      V9CB,s
                     rts
 
@@ -689,7 +689,7 @@ VdpCurXor
                     lda       #$83      ; lmmv, logical operation XOR
                     sta       14,s
                     leax      ,s
-                    lbsr      VdpCmd
+                    lbsr      VdpExec
                     leas      V9CB+1,s
                     rts
 
@@ -1134,7 +1134,7 @@ VdpOv5              ldd       V9.AX,u
                     lda       #$D0
                     sta       14,s
                     leax      ,s
-                    lbsr      VdpCmd
+                    lbsr      VdpExec
                     leas      V9CB,s
 VdpOv6              ldd       V9.OvEnd,u
                     std       V9.OvTop,u
@@ -1195,7 +1195,7 @@ VdpOe1              leas      -V9HDR,s
                     lda       #$D0
                     sta       14,s
                     leax      ,s
-                    lbsr      VdpCmd
+                    lbsr      VdpExec
                     leas      V9CB,s
 VdpOe3              ldd       3,s
                     std       V9.AX,u
