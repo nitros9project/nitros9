@@ -341,8 +341,8 @@ V9RevOff
 * Honoured: $20 DWSet (area and colours), $21 Select, $22 OWSet, $23 OWEnd,
 *   $25 CWArea,
 *   $30 DefColr, $31 Palette, $32 FColor, $33 BColor.
-*   SSFM=3 only: $40-$47 SetDPtr, RSetDPtr, Point, RPoint, Line, RLine,
-*   LineM, RLineM (see V9Draw).
+*   SSFM=3 only: $40-$4B SetDPtr, RSetDPtr, Point, RPoint, Line, RLine,
+*   LineM, RLineM, Box, RBox, Bar, RBar (see V9Draw).
 * Private commands (not in the manual; $28, $37, $38, $3B and $3E are
 * unused there), parameters are raw bytes (no +$20 offset):
 *   $1B $28 n          CWArea clears the whole window (n <> 0)
@@ -386,9 +386,9 @@ V9Esc               lda       <VD.NChar,u
                     cmpa      #$3E
                     lbeq      V9RPoke
                   IFEQ    SSFM-3
-                    cmpa      #$40      ; $40-$47: draw pointer, point, line
-                    blo       V9Ec1
-                    cmpa      #$47
+                    cmpa      #$40      ; $40-$4B: draw pointer, point, line,
+                    blo       V9Ec1     ; box, bar
+                    cmpa      #$4B
                     lbls      V9Draw
 V9Ec1
                   ENDC
@@ -677,10 +677,11 @@ V9GpLen             clr       <V9.St,u
                     lbra      V9Swallow
 
                   IFEQ    SSFM-3
-* $1B $40-$47 HBX LBX HBY LBY: SetDPtr, Point, Line, LineM with window
-* coordinates (CoCo 3 pixels); the odd codes (RSetDPtr, RPoint, RLine,
-* RLineM) take signed offsets from the draw pointer instead. Line leaves
-* the draw pointer where it was, LineM moves it to the end point.
+* $1B $40-$4B HBX LBX HBY LBY: SetDPtr, Point, Line, LineM, Box, Bar with
+* window coordinates (CoCo 3 pixels); the odd codes (RSetDPtr, RPoint,
+* RLine, RLineM, RBox, RBar) take signed offsets from the draw pointer
+* instead. Only SetDPtr and LineM move the draw pointer (LineM to the end
+* point); Line, Box and Bar leave it where it was.
 V9Draw              sta       <V9.St,u  ; the command, while the parameters arrive
                     ldb       #2        ; hbx LBX
                     leax      V9Dr1,pcr
@@ -714,6 +715,8 @@ V9Dr3               std       <V9.GY,u
                     beq       V9DrSet   ; setdptr
                     cmpa      #$42
                     beq       V9DrPt    ; point
+                    cmpa      #$48
+                    bhs       V9DrRc    ; box or Bar
                     leay      OpLine,pcr ; line or LineM
                     lbsr      VdpDo     ; (preserves A)
                     cmpa      #$46
@@ -725,6 +728,10 @@ V9DrSet             ldd       <V9.GX,u
 V9DrEnd             clrb
                     rts
 V9DrPt              leay      OpPoint,pcr
+                    lbsr      VdpDo
+                    clrb
+                    rts
+V9DrRc              leay      OpRect,pcr ; a = $48 box, $4A bar
                     lbsr      VdpDo
                     clrb
                     rts
