@@ -217,4 +217,4 @@ The same runtime includes [native signal contracts](kernel-signals.md):
 handled and unhandled user signals, wake versus intercept, non-interceptable
 kill, interrupted classic PipeMan reads, exact child wait statuses, and
 process/path cleanup. The focused target is `check-signals`; the host checks
-32 child records and independent resource evidence on both CPU variants.
+72 child records, observed pending-signal collision results, and independent resource evidence on both CPU variants.
