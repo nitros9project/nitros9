@@ -98,5 +98,29 @@ class KernelContractEvidenceTests(unittest.TestCase):
             with self.assertRaises(AssertionError):runtime.kernel_contracts(data)
 
 
+class SignalContractEvidenceTests(unittest.TestCase):
+    def packet(self):
+        descriptor=bytearray(512);descriptor[0]=5
+        descriptor[0x30:0x34]=bytes([2,1,1,4])
+        records=bytearray()
+        for n in range(32):
+            case=n%4+1
+            records+=bytes([case,4,(37,129,228,23)[case-1],1])
+        return b'SGP1\x00\x08'+b'\x00\x07'*2+records+descriptor+descriptor
+
+    def test_complete_signal_rounds(self):
+        result=runtime.signal_contracts(self.packet())
+        self.assertEqual(result['children'],32)
+        self.assertEqual(result['rounds'],8)
+
+    def test_bad_pid_status_case_and_missing_evidence_fail(self):
+        for offset in (0,5,6,8,10,11,12,13,10+31*4,138,650,650+3,650+0x34):
+            with self.subTest(offset=offset):
+                data=bytearray(self.packet());data[offset]^=1
+                with self.assertRaises(AssertionError):runtime.signal_contracts(data)
+        for data in (b'',self.packet()[:-1],self.packet()+b'x'):
+            with self.assertRaises(AssertionError):runtime.signal_contracts(data)
+
+
 if __name__ == '__main__':
     unittest.main()

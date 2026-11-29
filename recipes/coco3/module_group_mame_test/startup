@@ -1,4 +1,5 @@
 kerncheck
+sigcheck
 groupcheck
 multiproc
 leakcheck

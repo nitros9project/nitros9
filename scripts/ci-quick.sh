@@ -51,17 +51,19 @@ for profile in l1-6809 l2-6809 l2-6309; do
     echo "PASS: $profile system modules and CRCs"
 done
 
-# Native kernel boundary probe is also assembled on every push (runtime is
+# Native kernel contract probes are also assembled on every push (runtime is
 # part of the heavier module-group suite on both Level Two CPU variants).
 for cpu in 6809 6309; do
-    target="$scratch/kernel-contract-$cpu/kerncheck"
-    make -C recipes/coco3/module_group_mame_test CPU="$cpu" \
-        MODDIR="$scratch/kernel-contract-$cpu" "$target"
-    identification=$(os9 ident "$target")
-    if [[ "$identification" != *'(Good)'* || "$identification" == *'(Bad)'* ]]; then
-        echo "$identification" >&2
-        exit 1
-    fi
+    for program in kerncheck sigcheck sigchild; do
+        target="$scratch/kernel-contract-$cpu/$program"
+        make -C recipes/coco3/module_group_mame_test CPU="$cpu" \
+            MODDIR="$scratch/kernel-contract-$cpu" "$target"
+        identification=$(os9 ident "$target")
+        if [[ "$identification" != *'(Good)'* || "$identification" == *'(Bad)'* ]]; then
+            echo "$identification" >&2
+            exit 1
+        fi
+    done
 done
 
 # Included once the Corsham ROM recipe lands; this also guards its size limit.

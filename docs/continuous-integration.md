@@ -212,3 +212,9 @@ The forced rebuild also refreshes shared boot artifacts when switching CPU;
 separate module directories and disk names retain both CPU builds. The host
 requires the matching kernel CPU banner, not just a CPU label in the JSON. Focused runs have a 120-second emulator/wall limit and keep
 console, command, binary report, and result JSON in `.kernel-test-<cpu>`.
+
+The same runtime includes [native signal contracts](kernel-signals.md):
+handled and unhandled user signals, wake versus intercept, non-interceptable
+kill, interrupted classic PipeMan reads, exact child wait statuses, and
+process/path cleanup. The focused target is `check-signals`; the host checks
+32 child records and independent resource evidence on both CPU variants.
