@@ -143,6 +143,7 @@ OSStr               equ       *
                     fcb       C$CR,C$LF
                     fcc       /Official release/
                     endc
+                    use       builddate
                     else
                     fcb       C$CR,C$LF
                     fcc       /Development version/

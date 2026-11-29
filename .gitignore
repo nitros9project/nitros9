@@ -24,6 +24,7 @@ level2/coco3/defs/*.d
 # Generated modules and outputs from this recipe directory
 buildinfo
 buildsuffix
+builddate
 bootfile
 kerneltrack
 krnslot
