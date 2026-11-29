@@ -1164,8 +1164,9 @@ VdpOe3              ldd       3,s
 * working area, 8 pixels per text column and per row (0-319 or 0-639 for a
 * full 40 or 80 column screen, 0-191 vertically). X is scaled by 3/4 to the
 * 6-pixel columns, Y is used as is, so drawings line up with the text.
-* Points outside the working area are not drawn (no clipping yet: a line
-* with an end outside it is ignored).
+* Points outside the working area are not drawn, a line with an end
+* outside it is ignored (no line clipping yet), boxes and bars are clipped
+* to the working area.
 ********************************************************************
 * VdpFg: A = the foreground colour (low nibble)
 VdpFg
@@ -1308,6 +1309,135 @@ VdpLn5              ldd       #0
                     rts
 VdpLn8              leas      4,s
 VdpLn9              rts
+
+* VdpClX / VdpClY: D = signed window X / Y -> D clamped to the working
+* area (0 .. width-1 / height-1, in CoCo 3 pixels)
+VdpClX
+                    pshs      d
+                    lda       V9.AW,u
+                    bra       VdpCl0
+VdpClY
+                    pshs      d
+                    lda       V9.AH,u
+VdpCl0              ldb       #8
+                    mul
+                    subd      #1
+                    pshs      d         ; maximum at 0,s, value at 2,s
+                    ldd       2,s
+                    bmi       VdpCl1    ; negative: 0
+                    cmpd      0,s
+                    bls       VdpCl2
+                    ldd       0,s       ; past the edge: the maximum
+                    bra       VdpCl2
+VdpCl1              ldd       #0
+VdpCl2              leas      4,s
+                    rts
+
+* VdpLmmv: fill V9.GX x V9.GY dots at screen pixel X,Y with the foreground
+* colour (LMMV, dot-exact). Preserves X and Y.
+VdpLmmv
+                    pshs      x,y
+                    leas      -V9CB,s
+                    ldd       #0
+                    std       0,s
+                    std       2,s
+                    ldd       V9CB,s
+                    std       4,s       ; dx
+                    ldd       V9CB+2,s
+                    std       6,s       ; dy
+                    ldd       V9.GX,u
+                    std       8,s
+                    ldd       V9.GY,u
+                    std       10,s
+                    lbsr      VdpFg
+                    sta       12,s
+                    clr       13,s
+                    lda       #$80      ; lmmv, logical operation IMP
+                    sta       14,s
+                    leax      ,s
+                    lbsr      VdpExec
+                    leas      V9CB,s
+                    puls      x,y,pc
+
+* OpRect: A = $48 (Box: the outline) or $4A (Bar: filled). The rectangle
+* goes from the draw pointer to V9.GX,GY, both corners included, clipped to
+* the working area.
+OpRect
+                    pshs      a         ; the command
+                    ldd       V9.DPX,u
+                    lbsr      VdpClX
+                    tfr       d,x
+                    ldd       V9.DPY,u
+                    lbsr      VdpClY
+                    tfr       d,y
+                    lbsr      VdpGPos
+                    lbcs      VdpRc9
+                    pshs      x,y       ; corner 1 (0,s x1  2,s y1  4,s cmd)
+                    ldd       V9.GX,u
+                    lbsr      VdpClX
+                    tfr       d,x
+                    ldd       V9.GY,u
+                    lbsr      VdpClY
+                    tfr       d,y
+                    lbsr      VdpGPos   ; x,Y = corner 2
+                    lbcs      VdpRc8
+                    tfr       x,d
+                    subd      0,s       ; x2 - x1
+                    bpl       VdpRc1
+                    coma
+                    comb
+                    addd      #1        ; left is x2 (already in X)
+                    bra       VdpRc2
+VdpRc1              ldx       0,s       ; left is x1
+VdpRc2              addd      #1
+                    std       V9.GX,u   ; width
+                    tfr       y,d
+                    subd      2,s       ; y2 - y1
+                    bpl       VdpRc3
+                    coma
+                    comb
+                    addd      #1        ; top is y2 (already in Y)
+                    bra       VdpRc4
+VdpRc3              ldy       2,s       ; top is y1
+VdpRc4              addd      #1
+                    std       V9.GY,u   ; height
+                    lda       4,s
+                    leas      5,s
+                    cmpa      #$4A
+                    lbeq      VdpLmmv   ; bar: one filled rectangle
+                    ldd       V9.GY,u   ; box: four edges
+                    pshs      d
+                    ldd       V9.GX,u
+                    pshs      d         ; 0,s width  2,s height
+                    ldd       #1
+                    std       V9.GY,u
+                    lbsr      VdpLmmv   ; top
+                    ldd       2,s
+                    std       V9.GY,u
+                    ldd       #1
+                    std       V9.GX,u
+                    lbsr      VdpLmmv   ; left
+                    pshs      x
+                    tfr       x,d
+                    addd      2,s
+                    subd      #1
+                    tfr       d,x
+                    lbsr      VdpLmmv   ; right
+                    puls      x
+                    tfr       y,d
+                    addd      2,s
+                    subd      #1
+                    tfr       d,y
+                    ldd       0,s
+                    std       V9.GX,u
+                    ldd       #1
+                    std       V9.GY,u
+                    lbsr      VdpLmmv   ; bottom
+                    leas      4,s
+                    rts
+VdpRc8              leas      4,s
+VdpRc9              leas      1,s
+                    rts
 
 ********************************************************************
 * Entry points for the co-module (as in vdp9958.asm)
