@@ -1,0 +1,71 @@
+# Native Level Two signal contracts
+
+`sigcheck` and its controlled `sigchild` helper issue native OS-9 system
+calls, without a C compiler or library. They run on the actual Level Two
+kernel on 6809 and native 6309 through the module-group MAME recipe.
+
+Eight rounds run four child cases each (32 children):
+
+1. A child installs an intercept, acknowledges readiness, and blocks in an
+   empty classic PipeMan read. S$Wake must leave that read blocked and must
+   not call the intercept. User signal 128 then delivers exactly one intercept
+   and returns from the read with native E$EOF, zero bytes, and an untouched
+   buffer. Classic PipeMan uses E$EOF for an interrupted read that transferred
+   no data; the I/O status is not the signal number. A subsequent read obtains
+   the parent's byte from the same still-open pipe, then the child exits 37.
+   The intercept deliberately clobbers registers before RTI; continued access
+   to the data area and the read result check its return to the interrupted
+   context. This is not an exhaustive register ABI test.
+2. A child without an intercept blocks in a read. User signal 129 terminates
+   it, and F$Wait must return that child's PID and status byte 129.
+3. A child with an intercept that would exit 99 enters a long timed sleep.
+   S$Kill must bypass that handler; Level Two translates kill into E$PrcAbt
+   (228), which must be its wait status. This does not apply Level One's
+   implementation or a POSIX signal number convention to Level Two.
+4. A child installs the same exit-99 intercept and enters a long timed sleep.
+   S$Wake must resume it without invoking the intercept. The remaining sleep
+   count must be nonzero, and the child acknowledges the wake and exits 23.
+
+Every child is reaped once, followed by E$NoChld on an additional wait.
+F$GPrDsc must reject the reaped child's ID before the next fork. Independent
+pipe pairs must repeatedly reuse parent paths 4 and 5. The parent's before
+and after descriptor snapshots must retain its PID, empty child chain, and
+local paths. Active global path-descriptor counts must also match, checking
+that private pipe paths from terminated children did not remain allocated.
+This measures active descriptors, not every descriptor's reference count.
+
+Readiness tokens establish child phases. The parent requires two consecutive
+live system-state observations across scheduling yields before interrupting
+an empty read. NitrOS-9 does not time-slice system-state execution, so the
+running parent can observe that state only after the child yields inside
+the kernel. TimSleep observations similarly identify the long sleep cases.
+Polling is bounded; it does not measure exact delivery latency or fairness.
+
+## Evidence and running
+
+A 1,162-byte report contains a version header, round count, active path counts,
+32 case/PID/status records, and two Level Two process descriptors. The host
+requires the complete report, all expected statuses/cases, matching kernel CPU
+banner, and final completion markers. Mutation tests reject malformed reports,
+missing/reordered cases, invalid PIDs/statuses, resource changes, and truncation.
+
+The regular module-group nightly/manual suite runs the probe on both CPUs
+before its module ownership/resource tests. Ordinary quick checks assemble
+and CRC-check both guest modules for both CPUs. For focused runs:
+
+```sh
+make -B -C recipes/coco3/module_group_mame_test check-signals CPU=6809 \
+  MAME_ROMPATH=/path/to/roms
+make -B -C recipes/coco3/module_group_mame_test check-signals CPU=6309 \
+  MODDIR=.mods-6309 DSKIMAGE=l2_signals_6309.dsk MAME_ROMPATH=/path/to/roms
+```
+
+Forced rebuilds refresh shared boot artifacts when changing CPU. Focused
+runs keep console, disk, report, and result JSON in `.signal-test-<cpu>` and
+have 120-second emulator and wall limits. The fixture enables classic
+PipeMan and runs against private disk copies.
+
+This covers one signal at a time, child processes owned by the sender, and
+Level Two/classic PipeMan. It does not cover pending-signal collisions,
+signal broadcast, permissions across user IDs, nested intercepts, write-side
+interruption, named PipeMan, Level One, or physical hardware.

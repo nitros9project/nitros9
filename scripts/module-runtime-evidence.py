@@ -92,3 +92,26 @@ def kernel_contracts(data):
     return dict(memory_cycles=memory, path_cycles=paths, data_bytes=size,
                 pid=before[0], paths=list(after[0x30:0x40]),
                 dat=[int.from_bytes(after[n:n+2], 'big') for n in range(0x40, 0x50, 2)])
+
+
+def signal_contracts(data):
+    """Eight native signal rounds, four exact PID/status records per round."""
+    assert len(data) == 1162, ('incomplete signal evidence', len(data))
+    assert data[:6] == b'SGP1\x00\x08', 'invalid signal evidence header'
+    paths_before = int.from_bytes(data[6:8], 'big')
+    paths_after = int.from_bytes(data[8:10], 'big')
+    assert 0 < paths_before == paths_after, 'active kernel path count changed'
+    before, after = data[138:650], data[650:]
+    pid = before[0]
+    assert pid and after[0] == pid, 'parent identity changed'
+    assert before[3] == after[3] == 0, 'child chain not empty'
+    assert before[0x30:0x40] == after[0x30:0x40], 'parent paths changed'
+    assert all(before[0x30:0x34]) and before[0x34:0x40] == bytes(12), 'unexpected parent paths'
+    cases = []
+    for n in range(32):
+        case, child, status, checked = data[10+n*4:14+n*4]
+        assert case == n % 4 + 1, ('missing/out-of-order signal case', n, case)
+        assert child and child != pid, ('invalid child', n, child)
+        assert status == (37, 129, 228, 23)[case-1] and checked == 1, ('invalid result', n, status, checked)
+        cases.append(dict(round=n//4+1, case=case, pid=child, status=status))
+    return dict(rounds=8, children=32, parent=pid, active_paths=paths_after, cases=cases)
