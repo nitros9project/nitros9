@@ -286,14 +286,14 @@ $(MODDIR)/cohr.io: $(L2PMD)/cohr.asm | $(MODDIR)
 	$(AS) $(AFLAGS) $< $(ASOUT)$@ $(HIRES_FLAGS) $(AFLAGS_SSFM)
 $(MODDIR)/co42.io: $(L2PMD)/cohr.asm $(L2PMD)/co42font.asm | $(MODDIR)
 	$(AS) $(AFLAGS) $< $(ASOUT)$@ $(HIRES_FLAGS) -DUSECO42=1 $(AFLAGS_SSFM)
-$(MODDIR)/cohr.io $(MODDIR)/co42.io: ssfm.asm vdp9958.asm vdpgfx.asm vdpfont.asm
+$(MODDIR)/cohr.io $(MODDIR)/co42.io: ssfm.asm vdp9958.asm vdpgfx.asm vdppal.asm vdpfont.asm
 
 # ---------------------------------------------------------------------------
 # Module variants
 
 $(MODDIR)/covdg.io: covdg.asm | $(MODDIR)
 	$(AS) $(AFLAGS) $< $(ASOUT)$@ -DALLCAPS=$(UPPERCASE) $(AFLAGS_SSFM)
-$(MODDIR)/covdg.io: ssfm.asm vdp9958.asm vdpgfx.asm vdpfont.asm
+$(MODDIR)/covdg.io: ssfm.asm vdp9958.asm vdpgfx.asm vdppal.asm vdpfont.asm
 
 # V9958 text screen descriptor (-DCOLS=40 or 80)
 $(MODDIR)/ssv9.dw: v9win.asm | $(MODDIR)

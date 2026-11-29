@@ -80,6 +80,14 @@ V9.QY               equ       V9.T1+1
 V9.QW               equ       V9.T2
 V9.QH               equ       V9.T2+1
 V9.QD               equ       V9.T4
+* Drawing ($1B $40-$47): the draw pointer and the target point, in window
+* coordinates (CoCo 3 pixels). V9.RPtr / V9.RFPtr belong to vdp9958.asm's
+* rectangle copy and are free in this mode; V9.T1 / V9.T2 are only used by
+* the rectangle routines, which the drawing operations do not call.
+V9.DPX              equ       V9.RPtr   2 bytes: draw pointer X
+V9.DPY              equ       V9.RFPtr  2 bytes: draw pointer Y
+V9.GX               equ       V9.T1     2 bytes: target X
+V9.GY               equ       V9.T2     2 bytes: target Y
 * V9.CurSv holds the XOR colour of the cursor while it is drawn, 0 when
 * it is not (it is not a screen code in this mode).
 
@@ -429,77 +437,8 @@ VdpCa2              std       8,s
                     leas      V9CB,s
                     rts
 
-********************************************************************
-* Palette - as in vdp9958.asm
-********************************************************************
-VdpPalette
-                    clra
-                    sta       VDPCMD
-                    lda       #$90
-                    sta       VDPCMD
-                    leax      VdpDefPal,pcr
-                    ldb       #32
-VdpP1               lda       ,x+
-                    sta       VDPPAL
-                    decb
-                    bne       VdpP1
-                    rts
-
-* VdpSetPal: A = palette register (0-15), B = CoCo 3 colour (0-63)
-VdpSetPal
-                    pshs      d
-                    anda      #$0F
-                    sta       VDPCMD
-                    lda       #$90
-                    sta       VDPCMD
-                    ldb       1,s
-                    andb      #$3F
-                    aslb
-                    leax      VdpCol,pcr
-                    abx
-                    lda       ,x+
-                    sta       VDPPAL
-                    lda       ,x
-                    sta       VDPPAL
-                    puls      d,pc
-
-* Default palette, RB,0G pairs (same as vdp9958.asm)
-VdpDefPal
-                    fcb       $77,$07   0 white
-                    fcb       $07,$00   1 blue
-                    fcb       $00,$00   2 black
-                    fcb       $22,$07   3 green
-                    fcb       $70,$00   4 red
-                    fcb       $62,$06   5 yellow
-                    fcb       $77,$02   6 magenta
-                    fcb       $27,$07   7 cyan
-                    fcb       $77,$07   8 white
-                    fcb       $27,$03   9 light blue
-                    fcb       $55,$05   10 grey
-                    fcb       $33,$07   11 light green
-                    fcb       $73,$03   12 light red
-                    fcb       $73,$07   13 light yellow
-                    fcb       $77,$03   14 light magenta
-                    fcb       $37,$07   15 light cyan
-
-* CoCo 3 colour (0-63) to V9958 RB,0G (levels 0,2,5,7), as in vdp9958.asm
-VdpCol
-                    fcb       $00,$00,$02,$00,$00,$02,$02,$02 ; 0-3
-                    fcb       $20,$00,$22,$00,$20,$02,$22,$02 ; 4-7
-                    fcb       $05,$00,$07,$00,$05,$02,$07,$02 ; 8-11
-                    fcb       $25,$00,$27,$00,$25,$02,$27,$02 ; 12-15
-                    fcb       $00,$05,$02,$05,$00,$07,$02,$07 ; 16-19
-                    fcb       $20,$05,$22,$05,$20,$07,$22,$07 ; 20-23
-                    fcb       $05,$05,$07,$05,$05,$07,$07,$07 ; 24-27
-                    fcb       $25,$05,$27,$05,$25,$07,$27,$07 ; 28-31
-                    fcb       $50,$00,$52,$00,$50,$02,$52,$02 ; 32-35
-                    fcb       $70,$00,$72,$00,$70,$02,$72,$02 ; 36-39
-                    fcb       $55,$00,$57,$00,$55,$02,$57,$02 ; 40-43
-                    fcb       $75,$00,$77,$00,$75,$02,$77,$02 ; 44-47
-                    fcb       $50,$05,$52,$05,$50,$07,$52,$07 ; 48-51
-                    fcb       $70,$05,$72,$05,$70,$07,$72,$07 ; 52-55
-                    fcb       $55,$05,$57,$05,$55,$07,$57,$07 ; 56-59
-                    fcb       $75,$05,$77,$05,$75,$07,$77,$07 ; 60-63
+* Palette: VdpPalette, VdpSetPal, VdpDefPal, VdpCol (shared with vdp9958.asm)
+                    use       vdppal.asm
 
 * VdpAscii: A = ASCII, returns A = glyph number (ASCII - $20, else space)
 VdpAscii
@@ -722,6 +661,9 @@ VdpInitPage
                     ldd       #V9OVL0
                     std       V9.OvEnd,u
                     clr       V9.CurSv,u
+                    ldd       #0
+                    std       V9.DPX,u  ; draw pointer at 0,0
+                    std       V9.DPY,u
                     lbsr      VdpClrAll
                     lbsr      OpCls
                     lbsr      VdpCurShow
@@ -957,6 +899,9 @@ OpSetDW             clr       V9.AX,u
                     std       V9.OvTop,u ; any overlay is gone
                     ldd       #V9OVL0
                     std       V9.OvEnd,u
+                    ldd       #0
+                    std       V9.DPX,u  ; draw pointer back to 0,0
+                    std       V9.DPY,u
                     rts
 
 * OpSetCW: as in vdp9958.asm
@@ -1213,6 +1158,156 @@ VdpOe3              ldd       3,s
                     std       V9.OvTop,u
                     leas      V9HDR,s
                     rts
+
+********************************************************************
+* Drawing. Coordinates are CoCo 3 window coordinates: relative to the
+* working area, 8 pixels per text column and per row (0-319 or 0-639 for a
+* full 40 or 80 column screen, 0-191 vertically). X is scaled by 3/4 to the
+* 6-pixel columns, Y is used as is, so drawings line up with the text.
+* Points outside the working area are not drawn (no clipping yet: a line
+* with an end outside it is ignored).
+********************************************************************
+* VdpFg: A = the foreground colour (low nibble)
+VdpFg
+                    lda       V9.R7,u
+                    lsra
+                    lsra
+                    lsra
+                    lsra
+                    rts
+
+* VdpGPos: X,Y = window coordinates -> X,Y = screen pixels. Carry set (X,Y
+* unchanged) when the point is outside the working area. Clobbers D.
+VdpGPos
+                    lda       V9.AW,u
+                    ldb       #8
+                    mul                 ; d = width in CoCo pixels
+                    pshs      d
+                    cmpx      ,s++
+                    bhs       VdpGp9    ; (negative values are huge here)
+                    lda       V9.AH,u
+                    ldb       #8
+                    mul
+                    pshs      d
+                    cmpy      ,s++
+                    bhs       VdpGp9
+                    tfr       x,d
+                    pshs      d
+                    aslb
+                    rola
+                    addd      ,s++      ; d = 3*x
+                    lsra
+                    rorb
+                    lsra
+                    rorb                ; d = 3*x/4
+                    pshs      d
+                    lda       V9.AX,u
+                    lbsr      VdpPX     ; d = the area's left pixel
+                    addd      ,s++
+                    tfr       d,x
+                    lda       V9.AY,u
+                    lbsr      VdpPY     ; d = the area's top line
+                    pshs      d
+                    tfr       y,d
+                    addd      ,s++
+                    tfr       d,y
+                    andcc     #$FE
+                    rts
+VdpGp9              orcc      #1
+                    rts
+
+* OpPoint: PSET at V9.GX,GY in the foreground colour
+OpPoint
+                    ldx       V9.GX,u
+                    ldy       V9.GY,u
+                    lbsr      VdpGPos
+                    bcs       VdpPt9
+                    leas      -V9CB,s
+                    ldd       #0
+                    std       0,s
+                    std       2,s
+                    stx       4,s       ; dx
+                    sty       6,s       ; dy
+                    std       8,s
+                    std       10,s
+                    lbsr      VdpFg
+                    sta       12,s
+                    clr       13,s
+                    lda       #$50      ; pset
+                    sta       14,s
+                    leax      ,s
+                    lbsr      VdpExec
+                    leas      V9CB,s
+VdpPt9              rts
+
+* OpLine: LINE from the draw pointer to V9.GX,GY in the foreground colour.
+* The VDP wants the start (DX,DY), the long side (NX) and the short side
+* (NY) as distances, with MAJ (ARG bit 0: the long side is Y) and the
+* directions DIX (bit 2: to the left) and DIY (bit 3: up).
+*   Stack after LEAS -V9CB: 0-14 the block, 15 x2, 17 y2, 19 x1, 21 y1.
+OpLine
+                    ldx       V9.DPX,u
+                    ldy       V9.DPY,u
+                    lbsr      VdpGPos
+                    bcs       VdpLn9
+                    pshs      x,y       ; start
+                    ldx       V9.GX,u
+                    ldy       V9.GY,u
+                    lbsr      VdpGPos
+                    bcs       VdpLn8
+                    pshs      x,y       ; end
+                    leas      -V9CB,s
+                    ldd       19,s
+                    std       4,s       ; dx = x1
+                    ldd       21,s
+                    std       6,s       ; dy = y1
+                    clr       13,s      ; arg
+                    ldd       15,s
+                    subd      19,s      ; x2 - x1
+                    bpl       VdpLn1
+                    coma
+                    comb
+                    addd      #1        ; |x2 - x1|
+                    std       8,s
+                    lda       13,s
+                    ora       #$04      ; dix: to the left
+                    sta       13,s
+                    bra       VdpLn2
+VdpLn1              std       8,s
+VdpLn2              ldd       17,s
+                    subd      21,s      ; y2 - y1
+                    bpl       VdpLn3
+                    coma
+                    comb
+                    addd      #1
+                    std       10,s
+                    lda       13,s
+                    ora       #$08      ; diy: up
+                    sta       13,s
+                    bra       VdpLn4
+VdpLn3              std       10,s
+VdpLn4              ldd       10,s
+                    cmpd      8,s
+                    bls       VdpLn5    ; |dy| <= |dx|: the long side is X
+                    ldx       8,s       ; long side is Y: swap NX and NY
+                    std       8,s
+                    stx       10,s
+                    lda       13,s
+                    ora       #$01      ; maj
+                    sta       13,s
+VdpLn5              ldd       #0
+                    std       0,s
+                    std       2,s
+                    lbsr      VdpFg
+                    sta       12,s
+                    lda       #$70      ; line
+                    sta       14,s
+                    leax      ,s
+                    lbsr      VdpExec
+                    leas      V9CB+8,s
+                    rts
+VdpLn8              leas      4,s
+VdpLn9              rts
 
 ********************************************************************
 * Entry points for the co-module (as in vdp9958.asm)

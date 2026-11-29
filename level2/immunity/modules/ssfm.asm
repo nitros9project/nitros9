@@ -341,6 +341,8 @@ V9RevOff
 * Honoured: $20 DWSet (area and colours), $21 Select, $22 OWSet, $23 OWEnd,
 *   $25 CWArea,
 *   $30 DefColr, $31 Palette, $32 FColor, $33 BColor.
+*   SSFM=3 only: $40-$47 SetDPtr, RSetDPtr, Point, RPoint, Line, RLine,
+*   LineM, RLineM (see V9Draw).
 * Private commands (not in the manual; $28, $37, $38, $3B and $3E are
 * unused there), parameters are raw bytes (no +$20 offset):
 *   $1B $28 n          CWArea clears the whole window (n <> 0)
@@ -383,6 +385,13 @@ V9Esc               lda       <VD.NChar,u
                     lbeq      V9VPoke
                     cmpa      #$3E
                     lbeq      V9RPoke
+                  IFEQ    SSFM-3
+                    cmpa      #$40      ; $40-$47: draw pointer, point, line
+                    blo       V9Ec1
+                    cmpa      #$47
+                    lbls      V9Draw
+V9Ec1
+                  ENDC
                     cmpa      #$20
                     lblo      V9Nop
                     cmpa      #$52
@@ -666,6 +675,60 @@ V9GPLoad
 V9GpLen             clr       <V9.St,u
                     ldd       <VD.NChar,u ; hbl:LBL = number of data bytes
                     lbra      V9Swallow
+
+                  IFEQ    SSFM-3
+* $1B $40-$47 HBX LBX HBY LBY: SetDPtr, Point, Line, LineM with window
+* coordinates (CoCo 3 pixels); the odd codes (RSetDPtr, RPoint, RLine,
+* RLineM) take signed offsets from the draw pointer instead. Line leaves
+* the draw pointer where it was, LineM moves it to the end point.
+V9Draw              sta       <V9.St,u  ; the command, while the parameters arrive
+                    ldb       #2        ; hbx LBX
+                    leax      V9Dr1,pcr
+                    lbra      GChar
+
+V9Dr1               ldd       <VD.NChar,u
+                    std       <V9.Skip,u ; x
+                    ldb       #2        ; hby LBY
+                    leax      V9Dr2,pcr
+                    lbra      GChar
+
+V9Dr2               ldd       <VD.NChar,u ; y
+                    ldx       <V9.Skip,u ; x
+                    pshs      d
+                    lda       <V9.St,u
+                    bita      #1        ; odd code: relative
+                    puls      d         ; (PULS keeps the flags)
+                    beq       V9Dr3
+                    addd      <V9.DPY,u
+                    pshs      d
+                    tfr       x,d
+                    addd      <V9.DPX,u
+                    tfr       d,x
+                    puls      d
+V9Dr3               std       <V9.GY,u
+                    stx       <V9.GX,u
+                    lda       <V9.St,u
+                    clr       <V9.St,u
+                    anda      #$FE
+                    cmpa      #$40
+                    beq       V9DrSet   ; setdptr
+                    cmpa      #$42
+                    beq       V9DrPt    ; point
+                    leay      OpLine,pcr ; line or LineM
+                    lbsr      VdpDo     ; (preserves A)
+                    cmpa      #$46
+                    bne       V9DrEnd   ; line: the pointer stays
+V9DrSet             ldd       <V9.GX,u
+                    std       <V9.DPX,u
+                    ldd       <V9.GY,u
+                    std       <V9.DPY,u
+V9DrEnd             clrb
+                    rts
+V9DrPt              leay      OpPoint,pcr
+                    lbsr      VdpDo
+                    clrb
+                    rts
+                  ENDC
 
 * $1B $30: default palette
 V9DefCol
