@@ -75,10 +75,6 @@ class OwnershipEvidenceTests(unittest.TestCase):
         with self.assertRaises(AssertionError):runtime.multiprocess(parent,[broken,children[1]])
 
 
-if __name__ == '__main__':
-    unittest.main()
-
-
 class KernelContractEvidenceTests(unittest.TestCase):
     def packet(self):
         header=b'KCP1'+(16).to_bytes(2,'big')*3+(0x800).to_bytes(2,'big')
@@ -100,3 +96,7 @@ class KernelContractEvidenceTests(unittest.TestCase):
                 with self.assertRaises(AssertionError):runtime.kernel_contracts(data)
         for data in (b'',self.packet()[:-1],self.packet()+b'x'):
             with self.assertRaises(AssertionError):runtime.kernel_contracts(data)
+
+
+if __name__ == '__main__':
+    unittest.main()
