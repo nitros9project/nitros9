@@ -244,7 +244,7 @@ buildinfo:
 	COMMITHASH="$$(git rev-parse --short HEAD)"; \
 	BRANCHNAME="$$(git branch --show-current)"; \
 	echo " fcc !$${BUILDDATE} ($${COMMITHASH} - $${BRANCHNAME})!" > buildinfo; \
-	printf ' fcc " %s"\n' "$(if $(strip $(NOS9DATE)),$(NOS9DATE),$${BUILDDATE})" > "builddate";
+	printf ' fcc "%s "\n' "$(if $(strip $(NOS9DATE)),$(NOS9DATE),$${BUILDDATE})" > "builddate";
 
 STDCMDS = asm attr backup bawk binex build cmp copy date dcheck debug \
 	ded deiniz del deldir devs dir dirsort disasm display dmode dsave \
