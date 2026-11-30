@@ -88,6 +88,7 @@ V9.DPX              equ       V9.RPtr   2 bytes: draw pointer X
 V9.DPY              equ       V9.RFPtr  2 bytes: draw pointer Y
 V9.GX               equ       V9.T1     2 bytes: target X
 V9.GY               equ       V9.T2     2 bytes: target Y
+V9.NoScl            equ       V9.RRow   1 = ScaleSw off ($1B $35 00), 0 = scaling on
 * V9.CurSv holds the XOR colour of the cursor while it is drawn, 0 when
 * it is not (it is not a screen code in this mode).
 
@@ -664,6 +665,7 @@ VdpInitPage
                     ldd       #0
                     std       V9.DPX,u  ; draw pointer at 0,0
                     std       V9.DPY,u
+                    clr       V9.NoScl,u ; scaling on, as on the CoCo 3
                     lbsr      VdpClrAll
                     lbsr      OpCls
                     lbsr      VdpCurShow
@@ -1160,12 +1162,15 @@ VdpOe3              ldd       3,s
                     rts
 
 ********************************************************************
-* Drawing. Coordinates are CoCo 3 window coordinates: relative to the
-* working area, 8 pixels per text column and per row (0-319 or 0-639 for a
-* full 40 or 80 column screen, 0-191 vertically). X is scaled by 3/4 to the
-* 6-pixel columns, Y is used as is, so drawings line up with the text.
-* Points outside the working area are not drawn; lines, boxes and bars are
-* clipped to it.
+* Drawing. Coordinates are CoCo 3 window coordinates, relative to the
+* working area, as CoWin uses them:
+*   scaling on (the default, ScaleSw $1B $35 01): X 0-639 and Y 0-191 cover
+*     the whole working area, whatever its size;
+*   scaling off ($1B $35 00): CoCo 3 pixels of the window, 8 per column and
+*     per row (0 .. 8*columns-1, 0 .. 8*rows-1).
+* VdpLW / VdpLH give that logical width / height; VdpGPos maps a point onto
+* the working area's pixels (6 per column, 8 per row). Points outside the
+* working area are not drawn; lines, boxes, bars and ellipses are clipped.
 ********************************************************************
 * VdpFg: A = the foreground colour (low nibble)
 VdpFg
@@ -1176,41 +1181,67 @@ VdpFg
                     lsra
                     rts
 
-* VdpGPos: X,Y = window coordinates -> X,Y = screen pixels. Carry set (X,Y
-* unchanged) when the point is outside the working area. Clobbers D.
-VdpGPos
-                    lda       V9.AW,u
-                    ldb       #8
-                    mul                 ; d = width in CoCo pixels
-                    pshs      d
-                    cmpx      ,s++
-                    bhs       VdpGp9    ; (negative values are huge here)
-                    lda       V9.AH,u
+* VdpLW / VdpLH: D = the logical width / height of the working area (see
+* above): 640 / 192 with scaling on, 8*columns / 8*rows with it off.
+VdpLW
+                    tst       V9.NoScl,u
+                    bne       VdpLW1
+                    ldd       #640
+                    rts
+VdpLW1              lda       V9.AW,u
                     ldb       #8
                     mul
+                    rts
+VdpLH
+                    tst       V9.NoScl,u
+                    bne       VdpLH1
+                    ldd       #192
+                    rts
+VdpLH1              lda       V9.AH,u
+                    ldb       #8
+                    mul
+                    rts
+
+* VdpGPos: X,Y = window coordinates -> X,Y = screen pixels:
+*   x' = left + x * (6*columns) / logical width
+*   y' = top  + y * (8*rows) / logical height
+* Carry set (X,Y unchanged) when the point is outside the working area.
+* Clobbers D.
+VdpGPos
+                    lbsr      VdpLW
+                    pshs      d
+                    cmpx      ,s++
+                    lbhs      VdpGp9    ; (negative values are huge here)
+                    lbsr      VdpLH
                     pshs      d
                     cmpy      ,s++
-                    bhs       VdpGp9
-                    tfr       x,d
-                    pshs      d
-                    aslb
-                    rola
-                    addd      ,s++      ; d = 3*x
-                    lsra
-                    rorb
-                    lsra
-                    rorb                ; d = 3*x/4
+                    lbhs      VdpGp9
+                    pshs      x,y       ; 0,s x  2,s y
+                    lbsr      VdpLW
+                    tfr       d,y
+                    lda       V9.AW,u
+                    ldb       #6
+                    mul                 ; width in pixels
+                    ldx       0,s
+                    lbsr      VdpMulDiv
                     pshs      d
                     lda       V9.AX,u
-                    lbsr      VdpPX     ; d = the area's left pixel
+                    lbsr      VdpPX     ; the area's left pixel
                     addd      ,s++
-                    tfr       d,x
-                    lda       V9.AY,u
-                    lbsr      VdpPY     ; d = the area's top line
-                    pshs      d
-                    tfr       y,d
-                    addd      ,s++
+                    std       0,s
+                    lbsr      VdpLH
                     tfr       d,y
+                    lda       V9.AH,u
+                    ldb       #8
+                    mul                 ; height in lines
+                    ldx       2,s
+                    lbsr      VdpMulDiv
+                    pshs      d
+                    lda       V9.AY,u
+                    lbsr      VdpPY     ; the area's top line
+                    addd      ,s++
+                    std       2,s
+                    puls      x,y
                     andcc     #$FE
                     rts
 VdpGp9              orcc      #1
@@ -1241,8 +1272,9 @@ OpPoint
 VdpPt9              rts
 
 * VdpMulDiv: D = A, X = B, Y = C (unsigned, B <= C, C > 0) -> D = A*B/C,
-* truncated. A 32-bit product, then a 16-step shift-and-subtract division
-* (the quotient fits 16 bits because B <= C). Preserves X and Y.
+* rounded to the nearest. A 32-bit product plus C/2, then a 16-step
+* shift-and-subtract division (the quotient fits 16 bits because B <= C).
+* Preserves X and Y.
 *   Stack: 0 step counter, 1-4 product (1 = MSB), 5 A, 7 B, 9 C.
 VdpMulDiv
                     pshs      d,x,y
@@ -1269,7 +1301,16 @@ VdpMd1              lda       5,s
                     std       2,s
                     bcc       VdpMd2
                     inc       1,s
-VdpMd2              lda       #16
+VdpMd2              ldd       9,s
+                    lsra
+                    rorb                ; c/2, to round
+                    addd      3,s
+                    std       3,s
+                    bcc       VdpMd6
+                    inc       2,s
+                    bne       VdpMd6
+                    inc       1,s
+VdpMd6              lda       #16
                     sta       0,s
                     ldd       1,s       ; remainder = high word of the product
 VdpMd3              lsl       4,s
@@ -1364,16 +1405,12 @@ VdpOt4              puls      a,pc
 *   Stack: 0 xmax, 2 ymax, 4 code of point 1, 5 code of point 2.
 VdpClipLn
                     leas      -6,s
-                    lda       V9.AW,u
-                    ldb       #8
-                    mul
+                    lbsr      VdpLW
                     subd      #1
-                    std       0,s
-                    lda       V9.AH,u
-                    ldb       #8
-                    mul
+                    std       0,s       ; xmax
+                    lbsr      VdpLH
                     subd      #1
-                    std       2,s
+                    std       2,s       ; ymax
 VdpCn1              leay      ,x
                     lbsr      VdpOut
                     sta       4,s
@@ -1562,17 +1599,15 @@ VdpLn7              leas      2,s
 VdpLn9              rts
 
 * VdpClX / VdpClY: D = signed window X / Y -> D clamped to the working
-* area (0 .. width-1 / height-1, in CoCo 3 pixels)
+* area (0 .. logical width-1 / height-1)
 VdpClX
                     pshs      d
-                    lda       V9.AW,u
+                    lbsr      VdpLW
                     bra       VdpCl0
 VdpClY
                     pshs      d
-                    lda       V9.AH,u
-VdpCl0              ldb       #8
-                    mul
-                    subd      #1
+                    lbsr      VdpLH
+VdpCl0              subd      #1
                     pshs      d         ; maximum at 0,s, value at 2,s
                     ldd       2,s
                     bmi       VdpCl1    ; negative: 0
@@ -1694,7 +1729,7 @@ VdpRc9              leas      1,s
 VdpSin              fdb       0,25,50,74,98,121,142,162,181,198,213,226,237,245,251,255,256
 
 * OpEllipse: ellipse centred on the draw pointer, radii V9.GX (X) and V9.GY
-* (Y) in window coordinates (Circle passes the same radius in both). Drawn
+* (Y) in window coordinates (Circle passes R and R/2, as CoWin does). Drawn
 * as 64 lines, 16 per quadrant, through VdpLineW, so it is clipped too.
 * For k = 1..16 the offsets (rx*cos, ry*sin) of point k are worked out once
 * and the side k-1 -> k is drawn in the four quadrants by flipping signs.

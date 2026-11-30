@@ -341,7 +341,7 @@ V9RevOff
 * Honoured: $20 DWSet (area and colours), $21 Select, $22 OWSet, $23 OWEnd,
 *   $25 CWArea,
 *   $30 DefColr, $31 Palette, $32 FColor, $33 BColor.
-*   SSFM=3 only: $40-$4B SetDPtr, RSetDPtr, Point, RPoint, Line, RLine,
+*   SSFM=3 only: $35 ScaleSw; $40-$4B SetDPtr, RSetDPtr, Point, RPoint, Line, RLine,
 *   LineM, RLineM, Box, RBox, Bar, RBar, $50 Circle, $51 Ellipse (see
 *   V9Draw). $4C-$4F are swallowed as before.
 * Private commands (not in the manual; $28, $37, $38, $3B and $3E are
@@ -387,6 +387,8 @@ V9Esc               lda       <VD.NChar,u
                     cmpa      #$3E
                     lbeq      V9RPoke
                   IFEQ    SSFM-3
+                    cmpa      #$35
+                    lbeq      V9Scl     ; scalesw
                     cmpa      #$40      ; $40-$51: draw pointer, point, line,
                     blo       V9Ec1     ; box, bar, circle, ellipse
                     cmpa      #$51
@@ -758,8 +760,21 @@ V9Circ              ldb       #2
                     lbra      GChar
 V9Ci1               ldd       <VD.NChar,u
                     std       <V9.GX,u
+                    asra
+                    rorb                ; cowin draws circles R wide, R/2 high
                     std       <V9.GY,u
                     bra       V9DrEl
+
+* $1B $35 BSW: ScaleSw, 00 = off (window pixels), else on (0-639, 0-191)
+V9Scl               ldb       #1
+                    leax      V9Sc1,pcr
+                    lbra      GChar
+V9Sc1               clr       <V9.NoScl,u
+                    tst       <VD.NChar,u
+                    bne       V9Sc2
+                    inc       <V9.NoScl,u
+V9Sc2               clrb
+                    rts
 
 * $1B $4C-$4F: swallow their parameters as before ($4F FFill has none)
 V9Dr0               suba      #$20
