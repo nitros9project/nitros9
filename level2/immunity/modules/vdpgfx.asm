@@ -89,6 +89,7 @@ V9.DPY              equ       V9.RFPtr  2 bytes: draw pointer Y
 V9.GX               equ       V9.T1     2 bytes: target X
 V9.GY               equ       V9.T2     2 bytes: target Y
 V9.NoScl            equ       V9.RRow   1 = ScaleSw off ($1B $35 00), 0 = scaling on
+V9.ClS              equ       V9.T4     VdpClipLn bounds: 0 window coordinates, 1 pixels
 * V9.CurSv holds the XOR colour of the cursor while it is drawn, 0 when
 * it is not (it is not a screen code in this mode).
 
@@ -1202,46 +1203,93 @@ VdpLH1              lda       V9.AH,u
                     mul
                     rts
 
-* VdpGPos: X,Y = window coordinates -> X,Y = screen pixels:
-*   x' = left + x * (6*columns) / logical width
-*   y' = top  + y * (8*rows) / logical height
-* Carry set (X,Y unchanged) when the point is outside the working area.
-* Clobbers D.
-VdpGPos
-                    lbsr      VdpLW
+* VdpScX / VdpScY: D = an unsigned distance in window coordinates -> D =
+* the same distance in pixels: D * (6*columns) / logical width, or
+* D * (8*rows) / logical height, rounded. Preserve X and Y.
+VdpScX
+                    pshs      x,y
                     pshs      d
-                    cmpx      ,s++
-                    lbhs      VdpGp9    ; (negative values are huge here)
-                    lbsr      VdpLH
-                    pshs      d
-                    cmpy      ,s++
-                    lbhs      VdpGp9
-                    pshs      x,y       ; 0,s x  2,s y
                     lbsr      VdpLW
-                    tfr       d,y
+                    tfr       d,y       ; c = logical width
                     lda       V9.AW,u
                     ldb       #6
-                    mul                 ; width in pixels
-                    ldx       0,s
+                    mul
+                    tfr       d,x       ; b = width in pixels (<= C)
+                    puls      d
                     lbsr      VdpMulDiv
+                    puls      x,y,pc
+VdpScY
+                    pshs      x,y
                     pshs      d
-                    lda       V9.AX,u
-                    lbsr      VdpPX     ; the area's left pixel
-                    addd      ,s++
-                    std       0,s
                     lbsr      VdpLH
                     tfr       d,y
                     lda       V9.AH,u
                     ldb       #8
-                    mul                 ; height in lines
-                    ldx       2,s
+                    mul
+                    tfr       d,x
+                    puls      d
                     lbsr      VdpMulDiv
-                    pshs      d
-                    lda       V9.AY,u
-                    lbsr      VdpPY     ; the area's top line
+                    puls      x,y,pc
+
+* VdpMapX / VdpMapY: D = a signed window coordinate (inside the working
+* area or not) -> D = the screen pixel. Negative values are scaled as their
+* magnitude, so a shape keeps its symmetry. Preserve X and Y.
+VdpMapX
+                    clr       ,-s       ; sign
+                    tsta
+                    bpl       VdpMx1
+                    inc       ,s
+                    coma
+                    comb
+                    addd      #1
+VdpMx1              lbsr      VdpScX
+                    tst       ,s+
+                    beq       VdpMx2
+                    coma
+                    comb
+                    addd      #1
+VdpMx2              pshs      d
+                    lda       V9.AX,u
+                    lbsr      VdpPX     ; + the area's left pixel
                     addd      ,s++
-                    std       2,s
-                    puls      x,y
+                    rts
+VdpMapY
+                    clr       ,-s
+                    tsta
+                    bpl       VdpMy1
+                    inc       ,s
+                    coma
+                    comb
+                    addd      #1
+VdpMy1              lbsr      VdpScY
+                    tst       ,s+
+                    beq       VdpMy2
+                    coma
+                    comb
+                    addd      #1
+VdpMy2              pshs      d
+                    lda       V9.AY,u
+                    lbsr      VdpPY     ; + the area's top line
+                    addd      ,s++
+                    rts
+
+* VdpGPos: X,Y = window coordinates -> X,Y = screen pixels. Carry set (X,Y
+* unchanged) when the point is outside the working area. Clobbers D.
+VdpGPos
+                    lbsr      VdpLW
+                    pshs      d
+                    cmpx      ,s++
+                    bhs       VdpGp9    ; (negative values are huge here)
+                    lbsr      VdpLH
+                    pshs      d
+                    cmpy      ,s++
+                    bhs       VdpGp9
+                    tfr       x,d
+                    lbsr      VdpMapX
+                    tfr       d,x
+                    tfr       y,d
+                    lbsr      VdpMapY
+                    tfr       d,y
                     andcc     #$FE
                     rts
 VdpGp9              orcc      #1
@@ -1398,17 +1446,31 @@ VdpOt3              cmpd      5,s
                     sta       ,s
 VdpOt4              puls      a,pc
 
-* VdpClipLn: X = {x1, y1, x2, y2}, a line in window coordinates (each in
-* -$4000..$3FFF). Cohen-Sutherland: the ends are moved onto the working
-* area's edges. Carry set when no part of the line is inside. Point 1 is
-* always the one moved, so the ends may come back swapped.
+* VdpClipLn: X = {x1, y1, x2, y2}, a line (each in -$4000..$3FFF) in
+* window coordinates (V9.ClS = 0) or in pixels relative to the working
+* area's top left corner (V9.ClS = 1). Cohen-Sutherland: the ends are moved
+* onto the working area's edges. Carry set when no part of the line is
+* inside. Point 1 is always the one moved, so the ends may come back swapped.
 *   Stack: 0 xmax, 2 ymax, 4 code of point 1, 5 code of point 2.
 VdpClipLn
                     leas      -6,s
+                    tst       V9.ClS,u
+                    bne       VdpCn0
                     lbsr      VdpLW
                     subd      #1
                     std       0,s       ; xmax
                     lbsr      VdpLH
+                    subd      #1
+                    std       2,s       ; ymax
+                    bra       VdpCn1
+VdpCn0              lda       V9.AW,u
+                    ldb       #6
+                    mul
+                    subd      #1
+                    std       0,s       ; xmax: width in pixels - 1
+                    lda       V9.AH,u
+                    ldb       #8
+                    mul
                     subd      #1
                     std       2,s       ; ymax
 VdpCn1              leay      ,x
@@ -1505,66 +1567,133 @@ OpLine
                     rts
 
 * VdpLineW: X = {x1,y1,x2,y2}, a line in window coordinates. Draws it in
-* the foreground colour, clipped to the working area (the block is changed
-* by the clipping). Coordinates outside -$4000..$3FFF are ignored (they
-* would overflow the clipping arithmetic).
-* The VDP wants the start (DX,DY), the long side (NX) and the short side
-* (NY) as distances, with MAJ (ARG bit 0: the long side is Y) and the
-* directions DIX (bit 2: to the left) and DIY (bit 3: up).
-*   Stack after LEAS -V9CB below: 0-14 the block, 15 x2, 17 y2, 19 x1,
-*   21 y1 (screen pixels), 23 the line pointer.
+* the foreground colour, clipped to the working area (the block is changed:
+* clipping, then the ends in pixels). Coordinates outside -$4000..$3FFF are
+* ignored (they would overflow the clipping arithmetic).
 VdpLineW
                     ldd       0,x
                     addd      #$4000
                     cmpd      #$8000
-                    lbhs      VdpLn9
+                    lbhs      VdpLw9
                     ldd       2,x
                     addd      #$4000
                     cmpd      #$8000
-                    lbhs      VdpLn9
+                    lbhs      VdpLw9
                     ldd       4,x
                     addd      #$4000
                     cmpd      #$8000
-                    lbhs      VdpLn9
+                    lbhs      VdpLw9
                     ldd       6,x
                     addd      #$4000
                     cmpd      #$8000
-                    lbhs      VdpLn9
+                    lbhs      VdpLw9
+                    clr       V9.ClS,u
                     lbsr      VdpClipLn
-                    lbcs      VdpLn9    ; nothing inside
-                    pshs      x         ; the line
-                    ldy       2,x
-                    ldx       0,x
-                    lbsr      VdpGPos
-                    lbcs      VdpLn7
-                    pshs      x,y       ; start
-                    ldx       4,s
-                    ldy       6,x
-                    ldx       4,x
-                    lbsr      VdpGPos
-                    lbcs      VdpLn8
-                    pshs      x,y       ; end
+                    bcs       VdpLw9    ; nothing inside
+                    ldd       0,x
+                    lbsr      VdpMapX
+                    std       0,x
+                    ldd       2,x
+                    lbsr      VdpMapY
+                    std       2,x
+                    ldd       4,x
+                    lbsr      VdpMapX
+                    std       4,x
+                    ldd       6,x
+                    lbsr      VdpMapY
+                    std       6,x
+                    lbra      VdpLineDraw
+VdpLw9              rts
+
+* VdpLineS: X = {x1,y1,x2,y2}, a line in screen pixels, anywhere. Draws it
+* clipped to the working area (the block is changed).
+*   Stack: 0 the area's top line, 2 its left pixel.
+VdpLineS
+                    lda       V9.AX,u
+                    lbsr      VdpPX
+                    pshs      d
+                    lda       V9.AY,u
+                    lbsr      VdpPY
+                    pshs      d
+                    ldd       0,x       ; relative to the area's corner
+                    subd      2,s
+                    std       0,x
+                    ldd       4,x
+                    subd      2,s
+                    std       4,x
+                    ldd       2,x
+                    subd      0,s
+                    std       2,x
+                    ldd       6,x
+                    subd      0,s
+                    std       6,x
+                    ldd       0,x
+                    addd      #$4000
+                    cmpd      #$8000
+                    lbhs      VdpLs9
+                    ldd       2,x
+                    addd      #$4000
+                    cmpd      #$8000
+                    lbhs      VdpLs9
+                    ldd       4,x
+                    addd      #$4000
+                    cmpd      #$8000
+                    lbhs      VdpLs9
+                    ldd       6,x
+                    addd      #$4000
+                    cmpd      #$8000
+                    lbhs      VdpLs9
+                    lda       #1
+                    sta       V9.ClS,u
+                    lbsr      VdpClipLn
+                    pshs      cc
+                    clr       V9.ClS,u
+                    puls      cc
+                    bcs       VdpLs9    ; nothing inside
+                    ldd       0,x       ; back to screen pixels
+                    addd      2,s
+                    std       0,x
+                    ldd       4,x
+                    addd      2,s
+                    std       4,x
+                    ldd       2,x
+                    addd      0,s
+                    std       2,x
+                    ldd       6,x
+                    addd      0,s
+                    std       6,x
+                    leas      4,s
+                    lbra      VdpLineDraw
+VdpLs9              leas      4,s
+                    rts
+
+* VdpLineDraw: X = {x1,y1,x2,y2}, a line in screen pixels inside the
+* working area. LINE in the foreground colour. The VDP wants the start
+* (DX,DY), the long side (NX) and the short side (NY) as distances, with MAJ
+* (ARG bit 0: the long side is Y) and the directions DIX (bit 2: to the
+* left) and DIY (bit 3: up).
+VdpLineDraw
                     leas      -V9CB,s
-                    ldd       19,s
+                    ldd       0,x
                     std       4,s       ; dx = x1
-                    ldd       21,s
+                    ldd       2,x
                     std       6,s       ; dy = y1
                     clr       13,s      ; arg
-                    ldd       15,s
-                    subd      19,s      ; x2 - x1
-                    bpl       VdpLn1
+                    ldd       4,x
+                    subd      0,x       ; x2 - x1
+                    bpl       VdpLd1
                     coma
                     comb
-                    addd      #1        ; |x2 - x1|
+                    addd      #1
                     std       8,s
                     lda       13,s
                     ora       #$04      ; dix: to the left
                     sta       13,s
-                    bra       VdpLn2
-VdpLn1              std       8,s
-VdpLn2              ldd       17,s
-                    subd      21,s      ; y2 - y1
-                    bpl       VdpLn3
+                    bra       VdpLd2
+VdpLd1              std       8,s
+VdpLd2              ldd       6,x
+                    subd      2,x       ; y2 - y1
+                    bpl       VdpLd3
                     coma
                     comb
                     addd      #1
@@ -1572,18 +1701,18 @@ VdpLn2              ldd       17,s
                     lda       13,s
                     ora       #$08      ; diy: up
                     sta       13,s
-                    bra       VdpLn4
-VdpLn3              std       10,s
-VdpLn4              ldd       10,s
+                    bra       VdpLd4
+VdpLd3              std       10,s
+VdpLd4              ldd       10,s
                     cmpd      8,s
-                    bls       VdpLn5    ; |dy| <= |dx|: the long side is X
-                    ldx       8,s       ; long side is Y: swap NX and NY
+                    bls       VdpLd5    ; |dy| <= |dx|: the long side is X
+                    ldy       8,s       ; long side is Y: swap NX and NY
                     std       8,s
-                    stx       10,s
+                    sty       10,s
                     lda       13,s
                     ora       #$01      ; maj
                     sta       13,s
-VdpLn5              ldd       #0
+VdpLd5              ldd       #0
                     std       0,s
                     std       2,s
                     lbsr      VdpFg
@@ -1592,11 +1721,8 @@ VdpLn5              ldd       #0
                     sta       14,s
                     leax      ,s
                     lbsr      VdpExec
-                    leas      V9CB+10,s
+                    leas      V9CB,s
                     rts
-VdpLn8              leas      4,s
-VdpLn7              leas      2,s
-VdpLn9              rts
 
 * VdpClX / VdpClY: D = signed window X / Y -> D clamped to the working
 * area (0 .. logical width-1 / height-1)
@@ -1729,26 +1855,44 @@ VdpRc9              leas      1,s
 VdpSin              fdb       0,25,50,74,98,121,142,162,181,198,213,226,237,245,251,255,256
 
 * OpEllipse: ellipse centred on the draw pointer, radii V9.GX (X) and V9.GY
-* (Y) in window coordinates (Circle passes R and R/2, as CoWin does). Drawn
-* as 64 lines, 16 per quadrant, through VdpLineW, so it is clipped too.
+* (Y) in window coordinates (Circle passes R and R/2, as CoWin does). The
+* centre and the radii are turned into pixels first and the ellipse is
+* built around that pixel, so both halves are mirror images. Drawn as 64
+* lines, 16 per quadrant, through VdpLineS, so it is clipped too.
 * For k = 1..16 the offsets (rx*cos, ry*sin) of point k are worked out once
 * and the side k-1 -> k is drawn in the four quadrants by flipping signs.
 *   Stack: 0 previous ox, 2 previous oy, 4 ox, 6 oy, 8 k, 9 quadrant,
-*   10-17 the line given to VdpLineW.
+*   10-17 the line given to VdpLineS, 18 centre X, 20 centre Y (pixels).
 OpEllipse
+                    ldd       V9.DPX,u
+                    addd      #$4000
+                    cmpd      #$8000
+                    lbhs      VdpEl9    ; centre too far away
+                    ldd       V9.DPY,u
+                    addd      #$4000
+                    cmpd      #$8000
+                    lbhs      VdpEl9
                     ldd       V9.GX,u
                     bpl       VdpEl0
                     coma
                     comb
                     addd      #1
-                    std       V9.GX,u   ; |rx|
-VdpEl0              ldd       V9.GY,u
+VdpEl0              lbsr      VdpScX
+                    std       V9.GX,u   ; |rx| in pixels
+                    ldd       V9.GY,u
                     bpl       VdpEl1
                     coma
                     comb
                     addd      #1
-                    std       V9.GY,u   ; |ry|
-VdpEl1              leas      -18,s
+VdpEl1              lbsr      VdpScY
+                    std       V9.GY,u   ; |ry| in lines
+                    leas      -22,s
+                    ldd       V9.DPX,u
+                    lbsr      VdpMapX
+                    std       18,s      ; centre in pixels
+                    ldd       V9.DPY,u
+                    lbsr      VdpMapY
+                    std       20,s
                     ldd       V9.GX,u
                     std       0,s       ; point 0: (rx, 0)
                     ldd       #0
@@ -1773,20 +1917,20 @@ VdpEl2              leay      VdpSin,pcr
                     lbsr      VdpMulDiv
                     std       6,s       ; oy = ry*sin
                     clr       9,s
-VdpEl3              ldd       V9.DPX,u  ; the side in this quadrant
+VdpEl3              ldd       18,s      ; the side in this quadrant
                     addd      0,s
                     std       10,s
-                    ldd       V9.DPY,u
+                    ldd       20,s
                     addd      2,s
                     std       12,s
-                    ldd       V9.DPX,u
+                    ldd       18,s
                     addd      4,s
                     std       14,s
-                    ldd       V9.DPY,u
+                    ldd       20,s
                     addd      6,s
                     std       16,s
                     leax      10,s
-                    lbsr      VdpLineW
+                    lbsr      VdpLineS
                     lda       9,s
                     inc       9,s
                     bita      #1
@@ -1823,8 +1967,8 @@ VdpEl5              lda       9,s
                     lda       8,s
                     cmpa      #16
                     lbls      VdpEl2
-                    leas      18,s
-                    rts
+                    leas      22,s
+VdpEl9              rts
 
 ********************************************************************
 * Entry points for the co-module (as in vdp9958.asm)
