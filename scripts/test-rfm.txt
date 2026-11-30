@@ -77,3 +77,17 @@ reject unmasked transport entry, and emulate F$Move enabling interrupts.
 They check all four combinations of caller I/F masks. The pre-fix source fails
 these checks. The MAME recipe's TEST_IRQ_STRESS=1 mode exercises the real DWIO
 IRQ handler concurrently with remote directory and console operations.
+
+RFM status replies (module edition 2)
+-----------------------------------
+The existing DW.Read/DW.ReadLn operations ($07/$09) return a status byte,
+a big-endian two-byte count, then payload. Error replies carry zero count.
+DW.Write/DW.WritLn ($08/$0A) return one completion-status byte. No new
+operation numbers are used. Update the DriveWire server and guest together.
+The shared Level 1/2 RFM keeps IRQs masked through the complete reply,
+propagates host errors and reports bytes from previously completed chunks.
+EOF after a partial read returns those bytes successfully. The RFM boot
+loader consumes the same status/count header and rejects early EOF, host
+errors, truncated images and counts exceeding the requested size.
+Run scripts/test-rfm.py (MC6809 and lwasm required) and
+scripts/test-rfm-fixture.py for assembled transfer/boot and fixture checks.

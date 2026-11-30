@@ -59,9 +59,9 @@ class Peer:
                     assert packet[0]==0xd6,packet
                     self.wire_op=packet[1];self.wire_phase=0;self.wire_stat=packet[3] if self.wire_op==11 else 0
                     self.wire_count=int.from_bytes(packet[3:5],'big') if self.wire_op in (7,8,9,10) else 0
-                    self.wire_active=not (self.wire_op in (8,10) and self.wire_count==0)
+                    self.wire_active=True
                 elif self.wire_op in (8,10):
-                    self.wire_active=False
+                    self.wire_phase=1  # payload sent; completion status still pending
                 c.index_x.set((c.index_x.value+c.index_y.value)&65535);c.index_y.set(0);self.ret()
             elif pc==0x1803:
                 assert c.get_cc_value() & 0x50 == 0x50, ('unmasked DriveWire receive',name,hex(pc))
@@ -69,8 +69,8 @@ class Peer:
                 if response is None:
                     self.wire_active=False
                 elif self.wire_op in (7,9) and self.wire_phase==0:
-                    count=int.from_bytes(response,'big')
-                    self.wire_active=0<count<=self.wire_count
+                    count=int.from_bytes(response[1:],'big')
+                    self.wire_active=response[0]==0 and 0<count<=self.wire_count
                     self.wire_phase=1
                 elif self.wire_op==11 and self.wire_stat==0x2e and self.wire_phase<2:
                     self.wire_active=response==b'\0'
@@ -101,6 +101,7 @@ class Peer:
             else:c.get_and_call_next_op()
         else:raise AssertionError(('did not return',name,hex(c.program_counter.value)))
         assert c.get_cc_value() & 0x50 == initial_cc & 0x50, ('caller interrupt masks changed',name)
+        assert not self.rx, ('unconsumed replies',name,self.rx)
         assert not self.gaps, ('IRQ poller can steal an RFM reply',name,[hex(pc) for pc in self.gaps[:5]])
         assert c.system_stack_pointer.value==0x7002,hex(c.system_stack_pointer.value)
         assert c.index_y.value==PD and c.user_stack_pointer.value==REGS
@@ -110,8 +111,8 @@ def tests(binary,s,level):
     def peer():return Peer(binary,s)
     for cc in (0,0x10,0x40,0x50):
         for operation,n,status,responses in (
-                ('read',1,0,[b'\x00\x01',b'x']),
-                ('write',1,0,[]),('seek',0,0,[b'\x00']),
+                ('read',1,0,[b'\x00\x00\x01',b'x']),
+                ('write',1,0,[b'\0']),('seek',0,0,[b'\x00']),
                 ('close',0,0,[b'\x00']),
                 ('getstt',0,s['SS.Size'],[b'\x00'*4]),
                 ('getstt',1,s['SS.FD'],[b'x']),
@@ -122,24 +123,33 @@ def tests(binary,s,level):
             assert p.run(operation,n,status,data=b'/y0/file\r',responses=responses,initial_cc=cc)[0]==0
     for n in (0,1,255,256,257,513,1024):
         p=peer();payload=bytes(i%251 for i in range(n))
-        assert p.run('write',n,data=payload)==(0,0,n)
+        assert p.run('write',n,data=payload,responses=[b'\0']*((n+255)//256))==(0,0,n)
         assert b''.join(p.tx[i] for i in range(1,len(p.tx),2))==payload
         for packet in p.tx[::2]:assert len(packet)==5 and int.from_bytes(packet[3:],'big')<=256
     p=peer();assert p.run('read',0)==(0,0,0) and not p.tx
     for n in (1,255,256,257,1024):
         p=peer();data=bytes(i%251 for i in range(n));responses=[]
         for offset in range(0,n,256):
-            chunk=data[offset:offset+256];responses += [len(chunk).to_bytes(2,'big'),chunk]
+            chunk=data[offset:offset+256];responses += [b'\0'+len(chunk).to_bytes(2,'big'),chunk]
         assert p.run('read',n,responses=responses)==(0,0,n)
         assert p.get(DATA,n)==data
-    p=peer();assert p.run('read',512,responses=[b'\x01\x00',b'x'*255+b'\r',b'\x01\x00',b'y'*256])==(0,0,512)
-    p=peer();assert p.run('read',1024,responses=[b'\x01\x00',b'x'*256,b'\x00\x00'])==(0,0,256)
-    p=peer();assert p.run('readln',600,responses=[b'\x01\x00',b'a'*256,b'\x00\x2d',b'a'*44+b'\r'])==(0,0,301)
-    p=peer();assert p.run('read',99,responses=[b'\x00\x00'])==(1,s['E$EOF'],0)
-    p=peer();assert p.run('read',2,responses=[b'\x01\x01'])==(1,s['E$Read'],0)
+    p=peer();assert p.run('read',512,responses=[b'\0\x01\x00',b'x'*255+b'\r',b'\0\x01\x00',b'y'*256])==(0,0,512)
+    p=peer();assert p.run('read',1024,responses=[b'\0\x01\x00',b'x'*256,b'\xd3\x00\x00'])==(0,0,256)
+    p=peer();assert p.run('readln',600,responses=[b'\0\x01\x00',b'a'*256,b'\0\x00\x2d',b'a'*44+b'\r'])==(0,0,301)
+    p=peer();assert p.run('read',99,responses=[b'\xd3\x00\x00'])==(1,s['E$EOF'],0)
+    p=peer();assert p.run('read',2,responses=[b'\0\x01\x01'])==(1,s['E$Read'],0)
     p=peer();assert p.run('read',8,responses=[None])==(1,s['E$Read'],0)
-    p=peer();assert p.run('writln',600,data=b'a'*300+b'\r'+b'b'*299)==(0,0,301)
+    p=peer();assert p.run('writln',600,data=b'a'*300+b'\r'+b'b'*299,responses=[b'\0',b'\0'])==(0,0,301)
     assert b''.join(p.tx[i] for i in range(1,len(p.tx),2))==b'a'*300+b'\r'
+    for operation in ('write','writln'):
+        for response,error in [(bytes([201]),201),(bytes([203]),203),(bytes([246]),246),(None,s['E$Read'])]:
+            p=peer();assert p.run(operation,1,data=b'x',responses=[response])==(1,error,0)
+        p=peer();assert p.run(operation,513,data=b'x'*513,responses=[b'\0',bytes([246])])==(1,246,256)
+    for operation in ('read','readln'):
+        for error in (201,203,245):
+            p=peer();assert p.run(operation,1,responses=[bytes([error,0,0])])==(1,error,0)
+        p=peer();assert p.run(operation,513,responses=[b'\0\x01\0',b'x'*256,bytes([245,0,0])])==(1,245,256)
+        p=peer();assert p.run(operation,1,responses=[bytes([201,0,1])])==(1,s['E$Read'],0)
     for status in ('SS.FD',):
         p=peer();data=bytes(range(64));assert p.run('getstt',64,s[status],responses=[data])[:2]==(0,0)
         assert p.get(DATA,64)==data
@@ -215,7 +225,7 @@ def tests(binary,s,level):
     assert p.get(DATA,32)==bytes(range(32)) and p.get(DATA+32,1)==b'\x00'
     if level==2:
         p=peer();p.fail_move_at=2
-        assert p.run('write',513,data=b'x'*513)==(1,s['E$IBA'],256)
+        assert p.run('write',513,data=b'x'*513,responses=[b'\0'])==(1,s['E$IBA'],256)
         assert len(p.tx)==2
         p=peer();p.fail_move=True
         assert p.run('write',7,data=b'1234567')[:2]==(1,s['E$IBA']) and not p.tx
@@ -282,11 +292,13 @@ def boot_tests(tmp):
             '-DH6309=0','-DCoCo=3','-DBECKER=1',str(ROOT/'level1/coco1/modules/boot_rfm.asm'),
             '-o'+str(tmp/'boot'),'--symbol-dump='+str(tmp/'boot.sym')],check=True,capture_output=True)
         sy=dict((n,int(v,16)) for n,v in re.findall(r'^(\S+) (?:EQU|SET) \$([0-9A-Fa-f]+)$',(tmp/'boot.sym').read_text(),re.M))
-        valid=[b'\x00',b'\x00\x00\x01\x01',b'\x01\x00',b'a'*256,b'\x00\x01',b'b',b'\x00\x00',b'\x00']
+        valid=[b'\x00',b'\x00\x00\x01\x01',b'\0\x01\x00',b'a'*256,b'\0\x00\x01',b'b',b'\xd3\x00\x00',b'\x00']
         cases=[(valid,False),( [None],True),([b'\x00',b'\x00\x01\x00\x01'],True),
-            ([b'\x00',b'\x00'*4],True),([b'\x00',b'\x00\x00\x01\x01',b'\x00\x00'],True),
-            ([b'\x00',b'\x00\x00\x01\x01',b'\x01\x01'],True),
-            ([b'\x00',b'\x00\x00\x00\x01',b'\x00\x02'],True)]
+            ([b'\x00',b'\x00'*4],True),([b'\x00',b'\x00\x00\x01\x01',b'\xd3\x00\x00'],True),
+            ([b'\x00',b'\x00\x00\x01\x01',b'\0\x01\x01'],True),
+            ([b'\x00',b'\x00\x00\x00\x01',b'\0\x00\x02'],True)]
+        for header in (bytes([245,0,0]),bytes([201,0,0]),bytes([211,0,1]),bytes([0,0,0]),None):
+            cases.append(([b'\0',b'\0\0\1\1',header],True))
         for responses,error in cases:
             m,c=cpu_fixture((tmp/'boot').read_bytes());rx=list(responses);dots=[];chunks=[]
             def ret():

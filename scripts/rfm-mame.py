@@ -308,7 +308,7 @@ class Fixture:
                     if context and op == 4 and result == 0:
                         conn.sendall(self.lsn(path).to_bytes(3, "big"))
                     continue
-                stream = self.paths[pathid]
+                stream = self.paths.get(pathid)
                 self.event(op=op, path=pathid)
                 if op == 6:
                     stream.seek(int.from_bytes(self.receive(conn, 4), 'big'))
@@ -316,19 +316,36 @@ class Fixture:
                 elif op in (7, 9):
                     count = int.from_bytes(self.receive(conn, 2), 'big')
                     data = bytearray()
-                    while len(data) < count:
-                        byte = stream.read(1)
-                        if not byte:
-                            break
-                        data.extend(byte)
-                        if op == 9 and byte == b'\r':
-                            break
-                    conn.sendall(struct.pack('>H', len(data)) + data)
+                    result = 0
+                    if stream is None:
+                        result = 201
+                    else:
+                        try:
+                            while len(data) < count:
+                                byte = stream.read(1)
+                                if not byte:
+                                    break
+                                data.extend(byte)
+                                if op == 9 and byte == b'\r':
+                                    break
+                            if count and not data:
+                                result = 211
+                        except (OSError, ValueError):
+                            result = 245
+                            data.clear()
+                    conn.sendall(bytes([result]) + struct.pack('>H', len(data)) + data)
                 elif op in (8, 10):
                     count = int.from_bytes(self.receive(conn, 2), 'big')
                     data = self.receive(conn, count)
-                    stream.write(data)
-                    stream.flush()
+                    result = 201
+                    if stream is not None:
+                        try:
+                            stream.write(data)
+                            stream.flush()
+                            result = 0
+                        except (OSError, ValueError):
+                            result = 246
+                    conn.sendall(bytes([result]))
                 elif op == 11:
                     status = self.receive(conn, 1)[0]
                     self.event(status=status, path=pathid)

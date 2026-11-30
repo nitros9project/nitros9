@@ -20,7 +20,7 @@
 tylg                set       FlMgr+Objct
 atrv                set       ReEnt+rev
 rev                 set       0
-edition             equ       1
+edition             equ       2
 
                     mod       eom,RFMName,tylg,atrv,RFMEnt,size
 
@@ -566,17 +566,40 @@ TransferPacket      orcc      #IntMasks           ; own the wire through the rep
                     ldx       PD.BUF,x
                     ldy       ,s
                     lbsr      Send
-                    lbra      TransferCommit
-TransferRead        leas      -2,s                ; returned count
+* Keep the wire until WRITE/WRITLN's completion status is consumed.
+                    leas      -1,s
                     leax      ,s
-                    ldy       #2
+                    ldy       #1
+                    lbsr      Receive
+                    bcs       TransferWriteError
+                    ldb       ,s
+                    leas      1,s
+                    tstb
+                    lbne      TransferChunkError
+                    lbra      TransferCommit
+TransferWriteError  leas      1,s
+                    lbra      TransferChunkError
+TransferRead        leas      -3,s                ; status and returned count
+                    leax      ,s
+                    ldy       #3
                     lbsr      Receive
                     lbcs      TransferCountError
-                    ldd       ,s
-                    cmpd      2,s
+                    tst       ,s
+                    beq       TransferReadCount
+                    ldd       1,s
+                    lbne      TransferBadCount    ; error replies cannot carry data
+                    ldb       ,s
+                    cmpb      #E$EOF
+                    beq       TransferReadEOF
+                    leas      3,s
+                    lbra      TransferChunkError
+TransferReadEOF     leas      3,s
+                    lbra      TransferEOF
+TransferReadCount   ldd       1,s
+                    cmpd      3,s
                     lbhi      TransferBadCount
-                    std       2,s
-                    leas      2,s
+                    std       3,s
+                    leas      3,s
                     cmpd      #0
                     lbeq      TransferEOF
                     tfr       d,y
@@ -626,7 +649,7 @@ TransferCommit      lda       T.CC+2,s           ; release wire between chunks
                     lbmi      TransferOK
                     lbra      TransferNext
 TransferBadCount    ldb       #E$Read
-TransferCountError  leas      2,s
+TransferCountError  leas      3,s
 TransferChunkError  leas      2,s
                     bra       TransferError
 TransferEOF         leas      2,s
