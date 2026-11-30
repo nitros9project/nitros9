@@ -2136,8 +2136,9 @@ VdpSm5              leas      5,s
 * VdpSide: X,Y = a point, as an offset in pixels from the ellipse centre.
 * A = 1 if it is on the kept side of the arc's line A -> B (A = V9.NX,
 * V9.NW; B = V9.Skip, VD.NChar; offsets in pixels too), 0 if not:
-*   kept when (bx-ax)*(py-ay) - (by-ay)*(px-ax) >= 0
-* (with Y downwards: the side to the right of A -> B).
+*   kept when (bx-ax)*(py-ay) - (by-ay)*(px-ax) <= 0
+* (with Y downwards: the side to the left of A -> B, as CoWin does: a line
+* drawn from left to right keeps the upper part).
 *   Stack: 0-3 first product, 4-7 second product, 8 px, 10 py.
 VdpSide
                     pshs      x,y
@@ -2156,13 +2157,13 @@ VdpSide
                     subd      V9.NW,u   ; by - ay
                     leay      4,s
                     lbsr      VdpSMul
-                    ldd       0,s       ; first >= second (32 bits, signed)?
+                    ldd       0,s       ; first <= second (32 bits, signed)?
                     cmpd      4,s
-                    bgt       VdpSd1
-                    blt       VdpSd0
+                    blt       VdpSd1
+                    bgt       VdpSd0
                     ldd       2,s
                     cmpd      6,s
-                    bhs       VdpSd1
+                    bls       VdpSd1
 VdpSd0              clra
                     bra       VdpSd2
 VdpSd1              lda       #1
@@ -2171,26 +2172,29 @@ VdpSd2              leas      12,s
 
 * OpArc: Arc3P. Radii in V9.GX, V9.GY; the line, as offsets from the centre
 * in window coordinates: point 1 in V9.NX (word) and V9.NW (word), point 2
-* in V9.Skip and VD.NChar (the last parameter pair). Values outside
-* -$3FFF..$3FFF are ignored. The line is turned into pixels, then the
-* ellipse code draws only the kept part.
+* in V9.Skip and VD.NChar (the last parameter pair). As in CoWin, the line's
+* points must lie in the normal coordinate range (0 .. logical width-1,
+* 0 .. logical height-1): otherwise nothing is drawn and the command
+* returns E$ICoord (189). The line is turned into pixels, then the ellipse
+* code draws only the kept part.
 OpArc
+                    lbsr      VdpLW
+                    pshs      d
+                    lbsr      VdpLH
+                    pshs      d         ; 0,s logical height  2,s logical width
                     ldd       V9.NX,u
-                    addd      #$3FFF
-                    cmpd      #$7FFE
-                    lbhi      VdpAr9
-                    ldd       V9.NW,u
-                    addd      #$3FFF
-                    cmpd      #$7FFE
-                    lbhi      VdpAr9
+                    cmpd      2,s       ; (negative values are huge here)
+                    bhs       VdpAr8
                     ldd       V9.Skip,u
-                    addd      #$3FFF
-                    cmpd      #$7FFE
-                    lbhi      VdpAr9
+                    cmpd      2,s
+                    bhs       VdpAr8
+                    ldd       V9.NW,u
+                    cmpd      0,s
+                    bhs       VdpAr8
                     ldd       VD.NChar,u
-                    addd      #$3FFF
-                    cmpd      #$7FFE
-                    lbhi      VdpAr9
+                    cmpd      0,s
+                    bhs       VdpAr8
+                    leas      4,s
                     ldd       V9.NX,u
                     lbsr      VdpSgX
                     std       V9.NX,u
@@ -2206,7 +2210,10 @@ OpArc
                     lda       #1
                     sta       V9.ArcOn,u
                     lbra      VdpElGo
-VdpAr9              rts
+VdpAr8              leas      4,s
+                    lda       #E$ICoord
+                    sta       V9.Err,u  ; returned at the end of the command
+                    rts
 
 * ===================================================================
 * FFill: flood fill from the draw pointer. Every pixel connected to it

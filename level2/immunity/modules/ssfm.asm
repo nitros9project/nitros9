@@ -792,8 +792,7 @@ V9Ar5               ldd       <VD.NChar,u
                     lbra      GChar
 V9Ar6               leay      OpArc,pcr
                     lbsr      VdpDo
-                    clrb
-                    rts
+                    lbra      V9SwFin   ; returns E$ICoord if the line was refused
 
 * $1B $4F: FFill, flood fill from the draw pointer in the foreground colour
 V9FFill             leay      OpFFill,pcr
