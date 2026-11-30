@@ -27,8 +27,10 @@
 ;;; The kernel reserves all signal between 0 and 127. Signals 128 to 255 are user-defined
 ;;; and can be used for interprocess communication.
 ;;;
-;;; If you call F$Send for a process that has a signal pending, the kernel returns an error.
-;;; In that case, call F$Sleep for a few ticks to save CPU time, then try F$Send again.
+;;; Ordinary sends to a process with a non-wake signal pending return an error.
+;;; In Level Two, S$Kill supersedes pending signals after permission checks.
+;;; A kill of an already-exited child succeeds without altering its saved status.
+;;; After a pending-signal error, sleep a few ticks before retrying F$Send.
 
                   IFEQ    Level-1 ; begin conditional assembly for Level-1
 
@@ -147,8 +149,12 @@ FSendReturn         puls      cc,a,y,u,pc ; return
 * Y = process descriptor of process receiving signal
 FSendShutDownIrqs   orcc      #IntMasks ; shut down IRQ's
                     ldb       R$B,u     ; get signal code
-                    bne       FSendTarget ; not a kill signal, skip ahead
-                    ldb       #E$PrcAbt ; get error 228
+                    bne       FSendTarget ; ordinary signals obey the pending slot
+                    lda       P$State,y ; an exited child's slot is its saved status
+                    bita      #Dead
+                    bne       FSendReturn ; already terminated: succeed without changing it
+                    ldb       #E$PrcAbt ; kill supersedes any pending signal
+                    bra       FSendSigDesc
 FSendTarget         equ       *
                     lda       <P$Signal,y ; already have a pending signal?
                     beq       FSendSigDesc ; nope, go on
@@ -159,8 +165,8 @@ FSendTarget         equ       *
                     puls      cc,a,y,u,pc ; return
 
 * Update sleeping process queue
-* Validate pending signals before mutating state. A rejected kill must not
-* condemn the recipient, and a rejected send must not clear Suspend.
+* Kill bypasses the pending-slot check. Ordinary rejected sends leave state
+* unchanged; accepted signals can resume the recipient.
 FSendSigDesc        tst       R$B,u     ; accepted kill request?
                     bne       FSendAccepted
                   IFNE    H6309

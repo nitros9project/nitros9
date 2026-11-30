@@ -95,13 +95,13 @@ def kernel_contracts(data):
 
 
 def signal_contracts(data):
-    """Eight rounds of nine signal scenarios, including observed collisions."""
-    assert len(data) == 1466, ('incomplete signal evidence', len(data))
-    assert data[:6] == b'SGP2\x00\x08', 'invalid signal evidence header'
+    """Eight rounds of eleven signal scenarios, including observed collisions."""
+    assert len(data) == 1562, ('incomplete signal evidence', len(data))
+    assert data[:6] == b'SGP3\x00\x08', 'invalid signal evidence header'
     paths_before = int.from_bytes(data[6:8], 'big')
     paths_after = int.from_bytes(data[8:10], 'big')
     assert 0 < paths_before == paths_after, 'active kernel path count changed'
-    before, after = data[442:954], data[954:]
+    before, after = data[538:1050], data[1050:]
     pid = before[0]
     assert pid and after[0] == pid, 'parent identity changed'
     assert before[3] == after[3] == 0, 'child chain not empty'
@@ -109,12 +109,12 @@ def signal_contracts(data):
     assert before[0x30:0x40] == after[0x30:0x40], 'parent paths changed'
     assert all(before[0x30:0x34]) and before[0x34:0x40] == bytes(12), 'unexpected parent paths'
     cases = []
-    for n in range(72):
+    for n in range(88):
         case, child, status, checked, error, pending = data[10+n*6:16+n*6]
-        assert case == n % 9 + 1, ('missing/out-of-order signal case', n, case)
+        assert case == n % 11 + 1, ('missing/out-of-order signal case', n, case)
         assert child and child != pid, ('invalid child', n, child)
-        assert status == (37,129,228,23,41,41,41,228,41)[case-1] and checked == 1, ('invalid result', n, status, checked)
-        assert error == (0xE9 if case in (5,6,8,9) else 0), ('send result',case,error)
-        assert pending == (128 if case in (5,6,7,9) else 228 if case == 8 else 0), ('pending signal',case,pending)
-        cases.append(dict(round=n//9+1, case=case, pid=child, status=status, send_error=error, pending=pending))
-    return dict(rounds=8, children=72, parent=pid, active_paths=paths_after, cases=cases)
+        assert status == (37,129,228,23,41,41,41,228,228,0,37)[case-1] and checked == 1, ('invalid result', n, status, checked)
+        assert error == (0xE9 if case in (5,6) else 0), ('send result',case,error)
+        assert pending == (128 if case in (5,6,7) else 228 if case in (8,9) else 37 if case == 11 else 0), ('pending signal',case,pending)
+        cases.append(dict(round=n//11+1, case=case, pid=child, status=status, send_error=error, signal_slot=pending))
+    return dict(rounds=8, children=88, parent=pid, active_paths=paths_after, cases=cases)
