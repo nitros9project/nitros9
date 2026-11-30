@@ -122,7 +122,8 @@ FSend               ldx       <D.Proc   ; get current process pointer
                     bne       FSendDstDesc ; it's ok, go on
                     inca                ; add one
 * Send signal to ALL process's
-FSendFindMyself     cmpa      P$ID,x    ; find myself?
+FSendFindMyself     ldx       <D.Proc   ; delivery clobbers X; reload the sender
+                    cmpa      P$ID,x    ; find myself?
                     beq       FSendProcess ; yes, skip it
                     bsr       FSendDstDesc ; send the signal
 FSendProcess        inca                ; move to next process
