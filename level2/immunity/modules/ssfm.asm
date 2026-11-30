@@ -342,8 +342,8 @@ V9RevOff
 *   $25 CWArea,
 *   $30 DefColr, $31 Palette, $32 FColor, $33 BColor.
 *   SSFM=3 only: $35 ScaleSw; $40-$4B SetDPtr, RSetDPtr, Point, RPoint, Line, RLine,
-*   LineM, RLineM, Box, RBox, Bar, RBar, $50 Circle, $51 Ellipse (see
-*   V9Draw). $4C-$4F are swallowed as before.
+*   LineM, RLineM, Box, RBox, Bar, RBar, $4F FFill, $50 Circle, $51
+*   Ellipse (see V9Draw). $4C-$4E are swallowed as before.
 * Private commands (not in the manual; $28, $37, $38, $3B and $3E are
 * unused there), parameters are raw bytes (no +$20 offset):
 *   $1B $28 n          CWArea clears the whole window (n <> 0)
@@ -690,8 +690,10 @@ V9Draw              cmpa      #$50
                     lbeq      V9Circ    ; circle has two parameter bytes
                     cmpa      #$51
                     beq       V9DrA     ; ellipse: four bytes, like the others
+                    cmpa      #$4F
+                    lbeq      V9FFill   ; ffill: no parameters
                     cmpa      #$4B
-                    lbhi      V9Dr0     ; $4c-$4F: not supported here yet
+                    lbhi      V9Dr0     ; $4c-$4E: not supported here yet
 V9DrA               sta       <V9.St,u  ; the command, while the parameters arrive
                     ldb       #2        ; hbx LBX
                     leax      V9Dr1,pcr
@@ -750,6 +752,12 @@ V9DrRc              leay      OpRect,pcr ; a = $48 box, $4A bar
                     clrb
                     rts
 V9DrEl              leay      OpEllipse,pcr
+                    lbsr      VdpDo
+                    clrb
+                    rts
+
+* $1B $4F: FFill, flood fill from the draw pointer in the foreground colour
+V9FFill             leay      OpFFill,pcr
                     lbsr      VdpDo
                     clrb
                     rts
