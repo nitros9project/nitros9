@@ -91,6 +91,7 @@ V9.GX               equ       V9.T1     2 bytes: target X
 V9.GY               equ       V9.T2     2 bytes: target Y
 V9.NoScl            equ       V9.RRow   1 = ScaleSw off ($1B $35 00), 0 = scaling on
 V9.ClS              equ       V9.T4     VdpClipLn bounds: 0 window coordinates, 1 pixels
+V9.ArcOn            equ       V9.SHi    1 = OpEllipse draws an arc (see OpArc)
 V9.FSP              equ       V9.Skip   2 bytes: FFill list pointer (VRAM $F000-$FFEF,
 *                           upper 64K); V9.Skip is only used between commands
 * V9.CurSv holds the XOR colour of the cursor while it is drawn, 0 when
@@ -1234,43 +1235,52 @@ VdpScY
                     lbsr      VdpMulDiv
                     puls      x,y,pc
 
-* VdpMapX / VdpMapY: D = a signed window coordinate (inside the working
-* area or not) -> D = the screen pixel. Negative values are scaled as their
+* VdpSgX / VdpSgY: D = a signed distance in window coordinates -> D = the
+* same signed distance in pixels. Negative values are scaled as their
 * magnitude, so a shape keeps its symmetry. Preserve X and Y.
-VdpMapX
+VdpSgX
                     clr       ,-s       ; sign
                     tsta
-                    bpl       VdpMx1
+                    bpl       VdpSx1
                     inc       ,s
                     coma
                     comb
                     addd      #1
-VdpMx1              lbsr      VdpScX
+VdpSx1              lbsr      VdpScX
                     tst       ,s+
-                    beq       VdpMx2
+                    beq       VdpSx2
                     coma
                     comb
                     addd      #1
-VdpMx2              pshs      d
+VdpSx2              rts
+VdpSgY
+                    clr       ,-s
+                    tsta
+                    bpl       VdpSy1
+                    inc       ,s
+                    coma
+                    comb
+                    addd      #1
+VdpSy1              lbsr      VdpScY
+                    tst       ,s+
+                    beq       VdpSy2
+                    coma
+                    comb
+                    addd      #1
+VdpSy2              rts
+
+* VdpMapX / VdpMapY: D = a signed window coordinate (inside the working
+* area or not) -> D = the screen pixel. Preserve X and Y.
+VdpMapX
+                    lbsr      VdpSgX
+                    pshs      d
                     lda       V9.AX,u
                     lbsr      VdpPX     ; + the area's left pixel
                     addd      ,s++
                     rts
 VdpMapY
-                    clr       ,-s
-                    tsta
-                    bpl       VdpMy1
-                    inc       ,s
-                    coma
-                    comb
-                    addd      #1
-VdpMy1              lbsr      VdpScY
-                    tst       ,s+
-                    beq       VdpMy2
-                    coma
-                    comb
-                    addd      #1
-VdpMy2              pshs      d
+                    lbsr      VdpSgY
+                    pshs      d
                     lda       V9.AY,u
                     lbsr      VdpPY     ; + the area's top line
                     addd      ,s++
@@ -1864,9 +1874,25 @@ VdpSin              fdb       0,25,50,74,98,121,142,162,181,198,213,226,237,245,
 * lines, 16 per quadrant, through VdpLineS, so it is clipped too.
 * For k = 1..16 the offsets (rx*cos, ry*sin) of point k are worked out once
 * and the side k-1 -> k is drawn in the four quadrants by flipping signs.
+* With V9.ArcOn set (OpArc), only the part of each side lying on the kept
+* side of the arc's line is drawn (see VdpSide): a side crossing the line
+* is cut where it crosses, found by halving it 6 times.
 *   Stack: 0 previous ox, 2 previous oy, 4 ox, 6 oy, 8 k, 9 quadrant,
-*   10-17 the line given to VdpLineS, 18 centre X, 20 centre Y (pixels).
+*   10-17 the line given to VdpLineS, 18 centre X, 20 centre Y (pixels),
+*   22 side of the previous point, 23 side of point k (1 = kept),
+*   24-27 kept end, 28-31 dropped end of the halving, 32 halving count.
+EL.SIZE             equ       34
 OpEllipse
+                    clr       V9.ArcOn,u
+VdpElGo
+                    ldd       V9.GX,u   ; radii up to $3FFF (keeps sums in range)
+                    addd      #$3FFF
+                    cmpd      #$7FFE
+                    lbhi      VdpEl9
+                    ldd       V9.GY,u
+                    addd      #$3FFF
+                    cmpd      #$7FFE
+                    lbhi      VdpEl9
                     ldd       V9.DPX,u
                     addd      #$4000
                     cmpd      #$8000
@@ -1889,7 +1915,7 @@ VdpEl0              lbsr      VdpScX
                     addd      #1
 VdpEl1              lbsr      VdpScY
                     std       V9.GY,u   ; |ry| in lines
-                    leas      -22,s
+                    leas      -EL.SIZE,s
                     ldd       V9.DPX,u
                     lbsr      VdpMapX
                     std       18,s      ; centre in pixels
@@ -1932,9 +1958,82 @@ VdpEl3              ldd       18,s      ; the side in this quadrant
                     ldd       20,s
                     addd      6,s
                     std       16,s
-                    leax      10,s
+                    tst       V9.ArcOn,u
+                    lbeq      VdpEl3d   ; whole ellipse: draw every side
+                    ldx       0,s
+                    ldy       2,s
+                    lbsr      VdpSide
+                    sta       22,s
+                    ldx       4,s
+                    ldy       6,s
+                    lbsr      VdpSide
+                    sta       23,s
+                    anda      22,s
+                    lbne      VdpEl3d   ; both ends kept
+                    lda       22,s
+                    ora       23,s
+                    lbeq      VdpEl3s   ; both ends dropped
+                    lda       22,s      ; one end each side: halve the side
+                    beq       VdpEl3a
+                    ldd       0,s       ; previous point kept
+                    std       24,s
+                    ldd       2,s
+                    std       26,s
+                    ldd       4,s
+                    std       28,s
+                    ldd       6,s
+                    std       30,s
+                    bra       VdpEl3b
+VdpEl3a             ldd       4,s       ; point k kept
+                    std       24,s
+                    ldd       6,s
+                    std       26,s
+                    ldd       0,s
+                    std       28,s
+                    ldd       2,s
+                    std       30,s
+VdpEl3b             lda       #6
+                    sta       32,s
+VdpEl3c             ldd       24,s      ; the middle
+                    addd      28,s
+                    asra
+                    rorb
+                    tfr       d,x
+                    ldd       26,s
+                    addd      30,s
+                    asra
+                    rorb
+                    tfr       d,y
+                    pshs      x,y
+                    lbsr      VdpSide
+                    puls      x,y
+                    tsta
+                    beq       VdpEl3e
+                    stx       24,s      ; kept: the crossing is further on
+                    sty       26,s
+                    bra       VdpEl3f
+VdpEl3e             stx       28,s      ; dropped: the crossing is before it
+                    sty       30,s
+VdpEl3f             dec       32,s
+                    bne       VdpEl3c
+                    lda       22,s      ; the dropped end becomes the crossing
+                    beq       VdpEl3g
+                    ldd       18,s      ; point k was dropped
+                    addd      24,s
+                    std       14,s
+                    ldd       20,s
+                    addd      26,s
+                    std       16,s
+                    bra       VdpEl3d
+VdpEl3g             ldd       18,s      ; the previous point was dropped
+                    addd      24,s
+                    std       10,s
+                    ldd       20,s
+                    addd      26,s
+                    std       12,s
+VdpEl3d             leax      10,s
                     lbsr      VdpLineS
-                    lda       9,s
+VdpEl3s             lda       9,s
                     inc       9,s
                     bita      #1
                     bne       VdpEl4
@@ -1970,8 +2069,144 @@ VdpEl5              lda       9,s
                     lda       8,s
                     cmpa      #16
                     lbls      VdpEl2
-                    leas      22,s
+                    leas      EL.SIZE,s
 VdpEl9              rts
+
+* VdpSMul: D * X (signed 16 bits) -> the 32-bit signed product at Y (big
+* endian). Preserves X and Y.
+VdpSMul
+                    pshs      x,y
+                    clr       ,-s       ; sign of the product
+                    tsta
+                    bpl       VdpSm1
+                    inc       ,s
+                    coma
+                    comb
+                    addd      #1
+VdpSm1              pshs      d         ; 0 |a|  2 sign  3 b
+                    ldd       3,s
+                    bpl       VdpSm2
+                    coma
+                    comb
+                    addd      #1
+                    pshs      d
+                    lda       4,s
+                    eora      #1
+                    sta       4,s
+                    puls      d
+VdpSm2              pshs      d         ; 0 |b|  2 |a|  4 sign
+                    lda       3,s
+                    ldb       1,s
+                    mul
+                    std       2,y       ; alo*blo
+                    lda       2,s
+                    ldb       0,s
+                    mul
+                    std       0,y       ; ahi*bhi
+                    lda       3,s
+                    ldb       0,s
+                    mul                 ; alo*bhi
+                    addd      1,y
+                    std       1,y
+                    bcc       VdpSm3
+                    inc       0,y
+VdpSm3              lda       2,s
+                    ldb       1,s
+                    mul                 ; ahi*blo
+                    addd      1,y
+                    std       1,y
+                    bcc       VdpSm4
+                    inc       0,y
+VdpSm4              tst       4,s
+                    beq       VdpSm5
+                    com       0,y       ; negative: two's complement
+                    com       1,y
+                    com       2,y
+                    com       3,y
+                    inc       3,y
+                    bne       VdpSm5
+                    inc       2,y
+                    bne       VdpSm5
+                    inc       1,y
+                    bne       VdpSm5
+                    inc       0,y
+VdpSm5              leas      5,s
+                    puls      x,y,pc
+
+* VdpSide: X,Y = a point, as an offset in pixels from the ellipse centre.
+* A = 1 if it is on the kept side of the arc's line A -> B (A = V9.NX,
+* V9.NW; B = V9.Skip, VD.NChar; offsets in pixels too), 0 if not:
+*   kept when (bx-ax)*(py-ay) - (by-ay)*(px-ax) >= 0
+* (with Y downwards: the side to the right of A -> B).
+*   Stack: 0-3 first product, 4-7 second product, 8 px, 10 py.
+VdpSide
+                    pshs      x,y
+                    leas      -8,s
+                    ldd       10,s
+                    subd      V9.NW,u
+                    tfr       d,x       ; py - ay
+                    ldd       V9.Skip,u
+                    subd      V9.NX,u   ; bx - ax
+                    leay      0,s
+                    lbsr      VdpSMul
+                    ldd       8,s
+                    subd      V9.NX,u
+                    tfr       d,x       ; px - ax
+                    ldd       VD.NChar,u
+                    subd      V9.NW,u   ; by - ay
+                    leay      4,s
+                    lbsr      VdpSMul
+                    ldd       0,s       ; first >= second (32 bits, signed)?
+                    cmpd      4,s
+                    bgt       VdpSd1
+                    blt       VdpSd0
+                    ldd       2,s
+                    cmpd      6,s
+                    bhs       VdpSd1
+VdpSd0              clra
+                    bra       VdpSd2
+VdpSd1              lda       #1
+VdpSd2              leas      12,s
+                    rts
+
+* OpArc: Arc3P. Radii in V9.GX, V9.GY; the line, as offsets from the centre
+* in window coordinates: point 1 in V9.NX (word) and V9.NW (word), point 2
+* in V9.Skip and VD.NChar (the last parameter pair). Values outside
+* -$3FFF..$3FFF are ignored. The line is turned into pixels, then the
+* ellipse code draws only the kept part.
+OpArc
+                    ldd       V9.NX,u
+                    addd      #$3FFF
+                    cmpd      #$7FFE
+                    lbhi      VdpAr9
+                    ldd       V9.NW,u
+                    addd      #$3FFF
+                    cmpd      #$7FFE
+                    lbhi      VdpAr9
+                    ldd       V9.Skip,u
+                    addd      #$3FFF
+                    cmpd      #$7FFE
+                    lbhi      VdpAr9
+                    ldd       VD.NChar,u
+                    addd      #$3FFF
+                    cmpd      #$7FFE
+                    lbhi      VdpAr9
+                    ldd       V9.NX,u
+                    lbsr      VdpSgX
+                    std       V9.NX,u
+                    ldd       V9.NW,u
+                    lbsr      VdpSgY
+                    std       V9.NW,u
+                    ldd       V9.Skip,u
+                    lbsr      VdpSgX
+                    std       V9.Skip,u
+                    ldd       VD.NChar,u
+                    lbsr      VdpSgY
+                    std       VD.NChar,u
+                    lda       #1
+                    sta       V9.ArcOn,u
+                    lbra      VdpElGo
+VdpAr9              rts
 
 * ===================================================================
 * FFill: flood fill from the draw pointer. Every pixel connected to it
