@@ -93,9 +93,9 @@ def main():
     command=[a.mame,('coco3h' if a.cpu=='6309' else 'coco3'),'-rompath',a.rompath,'-skip_gameinfo','-cfg_directory',str(root/'cfg'),
         '-nvram_directory',str(root/'nvram'),'-snapshot_directory',str(root/'snap'),'-ram','512K',
         '-ext','fdc,bios=v11','-ext:fdc:wd17xx:0','525dd','-flop1',str(disk),'-autoboot_delay','3',
-        '-autoboot_script',str(root/'run.lua'),'-seconds_to_run',('120' if focused else '36000'),'-sound','none','-video','none','-nothrottle']
+        '-autoboot_script',str(root/'run.lua'),'-seconds_to_run',('180' if a.signals_only else '120' if focused else '36000'),'-sound','none','-video','none','-nothrottle']
     (root/'command.json').write_text(json.dumps(command,indent=2)+'\n')
-    with (root/'mame.log').open('w') as log:subprocess.run(command,stdout=log,stderr=subprocess.STDOUT,check=True,timeout=(120 if focused else 3600))
+    with (root/'mame.log').open('w') as log:subprocess.run(command,stdout=log,stderr=subprocess.STDOUT,check=True,timeout=(180 if a.signals_only else 120 if focused else 3600))
     console=(root/'console.log').read_bytes();(root/'console.txt').write_bytes(console.replace(b'\r',b'\n'))
     assert ('NitrOS-9/'+a.cpu).encode() in console, ('wrong kernel CPU',a.cpu)
     required=(b'SIGNALCONTRACTPASS',marker.encode()) if a.signals_only else (b'KERNELCONTRACTPASS',marker.encode()) if a.kernel_only else (b'KERNELCONTRACTPASS',b'SIGNALCONTRACTPASS',b'MODULEGROUPPASS',b'MULTIPROCESSPASS',b'RESOURCELEAKPASS',b'RUNTIMEGROUPSPASS')

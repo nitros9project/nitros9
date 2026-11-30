@@ -15,6 +15,7 @@ parent              rmb       1
 oldprior            rmb       1
 pending             rmb       1
 seenpending         rmb       1
+deadstate           rmb       1
 sendresult          rmb       1
 expected            rmb       1
 stage               rmb       1
@@ -23,7 +24,7 @@ polls               rmb       1
 statmask            rmb       1
 byte                rmb       1
 report              rmb       10
-records             rmb       432
+records             rmb       528
 before              rmb       P$Size
 after               rmb       P$Size
 scratch             rmb       P$Size
@@ -42,8 +43,8 @@ reportname          fcc       "/dd/signals.bin"
 pipename            fcc       "/pipe"
                     fcb       C$CR
 worker              fcs       /SigChild/
-params              fcb       'i',C$CR,'n',C$CR,'k',C$CR,'w',C$CR,'p',C$CR,'p',C$CR,'p',C$CR,'k',C$CR,'p',C$CR
-magic               fcc       /SGP2/
+params              fcb       'i',C$CR,'n',C$CR,'k',C$CR,'w',C$CR,'p',C$CR,'p',C$CR,'p',C$CR,'k',C$CR,'k',C$CR,'z',C$CR,'e',C$CR
+magic               fcc       /SGP3/
 passed              fcc       /SIGNALCONTRACTPASS/
                     fcb       C$CR
 passedsize          equ       *-passed
@@ -79,6 +80,8 @@ nextcase            lbsr      forkchild
                     lda       #'R'
                     lbsr      receive
                     lda       kind,u
+                    cmpa      #10
+                    lbhs      exitedcase
                     cmpa      #5
                     lbhs      pendingcase
                     cmpa      #1
@@ -179,8 +182,7 @@ choosecollision     lda       kind,u
                     beq       replacewake
                     cmpa      #8
                     beq       killwake
-                    ldb       #S$Kill
-                    bra       rejected
+                    lbra      killwake
 seconduser          ldb       #$81
                     bra       rejected
 secondwake          ldb       #S$Wake
@@ -196,20 +198,22 @@ killwake            ldb       #S$Kill
                     lda       #E$PrcAbt
                     sta       pending,u
                     lbsr      checkpending
-* A pending accepted kill is not replaced by later user/wake/kill sends.
+* User/wake sends cannot displace a kill. Repeated kill must succeed.
                     ldb       #$81
                     lbsr      rejectsend
                     ldb       #S$Wake
                     lbsr      rejectsend
                     ldb       #S$Kill
-                    lbsr      rejectsend
+                    lbsr      send
+                    clr       sendresult,u
+                    lbsr      checkpending
 releasechild        lda       parent,u
                     ldb       oldprior,u
                     os9       F$SPrior
                     lbcs      fail
                     lda       kind,u
                     cmpa      #8
-                    beq       killedpending
+                    bhs       killedpending
                     lda       #'P'
                     lbsr      receive
                     lda       #'G'
@@ -224,6 +228,46 @@ releasechild        lda       parent,u
                     lda       #41
                     lbra      reaped
 killedpending       lda       #E$PrcAbt
+                    lbra      reaped
+* A dead child's P$Signal holds exit status, not a queued signal to replace.
+exitedcase          clra
+                    ldb       kind,u
+                    cmpb      #10
+                    beq       exitexpected
+                    lda       #37
+exitexpected        sta       expected,u
+                    lda       #60
+                    sta       polls,u
+waitdead            ldx       #2
+                    os9       F$Sleep
+                    lbcs      fail
+                    lda       child,u
+                    leax      scratch,u
+                    os9       F$GPrDsc
+                    lbcs      fail
+                    lda       scratch+P$State,u
+                    bita      #Dead
+                    bne       deadready
+                    dec       polls,u
+                    bne       waitdead
+                    lbra      bad
+deadready           sta       deadstate,u
+                    lda       scratch+P$Signal,u
+                    cmpa      expected,u
+                    lbne      bad
+                    ldb       #S$Kill
+                    lbsr      send
+                    lda       child,u
+                    leax      scratch,u
+                    os9       F$GPrDsc
+                    lbcs      fail
+                    lda       scratch+P$State,u
+                    cmpa      deadstate,u
+                    lbne      bad
+                    lda       scratch+P$Signal,u
+                    sta       seenpending,u
+                    cmpa      expected,u
+                    lbne      bad
                     lbra      reaped
 rejectsend          lda       child,u
                     os9       F$Send
@@ -281,7 +325,7 @@ reaped              sta       expected,u
                     lbcs      fail
                     inc       kind,u
                     lda       kind,u
-                    cmpa      #9
+                    cmpa      #11
                     lbls      nextcase
                     dec       rounds,u
                     lbne      round
@@ -309,7 +353,7 @@ copymagic           lda       ,x+
                     ldd       #8
                     std       report+4,u
                     leax      report,u
-                    ldy       #10+432+P$Size*2
+                    ldy       #10+528+P$Size*2
                     lda       outpath,u
                     os9       I$Write
                     lbcs      fail

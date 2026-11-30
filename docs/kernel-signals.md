@@ -4,7 +4,7 @@
 calls, without a C compiler or library. They run on the actual Level Two
 kernel on 6809 and native 6309 through the module-group MAME recipe.
 
-Eight rounds run nine child cases each (72 children):
+Eight rounds run eleven child cases each (88 children):
 
 1. A child installs an intercept, acknowledges readiness, and blocks in an
    empty classic PipeMan read. S$Wake must leave that read blocked and must
@@ -33,8 +33,8 @@ The five pending-signal cases extend these delivery checks:
 | 5 | User signal 128 | User 129 returns E$USigP; 128 remains pending | Intercept 128 once; exit 41 |
 | 6 | User signal 128 | Wake returns E$USigP; 128 remains pending | Intercept 128 once; exit 41 |
 | 7 | Queued wake | Another wake coalesces; user 128 replaces it successfully | Intercept 128 once; exit 41 |
-| 8 | Queued wake | Kill replaces it; later user/wake/kill requests return E$USigP without replacing the accepted kill | E$PrcAbt (228) |
-| 9 | User signal 128 | Kill returns E$USigP and must not condemn the child | Intercept 128 once; exit 41 |
+| 8 | Queued wake | Kill replaces it; later user/wake requests return E$USigP; repeated kill succeeds | E$PrcAbt (228) |
+| 9 | User signal 128 | Kill replaces 128 successfully and bypasses the intercept | E$PrcAbt (228) |
 
 A wake that activates a sleeper is consumed immediately. The fixture first
 activates the child, then queues another wake while it remains ready but
@@ -46,14 +46,19 @@ original priority is restored before allowing the child to run and is also
 checked in the final evidence. The child checks its intercept count again
 after an acknowledgment handshake, detecting duplicate delivery.
 
-## Rejected-kill regression
+## Kill overrides pending signals
 
-The Level Two F$Send implementation formerly set Condem and cleared Suspend
-before checking the pending-signal slot. A kill rejected with E$USigP could
-therefore condemn a process anyway. State changes now happen only after
-pending-signal validation succeeds. The native regression fails against the
-old kernel at case 9; accepted kill still maps to E$PrcAbt and bypasses the
-intercept. Level One's separate implementation is unchanged.
+Level Two F$Send accepts S$Kill even when a user signal or another kill is
+pending. It sets Condem, clears Suspend, and replaces the pending slot with
+E$PrcAbt. Ordinary user and wake collisions still return E$USigP. Target and
+ownership checks still apply. This supersedes PR #526's rejected-kill policy;
+the revised fixture fails against that kernel at case 8's repeated kill.
+Level One's separate implementation is unchanged.
+
+Cases 10 and 11 wait until a child has exited, then send kill before reaping
+it. Kill succeeds as a no-op: the dead child's state and saved exit status
+must remain unchanged. Both zero and nonzero (37) exit statuses are tested,
+because the pending-signal field also holds the status returned by F$Wait.
 
 Every child is reaped once, followed by E$NoChld on an additional wait.
 F$GPrDsc must reject the reaped child's ID before the next fork. Independent
@@ -72,9 +77,9 @@ Polling is bounded; it does not measure exact delivery latency or fairness.
 
 ## Evidence and running
 
-A 1,466-byte version-2 report contains a version header, round count, active path counts,
-72 case/PID/status/last-result/pending records, and two Level Two process descriptors. The host
-requires the complete report, all expected statuses, collision results, and pending values, matching kernel CPU
+A 1,562-byte version-3 report contains a version header, round count, active path counts,
+88 case/PID/status/last-result/signal-slot records, and two Level Two process descriptors. The host
+requires the complete report, all expected statuses, collision results, and signal-slot values, matching kernel CPU
 banner, and final completion markers. Mutation tests reject malformed reports,
 missing/reordered cases, invalid PIDs/statuses, resource changes, and truncation.
 
@@ -91,7 +96,7 @@ make -B -C recipes/coco3/module_group_mame_test check-signals CPU=6309 \
 
 Forced rebuilds refresh shared boot artifacts when changing CPU. Focused
 runs keep console, disk, report, and result JSON in `.signal-test-<cpu>` and
-have 120-second emulator and wall limits. The fixture enables classic
+have 180-second emulator and wall limits. The fixture enables classic
 PipeMan and runs against private disk copies.
 
 This exercises the kernel's single pending-signal slot for child processes

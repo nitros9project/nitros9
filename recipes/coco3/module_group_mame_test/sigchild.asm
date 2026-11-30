@@ -32,7 +32,11 @@ ready               lda       #'R'
                     lbsr      token
                     lda       mode,u
                     cmpa      #'i'
-                    beq       interrupted
+                    lbeq      interrupted
+                    cmpa      #'z'
+                    beq       exitok
+                    cmpa      #'e'
+                    beq       exit37
                     cmpa      #'n'
                     beq       nohandler
                     ldx       #6000
@@ -73,6 +77,10 @@ pendingdone         lda       event,u
                     lda       #'D'
                     lbsr      token
                     ldb       #41
+                    os9       F$Exit
+exitok              clrb
+                    os9       F$Exit
+exit37              ldb       #37
                     os9       F$Exit
 nohandler           leax      byte,u
                     ldy       #1
