@@ -27,8 +27,9 @@
 * HMMV), the cursor with LMMV in XOR mode (no screen code to save).
 *
 * VRAM: page 0 is the screen. Overlay windows are saved in pixel lines
-* 256 and up (G4: 256-1023, the other 3 pages; G6: 256-511, the upper
-* 64K). A record is one header line (V9HDR bytes written by the CPU at
+* 256 and up (G4: 256-991, the other 3 pages; G6: 256-495, the upper
+* 64K). The last 4K of VRAM ($1F000-$1FFFF: G4 lines 992-1023, G6 lines
+* 496-511) holds FFill's list of runs still to fill. A record is one header line (V9HDR bytes written by the CPU at
 * the start of the line) followed by the saved rectangle, 8 lines per
 * text row, copied there with HMMM at X = 0. V9.OvTop and V9.OvEnd hold
 * line numbers (OvTop = 0: no overlay).
@@ -90,6 +91,8 @@ V9.GX               equ       V9.T1     2 bytes: target X
 V9.GY               equ       V9.T2     2 bytes: target Y
 V9.NoScl            equ       V9.RRow   1 = ScaleSw off ($1B $35 00), 0 = scaling on
 V9.ClS              equ       V9.T4     VdpClipLn bounds: 0 window coordinates, 1 pixels
+V9.FSP              equ       V9.Skip   2 bytes: FFill list pointer (VRAM $F000-$FFEF,
+*                           upper 64K); V9.Skip is only used between commands
 * V9.CurSv holds the XOR colour of the cursor while it is drawn, 0 when
 * it is not (it is not a screen code in this mode).
 
@@ -1021,9 +1024,9 @@ VdpOv1              ldd       V9.OvEnd,u
                     lda       V9.Cols,u
                     cmpa      #80
                     beq       VdpOv2
-                    ldd       #1024     ; g4: lines 256-1023
+                    ldd       #992      ; g4: lines 256-991
                     bra       VdpOv3
-VdpOv2              ldd       #512      ; g6: lines 256-511
+VdpOv2              ldd       #496      ; g6: lines 256-495
 VdpOv3              cmpd      ,s++
                     bhs       VdpOv4
                     leas      2,s
@@ -1969,6 +1972,296 @@ VdpEl5              lda       9,s
                     lbls      VdpEl2
                     leas      22,s
 VdpEl9              rts
+
+* ===================================================================
+* FFill: flood fill from the draw pointer. Every pixel connected to it
+* (up, down, left, right) that has the same colour as the pixel under the
+* draw pointer is painted in the foreground colour, inside the working area.
+* Scanline method: a seed point is widened left and right into a run of
+* that colour, the run is painted with one LMMV, and the rows above and
+* below are scanned for runs still to do; the first pixel of each such run
+* is put on a list kept in VRAM ($1F000-$1FFEF, 1020 entries of 4 bytes).
+* If the list fills up, the remaining seeds are dropped (the fill stops
+* short rather than overwrite anything).
+* ===================================================================
+* VdpRdSet: X = pixel x, Y = pixel line (screen) -> VRAM read address of
+* the byte holding that pixel (G4: line*128 + x/2, G6: line*256 + x/2).
+* Waits for the command engine first. Preserves X and Y.
+VdpRdSet
+                    pshs      x,y
+                    lbsr      VdpWait
+                    tfr       y,d       ; b = line (0-211)
+                    lda       V9.Cols,u
+                    cmpa      #80
+                    beq       VdpRs6
+                    lda       #128
+                    mul                 ; g4: line*128
+                    bra       VdpRs7
+VdpRs6              tfr       b,a
+                    clrb                ; g6: line*256
+VdpRs7              pshs      d
+                    tfr       x,d
+                    lsra
+                    rorb                ; x/2
+                    addd      ,s++
+                    tfr       d,x
+                    clr       V9.Hi,u
+                    lbsr      VdpSetRd
+                    puls      x,y,pc
+
+* VdpPix: X = pixel x, Y = pixel line -> A = its colour. Preserves X, Y.
+VdpPix
+                    lbsr      VdpRdSet
+                    lda       VDPDAT
+                    pshs      a
+                    tfr       x,d
+                    bitb      #1        ; odd x?
+                    puls      a         ; (PULS keeps the flags)
+                    bne       VdpPx1
+                    lsra                ; even x: high nibble
+                    lsra
+                    lsra
+                    lsra
+                    rts
+VdpPx1              anda      #$0F      ; odd x: low nibble
+                    rts
+
+* VdpFPush: put the seed X,Y on the fill list. Carry set if it is full.
+* Preserves X and Y.
+VdpFPush
+                    pshs      d
+                    ldd       V9.FSP,u
+                    cmpd      #$FFF0
+                    bhs       VdpFp9
+                    pshs      x,y
+                    lbsr      VdpWait
+                    ldx       V9.FSP,u
+                    lda       #4
+                    sta       V9.Hi,u   ; upper 64K
+                    lbsr      VdpSetWr
+                    clr       V9.Hi,u
+                    lda       0,s
+                    sta       VDPDAT
+                    lda       1,s
+                    sta       VDPDAT
+                    lda       2,s
+                    sta       VDPDAT
+                    lda       3,s
+                    sta       VDPDAT
+                    puls      x,y
+                    ldd       V9.FSP,u
+                    addd      #4
+                    std       V9.FSP,u
+                    andcc     #$FE
+                    puls      d,pc
+VdpFp9              orcc      #1
+                    puls      d,pc
+
+* VdpFPop: take the last seed from the fill list into X,Y. Carry set if
+* the list is empty. Clobbers D.
+VdpFPop
+                    ldd       V9.FSP,u
+                    cmpd      #$F000
+                    bls       VdpFo9
+                    subd      #4
+                    std       V9.FSP,u
+                    tfr       d,x
+                    lbsr      VdpWait
+                    lda       #4
+                    sta       V9.Hi,u
+                    lbsr      VdpSetRd
+                    clr       V9.Hi,u
+                    lda       VDPDAT
+                    ldb       VDPDAT
+                    pshs      d
+                    lda       VDPDAT
+                    ldb       VDPDAT
+                    tfr       d,y
+                    puls      x
+                    andcc     #$FE
+                    rts
+VdpFo9              orcc      #1
+                    rts
+
+* OpFFill. Stack frame (offsets from S inside OpFFill; the scanning
+* subroutine VdpFScan sees them 2 higher):
+*   0 left pixel  2 right pixel  4 top line  6 bottom line (working area)
+*   8 scan x  10 row  12 run start  14 run end  16 neighbour row
+*   18 colour to replace  19 in-a-run flag  20 current VRAM byte
+FF.L                equ       0
+FF.R                equ       2
+FF.T                equ       4
+FF.B                equ       6
+FF.X                equ       8
+FF.Y                equ       10
+FF.XL               equ       12
+FF.XR               equ       14
+FF.NY               equ       16
+FF.TGT              equ       18
+FF.RUN              equ       19
+FF.CUR              equ       20
+FF.SIZE             equ       22
+OpFFill
+                    ldx       V9.DPX,u
+                    ldy       V9.DPY,u
+                    lbsr      VdpGPos
+                    lbcs      VdpFf99   ; draw pointer outside the area
+                    leas      -FF.SIZE,s
+                    stx       FF.X,s
+                    sty       FF.Y,s
+                    lda       V9.AX,u
+                    lbsr      VdpPX
+                    std       FF.L,s
+                    lda       V9.AW,u
+                    ldb       #6
+                    mul
+                    addd      FF.L,s
+                    subd      #1
+                    std       FF.R,s
+                    lda       V9.AY,u
+                    lbsr      VdpPY
+                    std       FF.T,s
+                    lda       V9.AH,u
+                    ldb       #8
+                    mul
+                    addd      FF.T,s
+                    subd      #1
+                    std       FF.B,s
+                    ldx       FF.X,s
+                    ldy       FF.Y,s
+                    lbsr      VdpPix
+                    sta       FF.TGT,s
+                    lbsr      VdpFg
+                    cmpa      FF.TGT,s
+                    lbeq      VdpFf9    ; already the fill colour: nothing to do
+                    ldd       #$F000
+                    std       V9.FSP,u  ; empty list
+                    lbsr      VdpFPush
+VdpFf1              lbsr      VdpFPop   ; next seed
+                    lbcs      VdpFf9    ; none left: done
+                    lbsr      VdpPix
+                    cmpa      FF.TGT,s
+                    bne       VdpFf1    ; already painted
+                    stx       FF.XL,s
+                    stx       FF.XR,s
+                    sty       FF.Y,s
+VdpFf2              ldx       FF.XL,s   ; widen to the left, pixel by pixel
+                    cmpx      FF.L,s
+                    beq       VdpFf3
+                    leax      -1,x
+                    lbsr      VdpPix
+                    cmpa      FF.TGT,s
+                    bne       VdpFf3
+                    stx       FF.XL,s
+                    bra       VdpFf2
+VdpFf3              ldd       FF.XR,s   ; widen to the right, reading in order
+                    cmpd      FF.R,s
+                    bhs       VdpFf6
+                    addd      #1
+                    std       FF.X,s
+                    tfr       d,x
+                    lbsr      VdpRdSet
+                    ldb       FF.X+1,s
+                    bitb      #1
+                    beq       VdpFf4
+                    lda       VDPDAT    ; odd start: its byte now
+                    sta       FF.CUR,s
+VdpFf4              ldb       FF.X+1,s
+                    bitb      #1
+                    bne       VdpFf4o
+                    lda       VDPDAT
+                    sta       FF.CUR,s
+                    lsra
+                    lsra
+                    lsra
+                    lsra
+                    bra       VdpFf4g
+VdpFf4o             lda       FF.CUR,s
+                    anda      #$0F
+VdpFf4g             cmpa      FF.TGT,s
+                    bne       VdpFf6
+                    ldd       FF.X,s
+                    std       FF.XR,s
+                    cmpd      FF.R,s
+                    bhs       VdpFf6
+                    addd      #1
+                    std       FF.X,s
+                    bra       VdpFf4
+VdpFf6              ldd       FF.XR,s   ; paint the run
+                    subd      FF.XL,s
+                    addd      #1
+                    std       V9.GX,u
+                    ldd       #1
+                    std       V9.GY,u
+                    ldx       FF.XL,s
+                    ldy       FF.Y,s
+                    lbsr      VdpLmmv
+                    ldd       FF.Y,s    ; the row above
+                    cmpd      FF.T,s
+                    bls       VdpFf7
+                    subd      #1
+                    std       FF.NY,s
+                    lbsr      VdpFScan
+VdpFf7              ldd       FF.Y,s    ; the row below
+                    cmpd      FF.B,s
+                    lbhs      VdpFf1
+                    addd      #1
+                    std       FF.NY,s
+                    lbsr      VdpFScan
+                    lbra      VdpFf1
+VdpFf9              leas      FF.SIZE,s
+VdpFf99             rts
+
+* VdpFScan: scan row FF.NY from FF.XL to FF.XR (OpFFill's frame, 2 higher
+* here) and put the first pixel of every run of the colour to replace on
+* the fill list. Pixels are read in order; after a push (which moves the
+* VRAM address) reading starts again at the next unread byte.
+VdpFScan
+                    clr       FF.RUN+2,s
+                    ldd       FF.XL+2,s
+                    std       FF.X+2,s
+                    tfr       d,x
+                    ldy       FF.NY+2,s
+                    lbsr      VdpRdSet
+                    ldb       FF.X+3,s
+                    bitb      #1
+                    beq       VdpFs2
+                    lda       VDPDAT    ; odd start: its byte now
+                    sta       FF.CUR+2,s
+VdpFs2              ldb       FF.X+3,s
+                    bitb      #1
+                    bne       VdpFs2o
+                    lda       VDPDAT
+                    sta       FF.CUR+2,s
+                    lsra
+                    lsra
+                    lsra
+                    lsra
+                    bra       VdpFs2g
+VdpFs2o             lda       FF.CUR+2,s
+                    anda      #$0F
+VdpFs2g             cmpa      FF.TGT+2,s
+                    bne       VdpFs4
+                    tst       FF.RUN+2,s
+                    bne       VdpFs5    ; inside a run already
+                    inc       FF.RUN+2,s
+                    ldx       FF.X+2,s
+                    ldy       FF.NY+2,s
+                    lbsr      VdpFPush
+                    ldd       FF.X+2,s  ; read again from the next unread byte:
+                    orb       #1        ; pixel (x OR 1) + 1
+                    addd      #1
+                    tfr       d,x
+                    lbsr      VdpRdSet
+                    bra       VdpFs5
+VdpFs4              clr       FF.RUN+2,s
+VdpFs5              ldd       FF.X+2,s
+                    cmpd      FF.XR+2,s
+                    bhs       VdpFs9
+                    addd      #1
+                    std       FF.X+2,s
+                    bra       VdpFs2
+VdpFs9              rts
 
 ********************************************************************
 * Entry points for the co-module (as in vdp9958.asm)
