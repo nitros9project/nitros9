@@ -75,6 +75,49 @@ running parent can observe that state only after the child yields inside
 the kernel. TimSleep observations similarly identify the long sleep cases.
 Polling is bounded; it does not measure exact delivery latency or fairness.
 
+## Ownership and broadcast
+
+`sigscope` adds eight rounds with three controlled children per round (24
+children). The first and last children use UID 1; the middle child uses UID 2.
+Each installs an exit-99 intercept, lowers its own priority, and enters a
+bounded long sleep. The parent observes each sleeping descriptor before
+raising its own priority for the sends.
+
+As UID 1, the parent verifies that direct kill of the UID 2 child returns
+E$BPrcID (an alias of E$IPrcID, 224), both with an empty signal slot and with
+user signal 128 pending. Neither rejection may change the child's state;
+the latter must preserve 128. Ordinary user signals cross user IDs under
+Level Two's existing policy.
+
+Broadcast wake (destination zero) encounters pending signals in the first
+two children but still activates the last child. A bounded system-memory
+observer confirms that the last child left the actual sleep queue; its
+TimSleep bit remains set until it resumes execution. Broadcast kill accepts the
+two UID 1 children, rejects the middle UID 2 child without changing its state
+or pending signal, and continues to the last child. Broadcast returns success
+despite individual recipient errors. The sender must retain an empty signal
+slot and must not become condemned. Root then directly kills the UID 2 child,
+replacing its pending signal. All three unique children must be reaped with
+E$PrcAbt; sends to each reaped PID must return E$IPrcID, followed by E$NoChld.
+
+Only wake is broadcast across user IDs. Kill is broadcast as UID 1, so the
+UID 0 shell and startup processes are ineligible. This fixture tests the
+existing UID mechanism; F$SUser itself does not enforce an identity-change
+permission boundary on this kernel.
+
+These checks exposed a Level Two broadcast bug: successful delivery could
+clobber X, which the loop reused as the sender descriptor for self-exclusion
+and kill ownership checks. The loop now reloads D.Proc before every recipient.
+The new native probe fails against the pre-fix kernel in its broadcast-kill
+phase. Level One's separate implementation is unchanged.
+
+A separate 132-byte SSC1 report records all eight rounds, three child PIDs,
+actual rejection errors, observed signal/state values, successful broadcast
+results, wait statuses, invalid-PID errors, and the sender's signal slot.
+The host requires both this report and SIGNALSCOPEPASS in focused and combined
+runs. Mutation tests reject incomplete reports, duplicate/zero PIDs, wrong
+errors, changed observations, and missing rounds.
+
 ## Evidence and running
 
 A 1,562-byte version-3 report contains a version header, round count, active path counts,
@@ -85,7 +128,7 @@ missing/reordered cases, invalid PIDs/statuses, resource changes, and truncation
 
 The regular module-group nightly/manual suite runs the probe on both CPUs
 before its module ownership/resource tests. Ordinary quick checks assemble
-and CRC-check both guest modules for both CPUs. For focused runs:
+and CRC-check all three signal modules for both CPUs. For focused runs:
 
 ```sh
 make -B -C recipes/coco3/module_group_mame_test check-signals CPU=6809 \
@@ -100,5 +143,5 @@ have 180-second emulator and wall limits. The fixture enables classic
 PipeMan and runs against private disk copies.
 
 This exercises the kernel's single pending-signal slot for child processes
-owned by the sender on Level Two/classic PipeMan. It does not cover signal broadcast, permissions across user IDs, nested intercepts, write-side
+on Level Two/classic PipeMan. It does not cover nested intercepts, write-side
 interruption, named PipeMan, Level One, or physical hardware.

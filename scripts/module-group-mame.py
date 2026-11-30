@@ -82,7 +82,7 @@ def main():
     marker='SIGNALRUNTIMEPASS' if a.signals_only else 'KERNELRUNTIMEPASS' if a.kernel_only else 'RUNTIMEGROUPSPASS'
     if focused:
         program='sigcheck' if a.signals_only else 'kerncheck'
-        startup=root/'startup';startup.write_bytes((program+'\recho '+marker+'\r').encode())
+        startup=root/'startup';startup.write_bytes((program+('\rsigscope' if a.signals_only else '')+'\recho '+marker+'\r').encode())
         subprocess.run(['os9','copy','-r',str(startup),str(disk)+',startup'],check=True,capture_output=True)
         subprocess.run(['os9','attr','-q','-npe','-npw','-pr','-ne','-w','-r',str(disk)+',startup'],check=True,capture_output=True)
     lua='completion_marker='+json.dumps(marker)+'\n'
@@ -98,7 +98,7 @@ def main():
     with (root/'mame.log').open('w') as log:subprocess.run(command,stdout=log,stderr=subprocess.STDOUT,check=True,timeout=(180 if a.signals_only else 120 if focused else 3600))
     console=(root/'console.log').read_bytes();(root/'console.txt').write_bytes(console.replace(b'\r',b'\n'))
     assert ('NitrOS-9/'+a.cpu).encode() in console, ('wrong kernel CPU',a.cpu)
-    required=(b'SIGNALCONTRACTPASS',marker.encode()) if a.signals_only else (b'KERNELCONTRACTPASS',marker.encode()) if a.kernel_only else (b'KERNELCONTRACTPASS',b'SIGNALCONTRACTPASS',b'MODULEGROUPPASS',b'MULTIPROCESSPASS',b'RESOURCELEAKPASS',b'RUNTIMEGROUPSPASS')
+    required=(b'SIGNALCONTRACTPASS',b'SIGNALSCOPEPASS',marker.encode()) if a.signals_only else (b'KERNELCONTRACTPASS',marker.encode()) if a.kernel_only else (b'KERNELCONTRACTPASS',b'SIGNALCONTRACTPASS',b'SIGNALSCOPEPASS',b'MODULEGROUPPASS',b'MULTIPROCESSPASS',b'RESOURCELEAKPASS',b'RUNTIMEGROUPSPASS')
     assert all(item in console for item in required),('guest regression failed',str(root/'console.txt'))
     spec=importlib.util.spec_from_file_location('runtime_evidence',ROOT/'scripts/module-runtime-evidence.py')
     evidence=importlib.util.module_from_spec(spec);spec.loader.exec_module(evidence)
@@ -108,7 +108,8 @@ def main():
         return target.read_bytes()
     if a.signals_only:
         signals=evidence.signal_contracts(extract('signals.bin'))
-        (root/'result.json').write_text(json.dumps({'passed':True,'cpu':a.cpu,'signal_contracts':signals},indent=2)+'\n')
+        scope=evidence.signal_scope(extract('sigscope.bin'))
+        (root/'result.json').write_text(json.dumps({'passed':True,'cpu':a.cpu,'signal_contracts':signals,'signal_scope':scope},indent=2)+'\n')
         print('PASS: native kernel signal contracts; artifacts:',root)
         return
     kernel=evidence.kernel_contracts(extract('kernel.bin'))
@@ -117,6 +118,7 @@ def main():
         print('PASS: native kernel memory/path contracts; artifacts:',root)
         return
     signals=evidence.signal_contracts(extract('signals.bin'))
+    scope=evidence.signal_scope(extract('sigscope.bin'))
     cases=validate(extract('group.report'))
     processes=evidence.multiprocess(extract('parent.bin'),[extract('child1.bin'),extract('child2.bin')])
     assert b'leak.tmp' not in subprocess.run(['os9','dir',str(disk)+','],check=True,capture_output=True).stdout.lower()
@@ -124,7 +126,7 @@ def main():
     spec_disk=importlib.util.spec_from_file_location('disk_evidence',ROOT/'scripts/rbf-disk-evidence.py')
     disk_evidence=importlib.util.module_from_spec(spec_disk);spec_disk.loader.exec_module(disk_evidence)
     disk_evidence.check(base,disk,root)
-    (root/'result.json').write_text(json.dumps({'passed':True,'cpu':a.cpu,'cases':cases,'kernel_contracts':kernel,'signal_contracts':signals,'multiprocess':processes,'resources':resources},indent=2)+'\n')
+    (root/'result.json').write_text(json.dumps({'passed':True,'cpu':a.cpu,'cases':cases,'kernel_contracts':kernel,'signal_contracts':signals,'signal_scope':scope,'multiprocess':processes,'resources':resources},indent=2)+'\n')
     print('PASS: synchronized two-process ownership; measured resource stability over',a.cycles,'cycles; two distinct modules in one file; single/multiple blocks; both unlink orders and extra unlink; resident preservation/dynamic reclamation; artifacts:',root)
 
 

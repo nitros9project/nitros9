@@ -135,5 +135,30 @@ class SignalContractEvidenceTests(unittest.TestCase):
                 with self.assertRaises(AssertionError):runtime.signal_contracts(data)
 
 
+class SignalScopeEvidenceTests(unittest.TestCase):
+    def packet(self):
+        return b'SSC1' + b''.join(bytes([n,4,5,6,224,224,128,0,0,0,0,228,228,228,224,0]) for n in range(1,9))
+
+    def test_complete_scope(self):
+        result=runtime.signal_scope(self.packet())
+        self.assertEqual(result['rounds'],8)
+        self.assertEqual(result['children'],24)
+
+    def test_missing_or_changed_scope_fails(self):
+        packet=self.packet()
+        for offset in range(len(packet)):
+            # Changing a valid PID to a different valid PID is permitted.
+            if offset>=4 and (offset-4)%16 in (1,2,3):
+                continue
+            with self.subTest(offset=offset):
+                data=bytearray(packet);data[offset]^=1
+                with self.assertRaises(AssertionError):runtime.signal_scope(data)
+        for data in (b'',packet[:-1],packet+b'x'):
+            with self.assertRaises(AssertionError):runtime.signal_scope(data)
+        for ids in (bytes([0,5,6]),bytes([4,4,6])):
+            data=bytearray(packet);data[5:8]=ids
+            with self.assertRaises(AssertionError):runtime.signal_scope(data)
+
+
 if __name__ == '__main__':
     unittest.main()

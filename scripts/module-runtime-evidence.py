@@ -118,3 +118,16 @@ def signal_contracts(data):
         assert pending == (128 if case in (5,6,7) else 228 if case in (8,9) else 37 if case == 11 else 0), ('pending signal',case,pending)
         cases.append(dict(round=n//11+1, case=case, pid=child, status=status, send_error=error, signal_slot=pending))
     return dict(rounds=8, children=88, parent=pid, active_paths=paths_after, cases=cases)
+
+
+def signal_scope(data):
+    """Eight controlled three-child ownership/broadcast rounds."""
+    assert len(data) == 132 and data[:4] == b'SSC1', 'invalid signal scope evidence'
+    cases = []
+    for n in range(8):
+        row = data[4+n*16:20+n*16]
+        assert row[0] == n+1, 'missing scope round'
+        assert all(row[1:4]) and len(set(row[1:4])) == 3, 'invalid scope children'
+        assert row[4:] == bytes([224,224,128,0,0,0,0,228,228,228,224,0]), ('scope result', n, list(row))
+        cases.append(dict(round=n+1, children=list(row[1:4]), rejected_kill=row[4], wait_statuses=list(row[11:14])))
+    return dict(rounds=8, children=24, cases=cases)
