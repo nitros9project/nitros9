@@ -205,4 +205,4 @@ buildinfo:
 	COMMITHASH="$$(git rev-parse --short HEAD)"; \
 	BRANCHNAME="$$(git branch --show-current)"; \
 	echo " fcc !$${BUILDDATE} ($${COMMITHASH} - $${BRANCHNAME})!" > "$(NITROS9DIR)/defs/buildinfo"; \
-	printf ' fcc " %s"\n' "$(if $(strip $(NOS9DATE)),$(NOS9DATE),$${BUILDDATE})" > "$(NITROS9DIR)/defs/builddate";
+	printf ' fcc "%s "\n' "$(if $(strip $(NOS9DATE)),$(NOS9DATE),$${BUILDDATE})" > "$(NITROS9DIR)/defs/builddate";

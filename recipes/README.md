@@ -95,8 +95,8 @@ make -C recipes/coco3/floppy NOS9VER=3 NOS9MAJ=4 NOS9MIN=0 NOS9RC=1 NOS9DATE=202
 ```
 
 This displays `NitrOS-9/6809 Level 2 v3.4.0`, followed by
-`Release candidate 1 2026-11-29` and the machine name. Omit `NOS9RC` (or set it to zero)
-for a final release, which displays `Official release` on the second line.
+`2026-11-29 Release candidate 1` and the machine name. Omit `NOS9RC` (or set it to zero)
+for a final release, which displays `2026-11-29 Official release` on the second line.
 The status line includes a date for both RC and final releases. Set
 `NOS9DATE=YYYY-MM-DD` to pin the release date; when omitted, the date comes
 from `SOURCE_DATE_EPOCH` if set, otherwise the last commit date. It does
