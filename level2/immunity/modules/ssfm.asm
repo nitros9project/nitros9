@@ -343,7 +343,7 @@ V9RevOff
 *   $30 DefColr, $31 Palette, $32 FColor, $33 BColor.
 *   SSFM=3 only: $35 ScaleSw; $40-$4B SetDPtr, RSetDPtr, Point, RPoint, Line, RLine,
 *   LineM, RLineM, Box, RBox, Bar, RBar, $4F FFill, $50 Circle, $51
-*   Ellipse (see V9Draw). $4C-$4E are swallowed as before.
+*   Ellipse, $52 Arc3P (see V9Draw). $4C-$4E are swallowed as before.
 * Private commands (not in the manual; $28, $37, $38, $3B and $3E are
 * unused there), parameters are raw bytes (no +$20 offset):
 *   $1B $28 n          CWArea clears the whole window (n <> 0)
@@ -389,9 +389,9 @@ V9Esc               lda       <VD.NChar,u
                   IFEQ    SSFM-3
                     cmpa      #$35
                     lbeq      V9Scl     ; scalesw
-                    cmpa      #$40      ; $40-$51: draw pointer, point, line,
-                    blo       V9Ec1     ; box, bar, circle, ellipse
-                    cmpa      #$51
+                    cmpa      #$40      ; $40-$52: draw pointer, point, line,
+                    blo       V9Ec1     ; box, bar, fill, circle, ellipse, arc
+                    cmpa      #$52
                     lbls      V9Draw
 V9Ec1
                   ENDC
@@ -686,7 +686,9 @@ V9GpLen             clr       <V9.St,u
 * RLine, RLineM, RBox, RBar) take signed offsets from the draw pointer
 * instead. Only SetDPtr and LineM move the draw pointer (LineM to the end
 * point); Line, Box and Bar leave it where it was.
-V9Draw              cmpa      #$50
+V9Draw              cmpa      #$52
+                    lbeq      V9Arc     ; arc3p: twelve parameter bytes
+                    cmpa      #$50
                     lbeq      V9Circ    ; circle has two parameter bytes
                     cmpa      #$51
                     beq       V9DrA     ; ellipse: four bytes, like the others
@@ -752,6 +754,43 @@ V9DrRc              leay      OpRect,pcr ; a = $48 box, $4A bar
                     clrb
                     rts
 V9DrEl              leay      OpEllipse,pcr
+                    lbsr      VdpDo
+                    clrb
+                    rts
+
+* $1B $52 HBRx LBRx HBRy LBRy HX01 LX01 HY01 LY01 HX02 LX02 HY02 LY02:
+* Arc3P. Two bytes at a time: the radii go to V9.GX/GY, the line's first
+* point to V9.NX and V9.NW (free between commands), the second point's X to
+* V9.Skip; its Y is still in VD.NChar when OpArc runs.
+V9Arc               ldb       #2
+                    leax      V9Ar1,pcr
+                    lbra      GChar
+V9Ar1               ldd       <VD.NChar,u
+                    std       <V9.GX,u
+                    ldb       #2
+                    leax      V9Ar2,pcr
+                    lbra      GChar
+V9Ar2               ldd       <VD.NChar,u
+                    std       <V9.GY,u
+                    ldb       #2
+                    leax      V9Ar3,pcr
+                    lbra      GChar
+V9Ar3               ldd       <VD.NChar,u
+                    std       <V9.NX,u
+                    ldb       #2
+                    leax      V9Ar4,pcr
+                    lbra      GChar
+V9Ar4               ldd       <VD.NChar,u
+                    std       <V9.NW,u
+                    ldb       #2
+                    leax      V9Ar5,pcr
+                    lbra      GChar
+V9Ar5               ldd       <VD.NChar,u
+                    std       <V9.Skip,u
+                    ldb       #2
+                    leax      V9Ar6,pcr
+                    lbra      GChar
+V9Ar6               leay      OpArc,pcr
                     lbsr      VdpDo
                     clrb
                     rts
