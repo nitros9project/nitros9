@@ -13,6 +13,8 @@
 
 NITROS9DIR:=$(shell if test -z "$$NITROS9DIR"; then pwd | sed 's|/recipes/.*||'; else echo "$$NITROS9DIR"; fi)
 
+include $(NITROS9DIR)/recipes/support/epoch.mak
+
 #################### DO NOT CHANGE ANYTHING BELOW THIS LINE ####################
 
 CC		= c3
@@ -203,30 +205,46 @@ $(MODDIR)/%: $(OBJDIR)/%.o | $(MODDIR)
 
 # Include an optional release file based on the port name that contains
 # release variables set... e.g.:
-# NOS9MVER=26
+# NOS9VER=26
 # NOS9MAJ=1
 # NOS9MIN=1
+# NOS9RC=1
+# NOS9DATE=2026-11-29
+# NOS9SUFFIX=
 -include $(NITROS9DIR)/release_$(PORT)
 
 ifeq ($(NOS9MAJ),)
   NITROS9VER = DEV
   AFLAGS += -DNOS9VER=0 -DNOS9MAJ=0 -DNOS9MIN=0
 else
-  NITROS9VER = v$(NOS9VER).$(NOS9MAJ).$(NOS9MIN)
+  NITROS9VER = v$(NOS9VER).$(NOS9MAJ).$(NOS9MIN)$(NOS9SUFFIX)
   AFLAGS += -DNOS9VER=$(NOS9VER) -DNOS9MAJ=$(NOS9MAJ) -DNOS9MIN=$(NOS9MIN)
+endif
+
+NOS9RC ?= 0
+AFLAGS += -DNOS9RC=$(NOS9RC)
+
+ifneq ($(strip $(NOS9SUFFIX)),)
+  AFLAGS += -DNOS9SUFFIX=1
 endif
 
 default: all
 
 .PHONY: buildinfo
 
-.mods/init: buildinfo
+$(MODDIR)/init: buildinfo
 
 buildinfo:
-	@BUILDDATE="$$(git log -1 --format=%as)"; \
+	@printf ' fcc "%s"\n' '$(NOS9SUFFIX)' > "buildsuffix"
+	@if test -n "$$SOURCE_DATE_EPOCH"; then \
+		BUILDDATE="$$( $(BUILD_DATE) +%Y-%m-%d)" || exit 1; \
+	else \
+		BUILDDATE="$$(git log -1 --format=%as)"; \
+	fi; \
 	COMMITHASH="$$(git rev-parse --short HEAD)"; \
 	BRANCHNAME="$$(git branch --show-current)"; \
-	echo " fcc !$${BUILDDATE} ($${COMMITHASH} - $${BRANCHNAME})!" > buildinfo;
+	echo " fcc !$${BUILDDATE} ($${COMMITHASH} - $${BRANCHNAME})!" > buildinfo; \
+	printf ' fcc "%s "\n' "$(if $(strip $(NOS9DATE)),$(NOS9DATE),$${BUILDDATE})" > "builddate";
 
 STDCMDS = asm attr backup bawk binex build cmp copy date dcheck debug \
 	ded deiniz del deldir devs dir dirsort disasm display dmode dsave \
@@ -235,3 +253,7 @@ STDCMDS = asm attr backup bawk binex build cmp copy date dcheck debug \
 	padrom park pick printerr procs prompt pwd pxd rename save \
 	setime sleep tee tmode touch tsmon unlink verify \
 	xmode
+
+# Shared executable includes must rebuild their consumers after review changes.
+$(MODDIR)/rbf: $(L1MD)/rbf-readdir.asm $(DEFSDIR)/readdir.d
+$(addprefix $(MODDIR)/,dir deldir): $(DEFSDIR)/readdir.d

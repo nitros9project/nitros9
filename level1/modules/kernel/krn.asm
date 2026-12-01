@@ -67,6 +67,7 @@
                     ttl       NitrOS-9 Level 1 Kernel
 
                     use       defsfile  ; include source file defsfile
+                    use       features.d
 
 tylg                set       Systm+Objct ; define assembler symbol
 atrv                set       ReEnt+rev ; define assembler symbol
@@ -83,12 +84,15 @@ name                fcs       /Krn/
 **************************
 * Kernel entry point
 *
-* Entry (Wildbits Port):
+* Entry (a port whose loader preloads the bootfile: BtPreld):
 *     X = The starting address of the bootfile.
 *     Y = The size of the bootfile in bytes.
 OS9Cold             equ       *         ; define assembler symbol
                     orcc      #IntMasks ; mask interrupts
                     lds       #$500     ; set the system stack
+                  IFNE    BtPreld ; begin conditional assembly for BtPreld
+                    pshs      x,y       ; save the bootfile pointer and size
+                  ENDC
                   IFNE    wildbits ; begin conditional assembly for wildbits
 *[[[ Wildbits port
 * In RAM mode, the Wildbits memory map looks like this:
@@ -101,7 +105,6 @@ OS9Cold             equ       *         ; define assembler symbol
 *    $C000-$DFFF - RAM at $00C000-$00DFFF
 *    $E000-$FFFF - RAM at $00E000-$00FFFF
 * Wildbits-specific initialization to get the Wildbits to a sane state.
-                    pshs      x,y       ; save the bootfile pointer and size
                     lda       #$FF      ; A = $FF
                     sta       INT_MASK_0 ; mask all set 0 interrupts
                     sta       INT_MASK_1 ; mask all set 1 interrupts
@@ -140,10 +143,8 @@ loop@               std       ,x++      ; save off at X and increment
 * conditionalized.
                   IFNE    CHECK_FOR_VALID_RAM ; begin conditional assembly for CHECK_FOR_VALID_RAM
 *[[[ CHECK_FOR_VALID_RAM
-                  IFNE    wildbits ; begin conditional assembly for wildbits
-*[[[ Wildbits port
+                  IFNE    BtPreld ; begin conditional assembly for BtPreld
                     ldx       ,s        ; get start of bootfile
-*]]] Wildbits port
                   ELSE
 *[[[ NOT(Wildbits port)
 * Check for valid RAM starting at $400
@@ -171,15 +172,14 @@ EndOfRAM@           leax      ,y        ; X = end of RAM
 *]]] CHECK_FOR_VALID_RAM
                   ELSE
 *[[[ NOT(CHECK_FOR_VALID_RAM)
-                  IFNE    wildbits ; begin conditional assembly for wildbits
-*[[[ Wildbits port
-* NOTE: Krn must be the FIRST module in the bootlist.
+                  IFNE    BtPreld ; begin conditional assembly for BtPreld
+* The preloaded bootfile sets the memory limit: everything from its start
+* up is the system's.
                     puls      x         ; get bootfile start
                     tfr       x,d       ; transfer it to D
                     addd      ,s++      ; add the bootfile length to D
                     std       <D.BTHI   ; save as the bootfile high marker
                     stx       <D.BTLO   ; and x as the bootfile low marker
-*]]] Wildbits port
                   ELSE
 *[[[ NOT(Wildbits port)
 * Check for valid RAM starting at $400
@@ -224,10 +224,8 @@ loop@               lda       ,x+       ; get source byte
                     ldy       #Bt.Start+Bt.Size-1 ; load Y from #Bt.Start+Bt.Size-1
 *]]] CORSHAM port
                   ELSE
-                  IFNE    wildbits ; begin conditional assembly for wildbits
-*[[[ Wildbits port
-                    ldy       #MappedIOStart ; stop short of I/O area
-*]]] Wildbits port
+                  IFNE    BtPreld ; begin conditional assembly for BtPreld
+                    ldy       #Bt.End   ; scan the whole bootfile, up to where it ends
                   ELSE
 *[[[ NOT(ATARI LIBER809 port | CORSHAM port | Wildbits port)
                     ldy       #Bt.Start+Bt.Size ; load Y from #Bt.Start+Bt.Size
@@ -343,10 +341,12 @@ copy@               ldd       ,y++      ; get vector bytes
                     os9       F$Link    ; link to it
                     lbcs      OS9Cold   ; if error, restart kernel
                     stu       <D.Init   ; else store it in system globals
+                    ifne      _FF_MODCHECK
                     lda       Feature1,u ; get feature byte 1
                     bita      #CRCOn    ; is CRC checking on?
                     beq       continue@ ; branch if not (already cleared earlier)
                     inc       <D.CRC    ; else turn on CRC checking
+                    endc
 continue@
 
 * Jump into krnp2 here
@@ -393,21 +393,26 @@ URtoSs              clra                ; clear A
                     sta       P$State,x ; store it
                     jmp       ,y        ; jump to the polling routine
 
-DoIRQPoll           jsr       [>D.Poll] ; call the interrupt polling routine
+DoIRQPoll           equ       *
+                    ifne      _FF_IRQ_POLL
+                    jsr       [>D.Poll] ; call the interrupt polling routine
                     bcc       go@       ; branch if carry clear
                     ldb       ,s        ; get the CC on the stack
                     orb       #IRQMask  ; mask IRQs
                     stb       ,s        ; and save it back
+                    endc
 go@                 lbra      ActivateProc ; go activate the process
 
 * System state interrupt service routine entry
 SysIRQ              clra                ; clear A
                     tfr       a,dp      ; and transfer it to the direct page
+                    ifne      _FF_IRQ_POLL
                     jsr       [>D.Poll] ; call the vectored IRQ polling routine
                     bcc       ex@       ; branch if carry is clear
                     ldb       ,s        ; get the CC on the stack
                     orb       #IRQMask  ; mask IRQs
                     stb       ,s        ; and save it back
+                    endc
 ex@                 rti                 ; return from interrupt
 
 * This is the default interrupt polling routine -- it does nothing.
@@ -495,10 +500,14 @@ DoSysCall           pshs      u         ; save off caller's register pointer
                     stx       R$PC,u    ; restore updated PC
                     lslb                ; high bit set?
                     bcc       nonio@    ; branch if not (non I/O call)
+                    ifne      _FF_UNIFIED_IO
                     rorb                ; else restore B (its an I/O call)
                     ldx       -2,y      ; grab IOMan vector
                     beq       callexit@ ; just exit if IOMan vector is empty
                     bra       execcall@ ; make system call
+                    else
+                    bra       callerr@  ; I/O is not included in this build
+                    endc
 nonio@              cmpb      #$37*2    ; non-IO call; are we in safe are?
                     bcc       callerr@  ; branch if not (unknown service)
                     ldx       b,y       ; X = address of system call
@@ -522,7 +531,9 @@ callerr@            comb                ; set carry for error state
                     use       fnproc.asm ; include source file fnproc.asm
                     use       flink.asm ; include source file flink.asm
                     use       fvmodul.asm ; include source file fvmodul.asm
+                    ifne      _FF_MODCHECK
                     use       fcrc.asm  ; include source file fcrc.asm
+                    endc
                     use       ffork.asm ; include source file ffork.asm
                     use       fchain.asm ; include source file fchain.asm
                     use       fsrqmem.asm ; include source file fsrqmem.asm
@@ -588,8 +599,10 @@ SysTbl              fcb       F$Link    ; define byte value(s) F$Link
                     fdb       FAllBit-*-2 ; define word value(s) FAllBit-*-2
                     fcb       F$DelBit  ; define byte value(s) F$DelBit
                     fdb       FDelBit-*-2 ; define word value(s) FDelBit-*-2
+                    ifne      _FF_MODCHECK
                     fcb       F$CRC     ; define byte value(s) F$CRC
                     fdb       FCRC-*-2  ; define word value(s) FCRC-*-2
+                    endc
                     fcb       F$SRqMem+SysState ; define byte value(s) F$SRqMem+SysState
                     fdb       FSRqMem-*-2 ; define word value(s) FSRqMem-*-2
                     fcb       F$SRtMem+SysState ; define byte value(s) F$SRtMem+SysState

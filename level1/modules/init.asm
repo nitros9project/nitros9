@@ -30,12 +30,12 @@
                     nam       Init
                     ttl       NitrOS-9 Configuration module
 
-                    ifp1
+                  IFP1
                     use       defsfile
-                    ifgt      Level-1
+                  IFGT    Level-1
                     use       cocovtio.d
-                    endc
-                    endc
+                  ENDC
+                  ENDC
 
 tylg                set       Systm+$00
 atrv                set       ReEnt+rev
@@ -61,34 +61,34 @@ edition             set       1
 * in os9.d
 *
 start               equ       *
-                    fcb       $27                 entries in device table
-                    fdb       DefProg             offset to program to fork
-                    fdb       DefDev              offset to default disk device
-                    fdb       DefCons             offset to default console device
-                    fdb       DefBoot             offset to boot module name
-                    fcb       $01                 write protect flag (?)
-                    fcb       Level               OS level
-                    fcb       NOS9VER             OS version
-                    fcb       NOS9MAJ             OS major revision
-                    fcb       NOS9MIN             OS minor revision
-                    ifne      H6309
-                    fcb       Proc6309+CRCOff     feature byte #1
-                    else
-                    fcb       CRCOff              feature byte #1
-                    endc
-                    fcb       $00                 feature byte #2
+                    fcb       $27       entries in device table
+                    fdb       DefProg   offset to program to fork
+                    fdb       DefDev    offset to default disk device
+                    fdb       DefCons   offset to default console device
+                    fdb       DefBoot   offset to boot module name
+                    fcb       $01       write protect flag (?)
+                    fcb       Level     OS level
+                    fcb       NOS9VER   OS version
+                    fcb       NOS9MAJ   OS major revision
+                    fcb       NOS9MIN   OS minor revision
+                  IFNE    H6309
+                    fcb       Proc6309+CRCOff feature byte #1
+                  ELSE
+                    fcb       CRCOff    feature byte #1
+                  ENDC
+                    fcb       $00       feature byte #2
                     fdb       OSStr
                     fdb       InstStr
                     fdb       BuildStr
-                    fcb       0,0                 reserved
+                    fcb       0,0       reserved
 
-                    ifgt      Level-1
+                  IFGT    Level-1
 * CC3IO section
-                    fcb       Monitor             monitor type
-                    fcb       0,1                 mouse info, low res right mouse
-                    fcb       $1E                 key repeat start constant
-                    fcb       $03                 key repeat delay constant
-                    endc
+                    fcb       Monitor   monitor type
+                    fcb       0,1       mouse info, low res right mouse
+                    fcb       $1E       key repeat start constant
+                    fcb       $03       key repeat delay constant
+                  ENDC
 
 name                fcs       "Init"
                     fcb       edition
@@ -99,115 +99,143 @@ DefCons             fcs       "/Term"
 DefBoot             fcs       "Boot"
 
 *
-* The DragonAlpha is so pushed for boot track space, that we have to exclude these
-* messages !
+* DragonAlpha boot tracks and the Corsham ROM have no space for descriptive
+* strings. Corsham has a fixed 3840-byte payload limit before REL.
 *
 
-                    ifeq      dalpha
+                  IFEQ    dalpha+corsham
 OSStr               equ       *
                     fcc       "NitrOS-9/"
-                    ifne      H6309
+                  IFNE    H6309
                     fcc       /6309 /
-                    else
+                  ELSE
                     fcc       /6809 /
-                    endc
+                  ENDC
                     fcc       /Level /
                     fcb       '0+Level
-                    ifne      NOS9VER
-                    fcc       / V/
+                  IFNE    NOS9VER
+                    fcc       / v/
+                  IFGT    NOS9VER/10
                     fcb       '0+(NOS9VER/10)
+                  ENDC
                     fcb       '0+(NOS9VER%10)
                     fcc       /./
-                    ifgt      NOS9MAJ/10
+                  IFGT    NOS9MAJ/10
                     fcb       '0+(NOS9MAJ/10)
-                    endc
+                  ENDC
                     fcb       '0+(NOS9MAJ%10)
                     fcc       /./
-                    ifgt      NOS9MAJ/10
+                  IFGT    NOS9MIN/10
                     fcb       '0+(NOS9MIN/10)
-                    endc
+                  ENDC
                     fcb       '0+(NOS9MIN%10)
-                    else
-                    fcc       "-DEV"
-                    endc
+                  IFNE    NOS9RC
+                    fcb       C$CR,C$LF
+                    use       builddate
+                    fcc       /Release candidate /
+                  IFGT    NOS9RC/10
+                    fcb       '0+(NOS9RC/10)
+                  ENDC
+                    fcb       '0+(NOS9RC%10)
+                  ELSE
+                  IFNE    NOS9SUFFIX
+                    use       buildsuffix
+                  ENDC
+                    fcb       C$CR,C$LF
+                    use       builddate
+                    fcc       /Official release/
+                  ENDC
+                  ELSE
+                    fcb       C$CR,C$LF
+                    fcc       /Development version/
+                  ENDC
                     fcb       0
 
 InstStr             equ       *
-                    ifne      coco1
+                  IFNE    coco1
                     fcc       "Radio Shack Color Computer"
-                    else
-                    ifne      deluxe
+                  ELSE
+                  IFNE    deluxe
                     fcc       "Deluxe Color Computer"
-                    else
-                    ifne      coco2
+                  ELSE
+                  IFNE    coco2
                     fcc       "Radio Shack Color Computer 2"
-                    else
-                    ifne      coco2b
+                  ELSE
+                  IFNE    coco2b
                     fcc       "Tandy Color Computer 2"
-                    else
-                    ifne      coco3
+                  ELSE
+                  IFNE    coco3
                     fcc       "Tandy Color Computer 3"
-                    else
-                    ifne      tano
+                  ELSE
+                  IFNE    tano
                     fcc       "Tano Dragon (US)"
-                    else
-                    ifne      d64
+                  ELSE
+                  IFNE    d64
                     fcc       "Dragon 64 (UK)"
-                    else
-                    ifne      dalpha
+                  ELSE
+                  IFNE    dalpha
                     fcc       "Dragon Alpha"
-                    else
-                    ifne      dplus
+                  ELSE
+                  IFNE    dplus
                     fcc       "Dragon Plus"
-                    else
-                    ifne      atari
+                  ELSE
+                  IFNE    atari
                     fcc       "Atari XL/XE"
-                    else
-                    ifne      mc09
-                    fcb       $1B                 text in bright blue
+                  ELSE
+                  IFNE    mc09
+                    fcb       $1B       text in bright blue
                     fcc       "[94mMulticomp09"
                     fcb       $1B
                     fcc       "[0m"
-                    else
-                    ifne      coco3fpga
+                  ELSE
+                  IFNE    coco3fpga
                     fcc       "Gary Becker's Coco3FPGA"
-                    else
-                    ifne      corsham
+                  ELSE
+                  IFNE    corsham
                     fcc       "Corsham 6809"
-                    else
-                    ifne      wildbits
+                  ELSE
+                  IFNE    wildbits
                     fcc       "Wildbits"
-                    else
-                    ifne      picothing
+                  ELSE
+                  IFNE    picothing
                     fcc       "Pico-Thing"
-                    else
+                  ELSE
+                  IFNE    immunity
+                    fcc       "Color Computer 2 + i-MMU-nity"
+                  ELSE
                     fcc       "Unknown Machine"
-                    endc                          match IFNE picothing
-                    endc                          match IFNE wildbits
-                    endc                          match IFNE corsham
-                    endc                          match IFNE coco3fpga
-                    endc                          match IFNE mc09
-                    endc                          match IFNE atari
-                    endc                          match IFNE dplus
-                    endc                          match IFNE dalpha
-                    endc                          match IFNE d64
-                    endc                          match IFNE tano
-                    endc                          match IFNE coco3
-                    endc                          match IFNE coco2b
-                    endc                          match IFNE coco2
-                    endc                          match IFNE delux
-                    endc                          match IFNE coco1
-                    fcb       0                   null-terminate the name string
-                    else
-* DragonAlpha
+                  ENDC            match IFNE immunity
+                  ENDC            match IFNE picothing
+                  ENDC            match IFNE wildbits
+                  ENDC            match IFNE corsham
+                  ENDC            match IFNE coco3fpga
+                  ENDC            match IFNE mc09
+                  ENDC            match IFNE atari
+                  ENDC            match IFNE dplus
+                  ENDC            match IFNE dalpha
+                  ENDC            match IFNE d64
+                  ENDC            match IFNE tano
+                  ENDC            match IFNE coco3
+                  ENDC            match IFNE coco2b
+                  ENDC            match IFNE coco2
+                  ENDC            match IFNE delux
+                  ENDC            match IFNE coco1
+                    fcb       0         null-terminate the name string
+                  ELSE
+* DragonAlpha and Corsham: retain valid offsets to an empty string.
 OSStr               equ       *
 InstStr             equ       *
-                    fcb       0                   null-length string
-                    endc                          match IFEQ dalpha
+                    fcb       0         null-length string
+                  ENDC            match IFEQ dalpha+corsham
+                  IFNE    corsham
+* Share the empty string; build metadata must not consume ROM space.
+BuildStr            equ       OSStr
+                  ELSE
 BuildStr
                     use       buildinfo
-                    fcb       0                   null-length string
-                    
+                    fcb       0         null-length string
+                  ENDC
+
                     emod
 eom                 equ       *
                     end
