@@ -31,7 +31,7 @@
 tylg                set       Systm+Objct
 atrv                set       ReEnt+rev
 rev                 set       0
-edition             set       1
+edition             set       2
 
                     mod       eom,name,tylg,atrv,start,size
 
@@ -124,9 +124,9 @@ RFMGetSize          leax      SizePacket,pcr
                     lbsr      BootReceive
                     bcs       BootError
                     ldd       response,u
-                    bne       BootSizeError
+                    lbne      BootSizeError
                     ldd       response+2,u                 low 16 bits of size
-                    beq       BootSizeError
+                    lbeq      BootSizeError
                     std       bootleft,u
                     std       bootsize,u
 
@@ -149,7 +149,7 @@ RFMGetSize          leax      SizePacket,pcr
 * RFMReadAll — stream the entire file into RAM
 *
 * Sends repeated DW.Read requests (binary, not ReadLn) until the
-* server signals EOF with a zero 16-bit count.
+* server returns E$EOF with a zero 16-bit count.
 *
 * Entry: blockimg,u = destination address
 * Exit:  carry clear = OK
@@ -163,14 +163,21 @@ ReadChunk           pshs      x
                     ldy       #5
                     lbsr      DWWrite
 
-* Receive 2-byte count (0 = EOF) — push X first to preserve write ptr
+* Receive status plus count; preserve the image write pointer across DWRead.
                     leax      response,u
-                    ldy       #2
+                    ldy       #3
                     lbsr      BootReceive
                     puls      x
-                    bcs       BootReadError                 D = byte count (0 = EOF) and write pointer
-                    ldd       response,u
-                    beq       ReadDone
+                    bcs       BootReadError
+                    ldb       response,u
+                    beq       BootReadCount
+                    cmpb      #E$EOF
+                    lbne      BootError
+                    ldd       response+1,u
+                    lbne      BootReadError
+                    bra       ReadDone
+BootReadCount       ldd       response+1,u
+                    lbeq      BootReadError
                     cmpd      #CHUNKSIZE
                     bhi       BootReadError
                     cmpd      bootleft,u
@@ -181,10 +188,10 @@ ReadChunk           pshs      x
                     tfr       d,y                 Y = count
                     lbsr      BootReceive
                     bcs       BootReadError
-                    ldd       response,u
+                    ldd       response+1,u
                     leax      d,x
                     ldd       bootleft,u
-                    subd      response,u
+                    subd      response+1,u
                     std       bootleft,u
                     ifgt      Level-1
                     lda       #'.                 one dot per received boot chunk

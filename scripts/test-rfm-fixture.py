@@ -132,5 +132,34 @@ class Paths(unittest.TestCase):
             self.assertEqual(wire.output, b'\xcb' + (5).to_bytes(4, 'big') + b'\x00')
             self.assertFalse(peer.errors)
 
+    def test_read_write_status_and_invalid_path_do_not_desynchronize(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            file = root/'status'
+            file.write_bytes(b'AB')
+            peer = rfm.Fixture(root, io.StringIO())
+            peer.paths[7] = file.open('r+b')
+            wire = Wire(bytes([0xd6,7,7,0,4, 0xd6,7,7,0,4, 0xd6,7,7,0,0,
+                0xd6,7,31,0,1, 0xd6,8,31,0,2,88,89, 0xd6,8,7,0,1,67,
+                0xd6,6,7,0,0,0,0, 0xd6,7,7,0,3, 0xd6,13,7]))
+            peer.handle(wire)
+            self.assertEqual(wire.output, b'\0\0\2AB' + bytes([211,0,0, 0,0,0, 201,0,0,
+                201, 0, 0, 0,0,3])+b'ABC'+b'\0')
+            self.assertEqual(file.read_bytes(), b'ABC')
+            self.assertFalse(peer.errors)
+
+    def test_closed_handle_reports_read_and_write_errors(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            file = root/'closed'
+            file.write_bytes(b'A')
+            peer = rfm.Fixture(root, io.StringIO())
+            peer.paths[7] = file.open('r+b')
+            peer.paths[7].close()
+            wire = Wire(bytes([0xd6,7,7,0,1, 0xd6,9,7,0,1, 0xd6,8,7,0,1,65, 0xd6,10,7,0,1,65]))
+            peer.handle(wire)
+            self.assertEqual(wire.output, bytes([245,0,0, 245,0,0, 246,246]))
+            self.assertFalse(peer.errors)
+
 if __name__ == '__main__':
     unittest.main()

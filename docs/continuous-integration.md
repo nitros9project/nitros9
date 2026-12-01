@@ -176,3 +176,45 @@ the corresponding Level Two profile. Use a fresh checkout or clean recipe
 outputs when switching profiles locally. Job names, artifacts and reports
 identify the level and machine, rather than presenting a basic boot probe as
 full filesystem coverage.
+
+The module-group runtime also runs `kerncheck`, a native assembly probe that
+calls the kernel directly. In 16 memory cycles it queries the starting data
+size, requests an unaligned expansion across an 8K block boundary, checks
+page rounding and the reported upper bound, writes/reads every newly exposed
+byte, and shrinks back without altering retained-data guards. Overflowing
+size requests must return `E$MemFul`; a shrink through the live stack must
+return `E$DelSP`. Failed requests must leave the queried allocation unchanged.
+
+In 16 path cycles, it fills the sixteen-entry local path table using I$Dup,
+requires `E$PthFul` on two further attempts, closes the extra images, and
+requires the first free slot to be reusable. Before/after F$GPrDsc snapshots
+must retain the PID, page count, first eight DAT mappings, and local path
+images. The host independently validates the complete binary evidence and
+cycle counts; a console PASS marker alone is insufficient. Each module is
+also assembled and CRC-checked for 6809/6309 during ordinary quick checks.
+
+This is Level Two kernel coverage, with no C compiler or C library involved.
+It tests local path slots, not global path-descriptor exhaustion, and does
+not exhaust physical RAM, require reclaimed bytes to be zeroed, or apply the
+Level Two descriptor layout to Level One. The existing 1,000-cycle resource
+suite separately measures global resource stability around balanced work.
+
+Run just these native contracts (without the 1,000-cycle module stress) with:
+
+```sh
+make -B -C recipes/coco3/module_group_mame_test check-kernel CPU=6809 \
+  MAME_ROMPATH=/path/to/roms
+make -B -C recipes/coco3/module_group_mame_test check-kernel CPU=6309 \
+  MODDIR=.mods-6309 DSKIMAGE=l2_kernel_6309.dsk MAME_ROMPATH=/path/to/roms
+```
+
+The forced rebuild also refreshes shared boot artifacts when switching CPU;
+separate module directories and disk names retain both CPU builds. The host
+requires the matching kernel CPU banner, not just a CPU label in the JSON. Focused runs have a 120-second emulator/wall limit and keep
+console, command, binary report, and result JSON in `.kernel-test-<cpu>`.
+
+The same runtime includes [native signal contracts](kernel-signals.md):
+handled and unhandled user signals, wake versus intercept, non-interceptable
+kill, interrupted classic PipeMan reads, exact child wait statuses, and
+process/path cleanup. The focused target is `check-signals`; the host checks
+88 delivery/collision child records, 24 ownership/broadcast children, and independent resource evidence on both CPU variants.

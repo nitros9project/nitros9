@@ -51,22 +51,9 @@ name                fcs       /SysGo/
 * Default process priority
 DefPrior            set       128
 
-Banner              equ       *
-                    fcc       /(C) 2014 The NitrOS-9 Project/
 CrRtn               fcb       C$CR,C$LF
 
-                    ifeq      ROM
-                    ifne      NOS9DEV
-                    fcc       "**   DEVELOPMENT BUILD   **"
-                    fcb       C$CR,C$LF
-                    fcc       "** NOT FOR DISTRIBUTION! **"
-                    fcb       C$CR,C$LF
-                    endc
-                    dts
-                    fcb       C$CR,C$LF
-                    fcc       !http://www.nitros9.org!
-                    fcb       C$CR,C$LF
-                    endc
+Banner              equ       *
 
                     fcb       C$LF
 BannLen             equ       *-Banner
@@ -172,7 +159,7 @@ start               leax      >IcptRtn,pcr
                     ldb       #DefPrior
                     os9       F$SPrior
 
-* Write OS name and Machine name strings
+* Write OS name, machine name, and build information strings
                     leax      Init,pcr
                     clra
                     pshs      u
@@ -193,6 +180,15 @@ start               leax      >IcptRtn,pcr
                     lda       #$01
                     os9       I$Write
                     bsr       WriteCR
+                    ifeq      NOS9VER
+                    ldd       BuildInfo,u          point to build information in INIT
+                    leax      d,u
+                    bsr       strlen
+                    tfr       d,y
+                    lda       #$01
+                    os9       I$Write
+                    bsr       WriteCR
+                    endc
 
 * Release Init and its bootfile mappings before mapping system memory.
                     os9       F$UnLink

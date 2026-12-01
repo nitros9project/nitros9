@@ -171,12 +171,22 @@ MASTER = -DITDNS=0
 # NOS9VER=26
 # NOS9MAJ=1
 # NOS9MIN=1
+# NOS9RC=1
+# NOS9DATE=2026-11-29
+# NOS9SUFFIX=
 -include $(NITROS9DIR)/release_$(PORT)
 
 ifeq ($(NOS9MAJ),)
   NITROS9VER = DEV
 else
-  NITROS9VER = v$(NOS9VER).$(NOS9MAJ).$(NOS9MIN)
+  NITROS9VER = v$(NOS9VER).$(NOS9MAJ).$(NOS9MIN)$(NOS9SUFFIX)
+endif
+
+NOS9RC ?= 0
+AFLAGS += -DNOS9RC=$(NOS9RC)
+
+ifneq ($(strip $(NOS9SUFFIX)),)
+  AFLAGS += -DNOS9SUFFIX=1
 endif
 
 default: all
@@ -186,6 +196,7 @@ default: all
 init: buildinfo
 
 buildinfo:
+	@printf ' fcc "%s"\n' '$(NOS9SUFFIX)' > "$(NITROS9DIR)/defs/buildsuffix"
 	@if test -n "$$SOURCE_DATE_EPOCH"; then \
 		BUILDDATE="$$( $(BUILD_DATE) +%Y-%m-%d)" || exit 1; \
 	else \
@@ -193,4 +204,5 @@ buildinfo:
 	fi; \
 	COMMITHASH="$$(git rev-parse --short HEAD)"; \
 	BRANCHNAME="$$(git branch --show-current)"; \
-	echo " fcc !$${BUILDDATE} ($${COMMITHASH} - $${BRANCHNAME})!" > "$(NITROS9DIR)/defs/buildinfo";
+	echo " fcc !$${BUILDDATE} ($${COMMITHASH} - $${BRANCHNAME})!" > "$(NITROS9DIR)/defs/buildinfo"; \
+	printf ' fcc "%s "\n' "$(if $(strip $(NOS9DATE)),$(NOS9DATE),$${BUILDDATE})" > "$(NITROS9DIR)/defs/builddate";

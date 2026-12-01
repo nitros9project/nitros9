@@ -23,6 +23,8 @@ level2/coco3/defs/*.d
 
 # Generated modules and outputs from this recipe directory
 buildinfo
+buildsuffix
+builddate
 bootfile
 kerneltrack
 krnslot
@@ -35,3 +37,6 @@ helpmsg
 # usim09pt FRAM persistence file (emulator artifact, holds reset vector)
 picothing.fram
 recipes/coco3/games/.build/
+
+# Python validation bytecode
+__pycache__/
