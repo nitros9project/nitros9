@@ -8,6 +8,9 @@
 * Moved SS.AScrn, SS.DScrn, SS.PScrn, SS.FScrn, and the CoVDG form
 * of SS.ScInf into a subroutine module shared by CoWin and CoVDG.
 
+*   3      2026/12/01  Boisy G. Pitre
+* Remove caller mappings and complete descriptors during lifetime cleanup.
+
                     nam       co3hires
                     ttl       CoCo 3 application screen services
 
@@ -19,7 +22,7 @@
 tylg                set       Sbrtn+Objct
 atrv                set       ReEnt+rev
 rev                 set       $00
-edition             set       2
+edition             set       3
 
                     mod       eom,name,tylg,atrv,entry,0
 
@@ -32,8 +35,8 @@ entry               lbra      Init                            initialize applica
                     lbra      SetStat                         process an application-screen SetStat
                     lbra      Show                            display the selected application screen
 
-Init                clr       <HRS.Owner,u
-                    clr       >HRS.DGBuf,u                    select the driver's normal screen
+Init                clr       >HRS.DGBuf,u                    select the driver's normal screen
+                    clr       <HRS.Owner,u                    no application owns the device yet
                     leax      >HRS.HiRes,u                    point to the three screen descriptors
                     ldb       #9                              clear all three three-byte descriptors
 InitLoop            clr       ,x+
@@ -41,43 +44,44 @@ InitLoop            clr       ,x+
                     bne       InitLoop
                     rts
 
-Term                clr       <HRS.Owner,u
-                    pshs      y,x,d                           preserve the caller's working registers
+Term                pshs      y,x,d                           preserve the caller's working registers
                     clr       >HRS.DGBuf,u                    no application screen remains selected
                     leay      >HRS.HiRes,u                    point to the first screen descriptor
                     ldb       #3                              visit all three descriptors
                     pshs      b                               keep the descriptor count on the stack
-TermLoop            tfr       y,x                             pass the current descriptor to FreeBlks
+TermLoop            lda       HRS.NBlk,y
+                    ldb       ,y
+                    beq       TermFree
+                    lbsr      UnmapBlocks                     remove caller mappings before physical release
+TermFree            tfr       y,x                             pass the current descriptor to FreeBlks
                     lbsr      FreeBlks                        release its high-RAM allocation, if any
+                    clr       ,y
+                    clr       1,y
+                    clr       2,y                             clear the complete released descriptor
                     leay      3,y                             advance to the next descriptor
                     dec       ,s                              count this descriptor
                     bne       TermLoop
                     leas      1,s                             discard the descriptor count
+                    clr       <HRS.Owner,u                    all application screens were released
                     puls      pc,y,x,d                        restore registers and return
 
 * Entry: A=SetStat code, Y=path descriptor, U=device static memory.
-SetStat             cmpa      #SS.AScrn
-                    bne       OwnerCheck
-                    ldx       PD.RGS,y
+SetStat             ldx       PD.RGS,y                        get the caller's register stack
+                    pshs      a                               retain the service code while checking X
+                    cmpa      #SS.AScrn
+                    bne       CheckOwner
                     ldd       R$X,x
-                    cmpd      #$FFFF                          non-allocating capability query
-                    bne       AllocateQueryDone
-                    ldd       #2
-                    std       R$X,x
-                    clrb
-                    rts
-AllocateQueryDone   lda       #SS.AScrn
-OwnerCheck          pshs      a
-                    lda       <HRS.Owner,u
-                    beq       ScreenOwnerOK
-                    cmpa      PD.CPR,y
-                    beq       ScreenOwnerOK
-                    comb
-                    ldb       #E$DevBsy                        another process owns this terminal's screens
+                    cmpd      #$FFFF                          non-allocating ABI capability query
+                    beq       Capabilities
+CheckOwner          lda       <HRS.Owner,u
+                    beq       OwnerOK
+                    cmpa      PD.CPR,y                        path's current caller must own the screens
+                    beq       OwnerOK
                     leas      1,s
+                    comb
+                    ldb       #E$DevBsy
                     rts
-ScreenOwnerOK       puls      a
-                    ldx       PD.RGS,y                        get the caller's register stack
+OwnerOK             puls      a
                     cmpa      #SS.ScInf                       CoVDG-compatible application-screen info
                     lbeq      Rt.ScInf
                     cmpa      #SS.DScrn                       display an allocated application screen
@@ -92,6 +96,12 @@ ScreenOwnerOK       puls      a
                     ldb       #E$UnkSvc
                     rts
 
+Capabilities        leas      1,s
+                    ldd       #2                              ownership and allocation rollback supported
+                    std       R$X,x
+                    clrb
+                    rts
+
 * Display code and 8K-block count for application screen types 0-4.
 DTabl               fcb       $14,$02                         640x192, 2 colors, 16K
                     fcb       $15,$02                         320x192, 4 colors, 16K
@@ -102,7 +112,7 @@ DTabl               fcb       $14,$02                         640x192, 2 colors,
 * Allocate and map a high-resolution application screen.
 Rt.AScrn            ldd       R$X,x                           get the requested screen type
                     cmpd      #$0004                          screen types 0-4 are supported
-                    bhi       IllArg
+                    lbhi      IllArg
                     pshs      y,x,d                           preserve path, register stack, and type
                     ldd       #$0303                          three descriptors, three bytes each
                     leay      >HRS.HiRes,u                    point to the descriptor table
@@ -122,7 +132,7 @@ AllocRetry          inca                                      count the next all
                     pshs      a                               preserve the rejected-allocation count
                     os9       F$AlHRAM                        allocate contiguous high RAM
                     puls      a
-                    bcs       DeAll                           release rejected allocations on failure
+                    lbcs      DeAll                           release rejected allocations on failure
                     pshs      b                               save the candidate starting block
                     andb      #$3F                            reduce it to its 512K-bank position
                     pshs      b
@@ -139,23 +149,25 @@ AllocRetry          inca                                      count the next all
                     lda       1,x                             recover its block count
                     lbsr      MapBlocks                       find or map the screen in the caller's address space
                     bcs       AllocMapError
-                    pshs      d
-                    ldx       6,s                             recover the path descriptor
+                    pshs      d                               retain the mapped logical address
+                    ldx       6,s                             recover the original path descriptor
                     lda       PD.CPR,x
-                    sta       <HRS.Owner,u                    claim only after successful allocation/mapping
+                    sta       <HRS.Owner,u                    claim only after allocation and mapping succeed
                     puls      d
                     ldx       2,s                             recover the caller's register stack
                     std       R$X,x                           return the mapped address
                     ldb       ,s                              get the one-based descriptor number
                     clra
                     std       R$Y,x                           return the screen number
-                    bra       AllocExit
-AllocMapError       pshs      cc,b
-                    tfr       y,x
-                    lbsr      FreeBlks                          release allocation after a mapping failure
-                    puls      cc,b
 AllocExit           leas      2,s                             discard the saved screen type
                     puls      pc,y,x
+
+AllocMapError       pshs      b                               preserve the mapping failure
+                    leax      ,y
+                    lbsr      FreeBlks                        return the newly allocated physical blocks
+                    puls      b
+                    orcc      #Carry
+                    bra       AllocExit
 
 IllArg              comb                                      report an invalid screen number or type
                     ldb       #E$IllArg
@@ -285,14 +297,15 @@ FreeBlks            lda       1,x                             get the screen's b
                     tfr       d,x
                     puls      b                               pass the block count in B
                     os9       F$DelRAM                        release the high-RAM allocation
-FreeExit            pshs      x,a
+                    pshs      x,d,cc
                     leax      >HRS.HiRes,u
                     lda       ,x
                     ora       3,x
                     ora       6,x
-                    bne       FreeOwnerRet
-                    clr       <HRS.Owner,u
-FreeOwnerRet        puls      x,a,pc
+                    bne       StillOwned
+                    clr       <HRS.Owner,u                    the final release also releases ownership
+StillOwned          puls      x,d,cc
+FreeExit            rts
 
 * Display the application screen selected in device static memory.
 Show                ldb       >HRS.DGBuf,u                    get the selected screen number
@@ -373,6 +386,10 @@ UnmapBlocks         pshs      y,x,a
 UnmapLoop           std       ,x++
                     dec       ,s
                     bne       UnmapLoop
+                    ldx       <D.Proc
+                    lda       P$State,x
+                    ora       #ImgChg                         reload hardware DAT before returning to user mode
+                    sta       P$State,x
 UnmapExit           puls      pc,y,x,a
 
 * Locate A contiguous physical blocks ending at B in the current DAT image.

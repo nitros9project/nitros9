@@ -104,7 +104,7 @@
 tylg                set       Drivr+Objct
 atrv                set       ReEnt+rev
 rev                 set       0
-edition             set       4
+edition             set       5
 
 * LCB NOTE: Need to change this so that code always uses V.ULCASE static mem keyboard mouse flag,
 * but code will copy current state to all terminals if Global settings is on (and this could
@@ -1438,10 +1438,12 @@ SetStat             ldx       PD.RGS,y
                     beq       SSSig
                     cmpa      #SS.MsSig
                     beq       SSMsSig
+                    cmpa      #SS.PRel
+                    lbeq      ReleaseAppScreens
                     cmpa      #SS.Relea
                     beq       SSRelea
                     cmpa      #SS.Mouse
-                    beq       SSMouse
+                    lbeq      SSMouse
                     cmpa      #SS.GIP
                     lbeq      SSGIP
                     cmpa      #SS.GIP2
@@ -1497,6 +1499,33 @@ SSRelea             lda       PD.CPR,y            get curr proc #
 L0807               cmpa      <V.MSigID,u         same as mouse?
                     bne       L083D               no, return
                     clr       <V.MSigID,u         else clear process ID & return
+                    rts
+
+* SS.PRel is voluntary, and IOMan sends it on the owner's last device
+* path close (including F$Exit). Ordinary terminal writes never acquire
+* application-screen ownership. Restore visible video before freeing RAM.
+ReleaseAppScreens   pshs      cc,d,x,y
+                    lda       PD.CPR,y
+                    beq       ReleaseAppDone
+                    cmpa      <HRS.Owner,u
+                    bne       ReleaseAppDone
+                    ldx       >WGlobal+G.HRSEnt
+                    beq       ReleaseAppDone
+                    pshs      x
+                    orcc      #IntMasks
+                    tst       >HRS.DGBuf,u
+                    beq       ReleaseAppFree
+                    clr       >HRS.DGBuf,u
+                    inc       <HRS.Chg,u
+                    ldx       <D.CCMem
+                    cmpu      <G.CurDev,x
+                    bne       ReleaseAppFree                inactive device has no hardware to restore
+                    clra
+                    lbsr      L05E7                         synchronously restore CoWin/CoVDG screen
+ReleaseAppFree      puls      x
+                    jsr       H$Term,x
+ReleaseAppDone      puls      cc,d,x,y
+                    clrb
                     rts
 
 * SS.Mouse - set mouse sample rate and button timeout
@@ -1867,6 +1896,9 @@ EvalMatrix
                     deca                          ie. lda #%11111110
                     sta       $02,x               strobe one column
 KL006E              lda       ,x                  read PIA #0 row states
+                    ifne      (tano+d64+dalpha+dplus)
+                    lbsr      DragonToCoCo        Dragon keyboard rows to CoCo order
+                    endc
                     coma                          invert bits so 1=key pressed
                     anda      #$7F                keep only keys, bit 0=off 1=on
                     beq       KL0082              no keys pressed, try next column
@@ -2110,6 +2142,34 @@ KL01DC              fcb       $40,$60,$00         '@,'`,null
                     fcb       $05,$03,$1b         BREAK key (ENQ,ETX,ESC)
                     fcb       $31,$33,$35         F1 key (converts to $B1,$B3,$B5)
                     fcb       $32,$34,$36         F2 key (converts to $B2,$B4,$B6)
+
+                    ifne      (tano+d64+dalpha+dplus)
+* Convert Dragon keyboard rows to the CoCo layout (from level1 vtio.asm).
+* Entry: A=Dragon PIA0 row byte
+* Exit:  A=CoCo row byte (bit 6 and bit 7 unchanged)
+DragonToCoCo        pshs      b
+                    sta       ,-s                 Dragon row byte
+                    tfr       a,b
+                    ifne      H6309
+                    andd      #%0100000000000011
+                    else
+                    anda      #%01000000          top row same on both machines
+                    andb      #%00000011          bottom 2 rows up 4 places
+                    endc
+                    lslb
+                    lslb
+                    lslb
+                    lslb
+                    pshs      b
+                    ora       ,s+
+                    ldb       ,s
+                    andb      #%00111100          middle 4 rows down 2 places
+                    lsrb
+                    lsrb
+                    stb       ,s
+                    ora       ,s+
+                    puls      b,pc
+                    endc
 
                     emod
 eom                 equ       *

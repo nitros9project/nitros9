@@ -5,8 +5,8 @@
 ;;; Entry:  A = The type/language byte.
 ;;;         B = Size of the optional data area (in pages).
 ;;;         X = Address of the module name or filename.
-;;;         Y = Size of the parameter area (in pages). The default is 0.
-;;;         U = Starting address of the parameter area. This must be at least one page.
+;;;         Y = Size of the parameter area in bytes. The default is 0.
+;;;         U = Starting address of the parameter area.
 ;;;
 ;;; Exit:   None.
 ;;;
@@ -33,9 +33,7 @@ FChain              bsr       DoChain   ; do the F$Chain
                     ldb       P$State,x ; get process state
                     andb      #^SysState ; turn off system state
                     stb       P$State,x ; save new state
-resched@            ldu       <P$PModul,x ; get pointer to the module for the current process
-                    os9       F$Unlink  ; unlink it
-                    os9       F$AProc   ; add it to active process queue
+resched@            os9       F$AProc   ; add it to active process queue
                     os9       F$NProc   ; activate it
 * F$Chain system state entry point.
 SFChain             bsr       DoChain   ; do the F$Chain
@@ -49,11 +47,25 @@ chainerr@           pshs      b         ; save off B for now
                     stb       P$Prior,x ; set priority
                     comb                ; set carry
                     puls      pc,b      ; return error
-DoChain             pshs      u         ; save off caller's SP
-                    ldx       <D.Proc   ; get current process descriptor
-                    ldu       ,s        ; get saved caller's SP
-                    bsr       SetupPrc  ; create new child process
+DoChain             ldx       <D.Proc   ; get current process descriptor
+                    ldx       <P$PModul,x ; get the old primary module without changing U
+                    pshs      u,x       ; save caller's SP and old module (X is on top)
+                    bsr       SetupPrc  ; set up the new primary module
+                    puls      u         ; recover the old primary module
+                    bcs       failed@   ; branch if error
+                    os9       F$UnLink  ; unlink the old primary module
+                    clrb                ; clear the carry to indicate success
                     puls      pc,u      ; recover U and return
+failed@             pshs      b         ; save the error code
+                    cmpu      <P$PModul,x ; is the old module still the primary module?
+                    beq       ret@      ; branch if so
+                    pshs      u         ; save the old primary module
+                    ldu       <P$PModul,x ; get the new module that was linked
+                    os9       F$UnLink  ; unlink it
+                    puls      u         ; recover the old primary module
+                    stu       <P$PModul,x ; and make it the primary module again
+ret@                comb                ; set the carry to indicate an error
+                    puls      pc,u,b    ; recover the error code and U and return
 
 SetupPrc            ldx       <D.Proc   ; get current process descriptor
                     pshs      u,x       ; save off
@@ -88,9 +100,7 @@ cmpmem@             leay      ,u        ; Y = address of module
                     cmpd      M$Mem,y   ; compare passed memory to module's
                     bcc       alloc@    ; branch if requested amount is the same or greater than the module's memory
                     ldd       M$Mem,y   ; else load D with module's memory
-alloc@              addd      #$0000    ; is this needed??
-                    bne       allcmem@  ; and this???
-allcmem@            os9       F$Mem     ; allocate requested memory
+alloc@              os9       F$Mem     ; allocate requested memory
                     bcs       ex@       ; branch if error
                     subd      #R$Size   ; subtract registers
                     subd      R$Y,u     ; subtract parameter area
@@ -366,9 +376,20 @@ FChainOffModMem     ldd       #M$Mem    ; get offset to module memory size
                     bcc       FChainTryDataMemory ; bigger, use it instead
                     lda       R$B,u     ; get callers memory size instead
                     clrb                ; clear LSB of mem size
-FChainTryDataMemory os9       F$Mem     ; try & get the data memory
-                    bcs       FChainPurge ; can't do it, exit with error
-                    ldx       6,s       ; restore process pointer
+* F$Mem refuses to shrink the data area below the caller's stack pointer, but
+* the old program's stack is discarded here, so hide it while resizing
+FChainTryDataMemory ldx       <D.Proc   ; get the process being rebuilt
+                    ldy       P$SP,x    ; get the old program's stack pointer
+                    pshs      y         ; keep it in case the resize fails
+                    ldy       #$0000    ; get a stack pointer below any data area
+                    sty       P$SP,x    ; let F$Mem shrink past the old stack
+                    os9       F$Mem     ; try & get the data memory
+                    puls      y         ; recover the old stack pointer
+                    bcc       FChainSetupStack ; got the memory, go on
+                    ldx       <D.Proc   ; get the process being rebuilt
+                    sty       P$SP,x    ; put its old stack pointer back for F$Exit
+                    bra       FChainPurge ; can't do it, exit with error
+FChainSetupStack    ldx       6,s       ; restore process pointer
                     leay      (P$Stack-R$Size),x ; point to new register stack
                     pshs      d         ; preserve memory size
                     subd      R$Y,u     ; take off size of paramater area
