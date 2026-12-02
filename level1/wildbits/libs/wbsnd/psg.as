@@ -19,7 +19,7 @@ PSG.Base            equ        PSG_LEFT_PORT
 ;;;
 ;;; Exit:  None.
 ;;;
-;;; All registers (except CC) are preserved.
+;;; Preserves: all registers except CC.
 PSG_INIT:
                     pshs     d,x,y
                     
@@ -81,7 +81,7 @@ l@                  cmpa      CODECCtrl,x
 ;;;
 ;;; Exit:  None.
 ;;;
-;;; All registers (except CC) are preserved.
+;;; Preserves: all registers except CC.
 PSG_WRITE:          pshs      cc,d
                     orcc      #IntMasks
                     sta       PSG.Base

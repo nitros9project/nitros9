@@ -8,7 +8,7 @@
 ;;; Exit:    Y = Bits 31-16 of the product.
 ;;;          U = Bits 15-0 of the product.
 ;;;
-;;; Registers D & X are preserved.
+;;; Preserves: registers D & X.
 
                     section   .text
 

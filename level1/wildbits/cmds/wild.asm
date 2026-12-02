@@ -682,8 +682,8 @@ JoyL                cmpb      #4               4 parameters?
                     ifgt      Level-1
 ;;; SPCreate - Create Spritesheet
 ;;;
-;;; bm is MMU page to map for Sprite - addr is the mapped address
-;;; $2B or lower sprites & allows bm0, bm1 to be used for bitmaps
+;;; bm is MMU page to map for Sprite - addr is the mapped address $2B or lower
+;;; sprites & allows bm0, bm1 to be used for bitmaps
 ;;; Syntax: RUN WILD([path,],"SPCreate",bm, addr)
 SPCreate            cmpb      #3               3 parameters
                     lbne      ParamErr         no, exit with Parameter Error
@@ -878,8 +878,8 @@ err@                puls      u
 
 ;;; SPLoad - Load Sprite
 ;;;
-;;; from file, from data module file or loaded data module (or memory?)
-;;; use mapaddr from SPCreate. bitmappath of sprite file to load.
+;;; from file, from data module file or loaded data module (or memory?) use
+;;; mapaddr from SPCreate. bitmappath of sprite file to load.
 ;;; Syntax: RUN WILD([path,],"SPLoad", mapaddr, bitmappath)
 SPLoad              cmpb      #3               3 parameters?
                     lbne      ParamErr         no, exit with Parameter Error
@@ -1062,8 +1062,7 @@ TSKill              cmpb      #3               3 parameters?
                     rts                        return to the caller	
 
 *** TileMaps
-;;; TMAlloc - Allocate Tile Map of size XY
-;;; Tile map # 0-2
+;;; TMAlloc - Allocate Tile Map of size XY Tile map # 0-2
 ;;; SzX = width of tile map
 ;;; SzY = height of the tile map
 ;;; size = 1 - 8x8 pixels | size = 0 - 16x16 pixels
@@ -1139,10 +1138,8 @@ TMCfg               cmpb      #4               4 parameters?
 					
 ;;; TMXYScrl - SetXY Scroll of Tile Map
 ;;;
-;;; SSX - scroll pixel X 0-15 16x16 Size 0
-;;; SSY - scroll pixel Y 0-15 16x16 Size 0
-;;; SSX - scroll pixel X 0-7 8x8 Size 1
-;;; SSY - scroll pixel Y 0-7 8x8 Size 1
+;;; SSX - scroll pixel X 0-15 16x16 Size 0 SSY - scroll pixel Y 0-15 16x16 Size
+;;; 0 SSX - scroll pixel X 0-7 8x8 Size 1 SSY - scroll pixel Y 0-7 8x8 Size 1
 ;;; size = 1 - 8x8 pixels | size = 0 - 16x16 pixels
 ;;; Syntax: RUN WILD([path,],"TMXYScrl",TM#, SSX, SSY, size)
 TMXYScrl            cmpb      #3               3 parameters?
@@ -1333,10 +1330,8 @@ Layers              cmpb      #4               4 parameters?
                     leas      >stkdepth,s      eat temporary stack
                     rts                        return to the caller
 
-;;; FileGetAllData
-;;; Reads the contents of a file into memeory
-;;; Starting at a particular block
-;;; Will read until EOF
+;;; FileGetAllData Reads the contents of a file into memeory Starting at a
+;;; particular block Will read until EOF
 ;;;
 ;;; Entry:   B = block#
 ;;;         R$X = address for file path from calling process
@@ -1344,16 +1339,15 @@ Layers              cmpb      #4               4 parameters?
 ;;; Exit:    B = a non-zero error code (F$MapBlk)
 ;;;         CC = carry flag clear=success set=error
 ;;;
-;;; This is a utility function used to load bitmaps, tilesets
-;;; tilemaps and sprites from files into an allocated block of
-;;; memory.  The fundtion will continue to read until EOF
-;;; Most of the work occurs in the calling process' memory space
+;;; This is a utility function used to load bitmaps, tilesets tilemaps and
+;;; sprites from files into an allocated block of memory.  The fundtion will
+;;; continue to read until EOF Most of the work occurs in the calling process'
+;;; memory space
 ;;;
-;;; I$Read reads data into the current process in D.Proc
-;;; To use I$Read for the system, assign system to D.Proc
-;;; Call I$Read, then change the processes back
-;;; Make sure to mask interrupts so processes don't switch while
-;;; the change is happening
+;;; I$Read reads data into the current process in D.Proc To use I$Read for the
+;;; system, assign system to D.Proc Call I$Read, then change the processes back
+;;; Make sure to mask interrupts so processes don't switch while the change is
+;;; happening
 ;;;
 
 FileGetAllData      pshs      a,x,y,u
@@ -1439,11 +1433,10 @@ quit@               puls      a,x,y,u
 ;;; Exit:    B = a non-zero error code (F$MapBlk)
 ;;;         CC = carry flag clear=success set=error
 ;;;
-;;; I$Read reads data into the current process in D.Proc
-;;; To use I$Read for the system, assign system to D.Proc
-;;; Call I$Read, then change the processes back
-;;; Make sure to mask interrupts so processes don't switch while
-;;; the change is happening
+;;; I$Read reads data into the current process in D.Proc To use I$Read for the
+;;; system, assign system to D.Proc Call I$Read, then change the processes back
+;;; Make sure to mask interrupts so processes don't switch while the change is
+;;; happening
 ;;;
 Rd2B2Mem	    
                     ldy       #$02                read 2 bytes from file 
@@ -2099,12 +2092,11 @@ loop2@              ldx       <X1,s               Get X
                     leas      >stkdepth,s         eat temporary stack
                     rts                           return to the caller 
 
-;;; write pixel - Subroutine
-;;; takes X,Y and color and puts it in the bitmap bmblock
+;;; write pixel - Subroutine takes X,Y and color and puts it in the bitmap
+;;; bmblock
 ;;; x=X
 ;;; y=Y
-;;; BMBlock pulled from parameter 6
-;;; Color pulled from parameter 5
+;;; BMBlock pulled from parameter 6 Color pulled from parameter 5
 ;;;
 writepixel2         clr       <pxlblk0+4,s
                     clr       <pxlblk+4,s
@@ -2540,8 +2532,7 @@ error_ds4           leas      >stkdepth,s     eat temporary stack
                     rts                       return to the caller
                                   
 ;; SS.Mouse
-;;; Mouse - Return Mouse coordinates 320x240
-;;; Returns the mouse information.
+;;; Mouse - Return Mouse coordinates 320x240 Returns the mouse information.
 ;;;
 ;;; Entry:   B = SS.Mouse
 ;;;
@@ -2746,8 +2737,7 @@ Mult                cmpb      #4              3 parameters?
                     leas      >stkdepth,s     eat temporary stack
                     rts                       return to the caller
 
-;;; GetDayOfWeek - Get Day of week
-;;; Returns integer day of week
+;;; GetDayOfWeek - Get Day of week Returns integer day of week
 ;;; Syntax: RUN WILD([path,] "GetDayOfWeek", dow)
 GetDayOfWeek        cmpb      #2              2 parameters?
                     lbne      ParamErr        no, exit with Parameter Error

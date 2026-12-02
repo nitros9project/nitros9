@@ -797,7 +797,7 @@ CurHome             clr       V.CurCol,u
 
 ;;; CurUp
 ;;;
-;;; Moves the cusor up one line.
+;;; Moves the cursor up one line.
 ;;;
 ;;; Code: 09
 ;;;
@@ -815,8 +815,8 @@ ex@                 rts
 ;;; Code: 06
 ;;;
 ;;; If the cursor is at the last column, it moves to the first column of the
-;;; next line.
-;;; If the cursor is at the last column of the last line, it stays there.
+;;; next line. If the cursor is at the last column of the last line, it stays
+;;; there.
 CurRght             ldd       V.CurRow,u
                     incb                          increment the column
                     cmpb      V.WWidth,u          is it >= the number of columns?
@@ -865,8 +865,8 @@ ex@                 rts                           return
 ;;;
 ;;; Parameters: LCX LCY
 ;;;
-;;; LCX is the desired column position + 32.
-;;; LCY is the desired row position + 32.
+;;; LCX is the desired column position + 32. LCY is the desired row position +
+;;; 32.
 CurXY               leax      CurXYChar1,pcr
 c@                  stx       V.EscVect,u
                     rts
@@ -1398,14 +1398,12 @@ NotReady            comb                          set the carry
 ;;; Error:   B = A non-zero error code.
 ;;;         CC = Carry flag set to indicate error.
 ;;;
-;;; Use this call to determine the size of a the screen. The returnedvalues
-;;; depend on the device in use.
-;;; For non-VTIO devices, the call returns the values following the XON/XOFF
-;;; bytes in the device descriptor.
-;;; For VTIO devices, the call returns the size of the window or screen in use
-;;; by the specified device.
-;;; For window devices, the call returns the size of the current working area
-;;; of the window.
+;;; Use this call to determine the size of a the screen. The returned values
+;;; depend on the device in use. For non-VTIO devices, the call returns the
+;;; values following the XON/XOFF bytes in the device descriptor. For VTIO
+;;; devices, the call returns the size of the window or screen in use by the
+;;; specified device. For window devices, the call returns the size of the
+;;; current working area of the window.
 SSScSiz             clra                          clear the upper 8 bits of D
                     ldb       V.WWidth,u          get the column count
                     std       R$X,x               save it in X
@@ -1511,10 +1509,9 @@ SSFBRGs             lda                 V.FBCol,u
 ;;; Error:   B = A non-zero error code.
 ;;;
 ;;; Use this call to find the values of the default palette registers when a
-;;; new screen is allocated.
-;;; The corresponding SetStat alters the default registers. This is for system
-;;; configuration utilities
-;;; and shouldn't be used by general applications.
+;;; new screen is allocated. The corresponding SetStat alters the default
+;;; registers. This is for system configuration utilities and shouldn't be used
+;;; by general applications.
 GSDfPal
 
                     clrb                          no error
@@ -1657,8 +1654,8 @@ ex@                 rts
 ;;; Exit:    B = non-zero error code
 ;;;         CC = carry flag clear to indicate success
 
-;;; difference between get and set is just two lines specifying
-;;; source and destination.  So procedures are combined.
+;;; difference between get and set is just two lines specifying source and
+;;; destination.  So procedures are combined.
 GSFntChar           clra
                     bra       DoFontGetSet
 SSFntChar           lda       #1
@@ -1711,8 +1708,8 @@ contfont@           ldy       #8                  copy 8 bytes
 
 ;;; SS.FntLoadF
 ;;;
-;;; Load a font from a file.  File should be full path.
-;;; Don't load module into memory, just read directly from file.
+;;; Load a font from a file.  File should be full path. Don't load module into
+;;; memory, just read directly from file.
 ;;;
 ;;; Entry: R$X = pointer to font name
 ;;;        R$Y = font set 0 or 1
@@ -1811,11 +1808,10 @@ quit@               rts
 ;;; Exit:    B = a non-zero error code (F$MapBlk)
 ;;;         CC = carry flag clear=success set=error
 ;;;
-;;; I$Read reads data into the current process in D.Proc
-;;; To use I$Read for the system, assign system to D.Proc
-;;; Call I$Read, then change the processes back
-;;; Make sure to mask interrupts so processes don't switch while
-;;; the change is happening
+;;; I$Read reads data into the current process in D.Proc To use I$Read for the
+;;; system, assign system to D.Proc Call I$Read, then change the processes back
+;;; Make sure to mask interrupts so processes don't switch while the change is
+;;; happening
 ;;;
 Rd2B2Mem            pshs      cc                  push cc and mask interrupts
                     orcc      #IntMasks
@@ -2135,10 +2131,9 @@ clutlookup          fdb       $1000,$1400,$1800,$1C00
 ;;;          B = a non-zero error code (F$MapBlk)
 ;;;         CC = carry flag clear=success set=error
 ;;;
-;;; F$MapBlk only works to map for the current processin D.Proc
-;;; To use F$MapBlk for the system, assign system to D.Proc
-;;; Call F$MapBlk, then change the processes back
-;;; Make sure to mask interrupts so processes don't switch while
+;;; F$MapBlk only works to map for the current processin D.Proc To use F$MapBlk
+;;; for the system, assign system to D.Proc Call F$MapBlk, then change the
+;;; processes back Make sure to mask interrupts so processes don't switch while
 ;;; the change is happening
 ;;;
 ;;; Does not preserve a,b,x,y,u
@@ -2164,9 +2159,8 @@ errnomap@           puls      cc                  if error, pull cc
 ;;;
 ;;; Exit:   Nothing
 ;;;
-;;; F$ClrBlk only works with the current process, so assign
-;;; system process to current process, clear the block
-;;; then switch it back
+;;; F$ClrBlk only works with the current process, so assign system process to
+;;; current process, clear the block then switch it back
 ;;;
 ;;; Does not preserve a,b
 

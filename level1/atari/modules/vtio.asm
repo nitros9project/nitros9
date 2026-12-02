@@ -341,7 +341,7 @@ CurHome             clr       V.CurCol,u
 
 ;;; CurUp
 ;;;
-;;; Moves the cusor up one line.
+;;; Moves the cursor up one line.
 ;;;
 ;;; Code: 09
 ;;;
@@ -359,8 +359,8 @@ ex@                 rts
 ;;; Code: 06
 ;;;
 ;;; If the cursor is at the last column, it moves to the first column of the
-;;; next line.
-;;; If the cursor is at the last column of the last line, it stays there.
+;;; next line. If the cursor is at the last column of the last line, it stays
+;;; there.
 CurRght             ldd       V.CurRow,u
                     incb                          increment the column
                     cmpb      #G.Cols             is it >= the number of columns?
@@ -409,8 +409,8 @@ ex@                 rts                           return
 ;;;
 ;;; Parameters: LCX LCY
 ;;;
-;;; LCX is the desired column position + 32.
-;;; LCY is the desired row position + 32.
+;;; LCX is the desired column position + 32. LCY is the desired row position +
+;;; 32.
 CurXY               leax      CurXYChar1,pcr
 c@                  stx       V.EscVect,u
                     rts
@@ -733,14 +733,12 @@ NotReady            comb                          set the carry
 ;;; Error:   B = A non-zero error code.
 ;;;         CC = Carry flag set to indicate error.
 ;;;
-;;; Use this call to determine the size of a the screen. The returnedvalues
-;;; depend on the device in use.
-;;; For non-VTIO devices, the call returns the values following the XON/XOFF
-;;; bytes in the device descriptor.
-;;; For VTIO devices, the call returns the size of the window or screen in use
-;;; by the specified device.
-;;; For window devices, the call returns the size of the current working area
-;;; of the window.
+;;; Use this call to determine the size of a the screen. The returned values
+;;; depend on the device in use. For non-VTIO devices, the call returns the
+;;; values following the XON/XOFF bytes in the device descriptor. For VTIO
+;;; devices, the call returns the size of the window or screen in use by the
+;;; specified device. For window devices, the call returns the size of the
+;;; current working area of the window.
 SSScSiz             clra                          clear the upper 8 bits of D
                     ldb       #G.Cols             get the column count
                     std       R$X,x               save it in X
@@ -778,7 +776,7 @@ SSPalet
 ;;;
 ;;; Exit:    A = The foreground palette register number.
 ;;;          B = The background palette register number.
-;;;          X = The least significant byte of the border paletter register
+;;;          X = The least significant byte of the border palette register
 ;;;              number.
 ;;;         CC = Carry flag clear to indicate success.
 ;;;
@@ -801,10 +799,9 @@ SSFBRGs
 ;;; Error:   B = A non-zero error code.
 ;;;
 ;;; Use this call to find the values of the default palette registers when a
-;;; new screen is allocated.
-;;; The corresponding SetStat alters the default registers. This is for system
-;;; configuration utilities
-;;; and shouldn't be used by general applications.
+;;; new screen is allocated. The corresponding SetStat alters the default
+;;; registers. This is for system configuration utilities and shouldn't be used
+;;; by general applications.
 SSDfPal
 
                     clrb                          no error

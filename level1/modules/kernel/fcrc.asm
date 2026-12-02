@@ -12,14 +12,12 @@
 ;;; memory.
 ;;; Compilers, assemblers, and other module generators use this system call.
 ;;; The calculation begins at the starting address and continues over the
-;;; specified number of bytes.
-;;; You don't need to cover an entire module in one call since the CRC
-;;; accumulates over several calls.
-;;; The CRC accumulator can be any 3-byte memory area. You must initialize it
-;;; to $FFFFFF before the first F$CRC call.
-;;; The updated accumulator doesn't include the last three bytes of the module.
-;;; The 3 CRC bytes are stored there.
-;;; Initialize the CRC accumulator only once for each module check.
+;;; specified number of bytes. You don't need to cover an entire module in one
+;;; call since the CRC accumulates over several calls. The CRC accumulator can
+;;; be any 3-byte memory area. You must initialize it to $FFFFFF before the
+;;; first F$CRC call. The updated accumulator doesn't include the last three
+;;; bytes of the module. The 3 CRC bytes are stored there. Initialize the CRC
+;;; accumulator only once for each module check.
 
 FCRC                ldx       R$X,u     ; get the starting address in X
                     ldy       R$Y,u     ; and the number of bytes in Y

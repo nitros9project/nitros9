@@ -1,4 +1,4 @@
-;;; IS_ALPHA
+;;; IS_CNTRL
 ;;;
 ;;; Test if a character is a control character from $00-$1F or $7F-$FF
 ;;;

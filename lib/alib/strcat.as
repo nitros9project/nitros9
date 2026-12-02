@@ -9,7 +9,7 @@
 ;;;
 ;;; Exit:   None.
 ;;;
-;;; All registers except CC are preserved.
+;;; Preserves: all registers except CC.
 
                     section   .text
 

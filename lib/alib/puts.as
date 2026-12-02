@@ -1,4 +1,4 @@
-;;; FPUTS
+;;; PUTS
 ;;;
 ;;; Prints a null-terminated string to the standard output.
 ;;;

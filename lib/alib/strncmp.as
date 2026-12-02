@@ -11,10 +11,11 @@
 ;;; Exit:   CC = Zero set if the strings are equal.
 ;;;         CC = Carry set and Zero clear if the first string is greater than
 ;;;              the second.
-;;;         CC = Carry set and Zero set if the first string is less than the
+;;;         CC = Carry clear and Zero clear if the first string is less than the
 ;;;              second.
 ;;;
-;;; Set CASEMTCH = 0 for non-case comparison, or -1 for case comparison.
+;;; Set CASEMTCH to a nonnegative value for case-sensitive comparison, or a
+;;; negative value for case-insensitive comparison.
 
                     section   .text
 

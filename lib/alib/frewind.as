@@ -2,7 +2,7 @@
 ;;;
 ;;; Rewind a file.
 ;;;
-;;; Entry:   A = The path to print to.
+;;; Entry:   A = The file path to rewind.
 ;;;
 ;;; Error:   B = A non-zero error code.
 ;;;         CC = Carry flag set to indicate error.

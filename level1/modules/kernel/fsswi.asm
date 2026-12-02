@@ -11,9 +11,8 @@
 ;;;         CC = Carry flag set to indicate error.
 ;;;
 ;;; F$SSWI sets the interrupt vectors for SWI, SWI2, and SWI3 instructions.
-;;; Each process descriptor has its own
-;;; local vectors that the kernel sets up at creation. Set the appropriate
-;;; vector according to the code you pass
+;;; Each process descriptor has its own local vectors that the kernel sets up
+;;; at creation. Set the appropriate vector according to the code you pass
 ;;; in A:
 ;;;
 ;;;     1 = SWI

@@ -8,17 +8,16 @@
 ;;; Exit:   None
 ;;;
 ;;; F$Icpt set a signal intercept routine that the kernel calls whenever the
-;;; process receives a signal.
-;;; Store the address of the signal handler routine in X and the base address
-;;; of the routine’s storage area in U.
-;;; Terminate the signal intercept routine with an RTI instruction.
+;;; process receives a signal. Store the address of the signal handler routine
+;;; in X and the base address of the routine’s storage area in U. Terminate the
+;;; signal intercept routine with an RTI instruction.
 ;;;
 ;;; If a process doesn't used F$Icpt system call , the process terminates if it
 ;;; receives a signal.
 ;;;
 ;;; When the process receives a signal, the kernel sets U to the starting
-;;; address of the intercept routine’s memory area,
-;;; and B to the signal code, then calls the signal intercept routine.
+;;; address of the intercept routine’s memory area, and B to the signal code,
+;;; then calls the signal intercept routine.
 ;;;
 ;;; Notes: The value of DP cannot be the same as it was when you called F$Icpt.
 

@@ -233,8 +233,7 @@ unlinkclut          pshs      u
                     puls      u,pc
 
 
-;;; write pixel
-;;; takes X,Y and color and puts it in the bitmap bmblock
+;;; write pixel takes X,Y and color and puts it in the bitmap bmblock
 ;;; x=X
 ;;; b=Y
 ;;; a=color

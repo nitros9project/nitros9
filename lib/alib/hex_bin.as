@@ -4,7 +4,7 @@
 ;;;
 ;;; Dependencies: TO_UPPER, IS_TERMIN, IS_XDIGIT
 ;;;
-;;; Entry:   X = The address of a hexadecimal string termianted by a space,
+;;; Entry:   X = The address of a hexadecimal string terminated by a space,
 ;;;              comma, carriage return, or null.
 ;;;
 ;;; Exit:    D = The binary value.

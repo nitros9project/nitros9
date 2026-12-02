@@ -13,11 +13,11 @@
 ;;;         CC = Carry flag set to indicate error.
 ;;;
 ;;; F$Mem expands or contracts the process’ data memory area to the specified
-;;; size. If you specify zero as the new size,
-;;; the current size and upper boundaries of data memory is returned.
-;;; F$Mem rounds the size up to the next page boundary. Allocating additional
-;;; memory continues upward from the previous
-;;; highest address. Deallocating unneeded memory continues downward from that
+;;; size. If you specify zero as the new size, the current size and upper
+;;; boundaries of data memory is returned. F$Mem rounds the size up to the next
+;;; page boundary. Allocating additional memory continues upward from the
+;;; previous highest address. Deallocating unneeded memory continues downward
+;;; from that
 ;;; address.
 
                   IFEQ    Level-1 ; begin conditional assembly for Level-1

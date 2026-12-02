@@ -6,9 +6,9 @@
 ;;; Entry:   X = Start of the string.
 ;;;          D = The maximum allocated value.
 ;;;
-;;; Exit:    D = The streng length.
+;;; Exit:    D = The string length.
 ;;;
-;;; All registers (except CC) are preserved.
+;;; Preserves: all registers except D and CC.
 
                     section   .text
 

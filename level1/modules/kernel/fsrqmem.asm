@@ -15,13 +15,11 @@
 ;;;         CC = Carry flag set to indicate error.
 ;;;
 ;;; F$SRqMem allocates contiguous memory from the system in 256 byte pages.
-;;; There are 256 of these 256 byte pages
-;;; in the entire address space. It returns memory from the top of the system
-;;; RAM map down, and rounds the size
+;;; There are 256 of these 256 byte pages in the entire address space. It
+;;; returns memory from the top of the system RAM map down, and rounds the size
 ;;; request to the next 256 byte page boundary. Requests of zero or above $FF00
-;;; are refused.
-;;; A zero allocation has no valid area to return; F$SRtMem instead treats zero
-;;; as a no-op.
+;;; are refused. A zero allocation has no valid area to return; F$SRtMem
+;;; instead treats zero as a no-op.
 
 **************************************************
 * F$SRqMem - Level 1 implementation

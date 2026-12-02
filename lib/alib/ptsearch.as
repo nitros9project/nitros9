@@ -9,12 +9,13 @@
 ;;;          Y = The address of the pattern to search.
 ;;;          D = The length of the pattern to search.
 ;;;
-;;; Set CASEMTCH = 0 for non-case comparison, or -1 for case comparison.
+;;; Set CASEMTCH to a nonnegative value for case-sensitive comparison, or a
+;;; negative value for case-insensitive comparison.
 ;;;
 ;;; Exit:    X = The address of the match, if found; otherwise unchanged.
-;;;         CC = Zero bit set if there's a match; otherwize bit is clear.
+;;;         CC = Zero bit set if there's a match; otherwise bit is clear.
 ;;;
-;;; Registers A, B, Y, and Y are preserved.
+;;; Preserves: registers A, B, Y, and U.
 
                     section   .data
 

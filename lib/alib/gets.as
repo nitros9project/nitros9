@@ -1,8 +1,8 @@
 ;;; GETS
 ;;;
 ;;; Read a string from the standard input.
-;;
-;;; Dependencies: GETS
+;;;
+;;; Dependencies: FGETS
 ;;;
 ;;; Entry:   X = The buffer that holds the string.
 ;;;          Y = The maximum buffer size minus 1 (for the null character).

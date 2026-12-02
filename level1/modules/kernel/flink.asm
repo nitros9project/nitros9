@@ -16,17 +16,15 @@
 ;;;         CC = Carry flag set to indicate error.
 ;;;
 ;;; A module's link count indicates how many processes are using it. F$Link
-;;; increases the module’s
-;;; link count count by one. If the module requested isn't shareable (not
-;;; re-entrant), only one process
-;;; can link to it at a time, and any additional link attempts return E$ModBsy.
+;;; increases the module’s link count count by one. If the module requested
+;;; isn't shareable (not re-entrant), only one process can link to it at a
+;;; time, and any additional link attempts return E$ModBsy.
 ;;;
 ;;; F$Link searches the module directory for a module that has the specified
-;;; name, language, and type.
-;;; If it finds the module, it returns the address of the module’s header in U,
-;;; and the absolute address of the
-;;; module’s execution entry point in Y. If F$Link can't find the desired
-;;; module, it returns E$MNF.
+;;; name, language, and type. If it finds the module, it returns the address of
+;;; the module’s header in U, and the absolute address of the module’s
+;;; execution entry point in Y. If F$Link can't find the desired module, it
+;;; returns E$MNF.
                   IFEQ    Level-1 ; begin conditional assembly for Level-1
 
 FLink               pshs      u         ; save caller regs

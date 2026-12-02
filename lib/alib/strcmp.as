@@ -10,10 +10,10 @@
 ;;; Exit:   CC = Zero set if the strings are equal.
 ;;;         CC = Carry set and Zero clear if the first string is greater than
 ;;;              the second.
-;;;         CC = Carry set and Zero set if the first string is less than the
+;;;         CC = Carry clear and Zero clear if the first string is less than the
 ;;;              second.
 ;;;
-;;; All registers except CC are preserved.
+;;; Preserves: all registers except CC.
 ;;;
 ;;; This routine first finds the length of both strings and passes the length
 ;;; of the longer one to STRNCMP.

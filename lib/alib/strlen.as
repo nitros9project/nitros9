@@ -6,7 +6,7 @@
 ;;;
 ;;; Exit:    D = The length of the string.
 ;;;
-;;; All registers except CC are preserved.
+;;; Preserves: all registers except D and CC.
 ;;;
 ;;; The null byte is not included in the count.
 
