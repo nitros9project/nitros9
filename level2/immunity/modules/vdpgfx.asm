@@ -3265,7 +3265,7 @@ VdpGhNR             leas      2,s
                     lbsr      VdpGKill
                     lda       #E$NoRAM
                     bra       VdpGhX
-VdpGhWT             lda       #E$IWTyp
+VdpGhWT             lda       #E$IWDef  ; CoWin returns 195 for a bad type
                     bra       VdpGhX
 VdpGhIA             lda       #E$IllArg
                     bra       VdpGhX
