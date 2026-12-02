@@ -2,7 +2,7 @@
 ;;;
 ;;; Read a single word.
 ;;;
-;;; Entry:   A = The path to read the string from.
+;;; Entry:   A = The path to read the word from.
 ;;;
 ;;; Exit:    Y = The read value.
 ;;;

@@ -1,4 +1,4 @@
-;;; JSR_CMD
+;;; JSR_CMD2
 ;;;
 ;;; Jump to a subroutine from a two character command table.
 ;;;
@@ -10,8 +10,8 @@
 ;;; Each table entry is composed of four bytes:
 ;;;     - Byte 0: The first command character.
 ;;;     - Byte 1: The second command character.
-;;;     - Byte 2: The upper 8 bits of the address of the routine.
-;;;     - Byte 3: The lower 8 bits of the address of the routine.
+;;;     - Bytes 2-3: A signed 16-bit offset to the routine, relative
+;;;       to the address of this offset word.
 ;;;
 ;;; Mark the end of the table with a null byte.
 ;;;

@@ -10,8 +10,8 @@
 ;;;         CC = Carry flag set to indicate error.
 ;;;
 ;;; F$SSvc adds or replaces system calls in the kernel's user and system mode
-;;; system call tables. Y holds the address of a
-;;; table that contains the function codes and offsets for system call
+;;; system call tables. Y holds the address of a table that contains the
+;;; function codes and offsets for system call
 ;;; routines. The table has the following format:
 ;;;
 ;;; Relative
@@ -33,16 +33,14 @@
 ;;; ----------------------------------
 ;;;
 ;;; If the most significant bit of the function code is set, the kernel updates
-;;; the system table only; otherwise, both
-;;; system and user tables are updated.
+;;; the system table only; otherwise, both system and user tables are updated.
 ;;; The function request codes are in the range $29-$34. I/O calls are in the
 ;;; range $80-$90.
 ;;; To use a privileged system call, you must be executing a program that's
-;;; executing in the system state.
-;;; The system call handler routine must process the system call and return
-;;; from the subroutine with an RTS instruction.
-;;; The handler routing may alter all CPU registers, except SP.
-;;; U holds the address of the register stack to the system call hander as
+;;; executing in the system state. The system call handler routine must process
+;;; the system call and return from the subroutine with an RTS instruction. The
+;;; handler routine may alter all CPU registers, except SP. U holds the address
+;;; of the register stack to the system call handler as
 ;;; shown in the following diagram:
 ;;;
 ;;;               Relative

@@ -2,7 +2,7 @@
 ;;;
 ;;; Seek to end of file.
 ;;;
-;;; Entry:   A = The path to print to.
+;;; Entry:   A = The file path to seek to the end of.
 ;;;
 ;;; Error:   B = A non-zero error code.
 ;;;         CC = Carry flag set to indicate error.

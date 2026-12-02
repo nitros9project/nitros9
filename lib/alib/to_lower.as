@@ -8,7 +8,7 @@
 ;;;
 ;;; Exit:    B = The lowercase version of the character.
 ;;;
-;;; All registers are preserved.
+;;; All registers except B are preserved, including CC.
 
                     section   .text
 

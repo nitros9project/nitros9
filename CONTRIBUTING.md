@@ -8,6 +8,9 @@ Assembly formatting is handled by
 the provided [`scripts/pre-commit`](scripts/pre-commit) hook. Contributors do
 not need to maintain a separate set of manual formatting rules.
 
+Document assembly interfaces using the [`;;;` comment conventions](docs/source-documentation.md).
+Review register contracts against the implementation when changing them.
+
 ## Commits
 
 Use a short, descriptive imperative subject. Add a wrapped explanatory body

@@ -9,9 +9,10 @@
 ;;;
 ;;; Exit:   CC = Zero bit set if the characters match.
 ;;;
-;;; Set CASEMTCH = 0 for non-case comparison, or -1 for case comparison.
+;;; Set CASEMTCH to a nonnegative value for case-sensitive comparison, or a
+;;; negative value for case-insensitive comparison.
 ;;;
-;;; All registers (except CC) are preserved.
+;;; Preserves: all registers except CC.
 
                     section   .bss
 

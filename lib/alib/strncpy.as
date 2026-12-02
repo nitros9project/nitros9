@@ -2,7 +2,7 @@
 ;;;
 ;;; Copy a number of characters of a null-terminated string.
 ;;;
-;;; Dependencies: STRNCPY
+;;; Dependencies: STRLEN, MEMMOVE
 ;;;
 ;;; Entry:   D = The number of characters to copy.
 ;;;          X = The address of the string to copy.
@@ -10,12 +10,12 @@
 ;;;
 ;;; Exit:    D = The number of bytes copied.
 ;;;
-;;; All registers except CC are preserved.
+;;; Preserves: all registers except D and CC.
 ;;;
 ;;; Ensure that there is room in the copy buffer.
 ;;;
-;;; If the number of characters to copy is greater than the length of
-;;; the string, the entire string is copied.
+;;; If the number of characters to copy is greater than the length of the
+;;; string, the entire string is copied.
 
                     section   .text
 

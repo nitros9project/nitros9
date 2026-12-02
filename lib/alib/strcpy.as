@@ -9,7 +9,7 @@
 ;;;
 ;;; Exit:  None.
 ;;;
-;;; All registers except CC are preserved.
+;;; Preserves: all registers except CC.
 ;;;
 ;;; Ensure that there is room in the copy buffer.
 

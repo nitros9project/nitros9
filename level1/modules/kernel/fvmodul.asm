@@ -108,16 +108,14 @@ loop@               cmpa      ,x+       ; compare with character at X and increm
 ;;;         CC = Carry flag set to indicate error.
 ;;;
 ;;; F$VModul validates that a module exists at the passed address, and if so,
-;;; searches the module directory
-;;; for a module with the same name. If one exists, the module with the higher
-;;; revision level remains in memory.
-;;; If both modules have the same revision level, F$VModul retains the module
-;;; in memory.
+;;; searches the module directory for a module with the same name. If one
+;;; exists, the module with the higher revision level remains in memory. If
+;;; both modules have the same revision level, F$VModul retains the module in
+;;; memory.
 ;;;
 ;;; If the module integrity feature flag is turned on at build time, F$VModul
-;;; will verify the module's header and
-;;; CRC to ensure the module is completely correct; otherwise, these checks
-;;; aren't done.
+;;; will verify the module's header and CRC to ensure the module is completely
+;;; correct; otherwise, these checks aren't done.
 
 FVModul             pshs      u         ; save caller's registers
                     ldx       R$X,u     ; get caller's X (address of module name)

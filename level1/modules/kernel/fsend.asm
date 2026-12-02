@@ -10,17 +10,13 @@
 ;;; Error:   B = A non-zero error code.
 ;;;         CC = Carry flag set to indicate error.
 ;;;
-;;; The signal is a single byte value in the rage 0 through 255. If the
-;;; destination process
-;;; is sleeping or waiting, the kernel activates the process so that it can
-;;; process the signal.
-;;; If the process installed a signal intercept routine using F$Icpt, F$Send
-;;; calls into it.
-;;; Otherwise, the signal terminates the receiving process, and the process
-;;; returns that
+;;; The signal is a single byte value in the range 0 through 255. If the
+;;; destination process is sleeping or waiting, the kernel activates the
+;;; process so that it can process the signal. If the process installed a
+;;; signal intercept routine using F$Icpt, F$Send calls into it. Otherwise, the
+;;; signal terminates the receiving process, and the process returns that
 ;;; signal as its exit status. An exception is the wakeup signal: S$Wake. It
-;;; doesn't cause
-;;; the kernel to invoke signal intercept routine.
+;;; doesn't cause the kernel to invoke signal intercept routine.
 ;;;
 ;;; The signal codes are:
 ;;;
@@ -30,12 +26,11 @@
 ;;;            - S$Intrpt - keyboard interrupt sequence typed
 ;;;
 ;;; The kernel reserves all signal between 0 and 127. Signals 128 to 255 are
-;;; user-defined
-;;; and can be used for interprocess communication.
+;;; user-defined and can be used for interprocess communication.
 ;;;
 ;;; Ordinary sends to a process with a non-wake signal pending return an error.
-;;; In Level Two, S$Kill supersedes pending signals after permission checks.
-;;; A kill of an already-exited child succeeds without altering its saved
+;;; In Level Two, S$Kill supersedes pending signals after permission checks. A
+;;; kill of an already-exited child succeeds without altering its saved
 ;;; status.
 ;;; After a pending-signal error, sleep a few ticks before retrying F$Send.
 

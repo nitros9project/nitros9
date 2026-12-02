@@ -9,22 +9,12 @@
 ;;; Error:   B = A non-zero error code.
 ;;;         CC = Carry flag set to indicate error.
 ;;;
-;;; F$Wait suspends the calling process until one of its children terminates.
-;;; The kerenel returns the child’s
-;;; process ID and exit status. If the child terminated due to a signal, the
-;;; exit status byte in B contains the
-;;; signal code.
+;;; F$Unlink releases a reference to the module identified by U. When its link
+;;; count reaches zero, the kernel may remove the module and reclaim its
+;;; storage if it is not resident or still in use.
 ;;;
-;;; If the caller has more than one child, the kernel activates the caller when
-;;; the first one terminates. Therefore,
-;;; you need call F$Wait to detect the termination of each child.
-;;;
-;;; The kernel immediately reactivates the caller if a child terminates before
-;;; F$Wait. If the caller has no children,
-;;; F$Wait returns an error.
-;;; A return from F$Wait with the carry bit set indicates failure; otherwise,
-;;; the call functioned properly and the
-;;; child's exit status resides in B.
+;;; Level Two also releases the calling process's references to the module's
+;;; mapped blocks. Resident boot modules are not removed.
 
                   IFEQ    Level-1 ; begin conditional assembly for Level-1
 

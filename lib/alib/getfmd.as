@@ -11,8 +11,8 @@
 ;;;         CC = Carry flag set to indicate error.
 ;;;
 ;;; Even though OS-9 doesn't save seconds in its files, this routine stores a
-;;; zero in this position.
-;;; This is done to make the routine compatible with DATESTR.
+;;; zero in this position. This is done to make the routine compatible with
+;;; DATESTR.
 
                     section   .text
 

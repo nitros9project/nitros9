@@ -1,4 +1,4 @@
-;;; BIN_HEX
+;;; BIN_ROM
 ;;;
 ;;; Binary to Roman number string conversion.
 ;;;
@@ -11,11 +11,11 @@
 ;;; Notes: the buffer should be set to 20 bytes. This permits the
 ;;; longest possible number to be converted without a buffer overflow.
 ;;; This routine truncates any numbers >8191 to ensure that no number
-;;; is longer than 19 characters (plus the null terminator).
-;;; The number 7888 converts to a 19 character string. To permit larger
-;;; number conversions one could delete the anda #%00011111 statement.
+;;; is longer than 19 characters (plus the null terminator). The number 7888
+;;; converts to a 19 character string. To permit larger number conversions one
+;;; could delete the anda #%00011111 statement.
 ;;;
-;;; All registers (except CC) are preserved.
+;;; Preserves: all registers except CC.
 
 * This routine has been converted from the BASIC09 sample in
 * the Basic09 Reference Manual (Microware) page a-3.

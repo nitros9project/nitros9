@@ -9,7 +9,7 @@
 ;;; Error:   B = A non-zero error code.
 ;;;         CC = Carry flag set to indicate error.
 ;;;
-;;; The null-terminated follows the PRINTS call:
+;;; The null-terminated string follows the PRINTS call:
 ;;;
 ;;;          LBSR PRINTS
 ;;;          fcc /this is stuff to print/

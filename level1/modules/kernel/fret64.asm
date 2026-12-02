@@ -3,8 +3,7 @@
 ;;; Deallocate a 64 byte block of memory.
 ;;;
 ;;; Entry:   A = The block number to deallocate.
-;;;          X = The base address of the page table; 0 = allocate the page
-;;;              table.
+;;;          X = The base address of the existing page table.
 ;;;
 ;;; Exit:   None
 ;;;

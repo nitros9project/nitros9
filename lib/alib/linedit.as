@@ -11,11 +11,9 @@
 ;;; Exit:    B = The key that ended the editing.
 ;;;
 ;;; This routine does not use cursor positioning. It uses backspacing, so you
-;;; can use
-;;; it without requiring special GOTO XY commands.
-;;; It is slow, especially when lines get longer than one line.
-;;; If the buffer contains data, you will be able to edit.
-;;; To enter new data pass a buffer of blanks.
+;;; can use it without requiring special GOTO XY commands. It is slow,
+;;; especially when lines get longer than one line. If the buffer contains
+;;; data, you will be able to edit. To enter new data pass a buffer of blanks.
 
                     section   .text
 

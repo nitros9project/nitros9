@@ -19,7 +19,7 @@ nega                rmb       1
 ;;;
 ;;; Exit:  None.
 ;;;
-;;; All registers (except CC) are preserved.
+;;; Preserves: all registers except CC.
 
 BIN_SDEC:
                     clr       nega,u
@@ -42,7 +42,7 @@ BIN_SDEC:
 ;;;
 ;;; Exit:  None.
 ;;;
-;;; All registers (except CC) are preserved.
+;;; Preserves: all registers except CC.
 
 BIN_DEC:
                     clr       nega,u              +++ added BGP

@@ -1,4 +1,4 @@
-;;; FPUTSPACE
+;;; PUTSPACE
 ;;;
 ;;; Prints a space to the standard output.
 ;;;

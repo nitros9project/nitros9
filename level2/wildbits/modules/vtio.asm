@@ -1941,8 +1941,8 @@ ex@                 clrb
                   IFGT    Level-1
 ;;; SS.FntLoadF
 ;;;
-;;; Load a font from a file.  File should be full path.
-;;; Don't load module into memory, just read directly from file.
+;;; Load a font from a file.  File should be full path. Don't load module into
+;;; memory, just read directly from file.
 ;;;
 ;;; Entry: R$X = pointer to font name
 ;;;        R$Y = font set 0 or 1
@@ -2041,11 +2041,10 @@ quit@               rts
 ;;; Exit:    B = a non-zero error code (F$MapBlk)
 ;;;         CC = carry flag clear=success set=error
 ;;;
-;;; I$Read reads data into the current process in D.Proc
-;;; To use I$Read for the system, assign system to D.Proc
-;;; Call I$Read, then change the processes back
-;;; Make sure to mask interrupts so processes don't switch while
-;;; the change is happening
+;;; I$Read reads data into the current process in D.Proc To use I$Read for the
+;;; system, assign system to D.Proc Call I$Read, then change the processes back
+;;; Make sure to mask interrupts so processes don't switch while the change is
+;;; happening
 ;;;
 Rd2B2Mem            pshs      cc        ; push cc and mask interrupts
                     orcc      #IntMasks

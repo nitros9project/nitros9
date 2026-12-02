@@ -12,8 +12,7 @@
 ;;;         CC = Carry flag set to indicate error.
 ;;;
 ;;; F$AllBit sets bits in the allocation bitmap. Bit numbers range from 0 to
-;;; n-1, where n is the number of bits
-;;; in the allocation bit map.
+;;; n-1, where n is the number of bits in the allocation bit map.
 ;;;
 ;;; Don't call F$AllBit with Y set to 0 (a bit count of 0).
 
@@ -112,8 +111,7 @@ ex@                 rts                 ; return to the caller
 ;;;         CC = Carry flag set to indicate error.
 ;;;
 ;;; F$DelBit clears bits in the allocation bitmap. Bit numbers range from 0 to
-;;; n-1, where n is the number of bits
-;;; in the allocation bit map.
+;;; n-1, where n is the number of bits in the allocation bit map.
 ;;;
 ;;; Don't call F$DelBit with Y set to 0 (a bit count of 0).
 
@@ -164,10 +162,9 @@ ex@                 sta       ,x        ; and store it
 ;;;         CC = Carry flag set to indicate error.
 ;;;
 ;;; F$SchBit searches the specified allocation bit map for contiguous cleared
-;;; bits of the required length. The search
-;;; starts at the starting bit number. If no block of the specified size
-;;; exists, the call returns with the carry set,
-;;; starting bit number, and size of the largest block.
+;;; bits of the required length. The search starts at the starting bit number.
+;;; If no block of the specified size exists, the call returns with the carry
+;;; set, starting bit number, and size of the largest block.
 
 FSchBit             pshs      u         ; save off caller's registers
                     ldd       R$D,u     ; get bit number to start with

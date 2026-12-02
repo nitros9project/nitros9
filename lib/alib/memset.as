@@ -6,7 +6,7 @@
 ;;;          X = The start address.
 ;;;          Y = The number of bytes to set.
 ;;;
-;;; All registers except CC are preserved.
+;;; Preserves: all registers except CC.
 
                     section   .text
 

@@ -8,7 +8,7 @@
 ;;;
 ;;; Exit:    X = The converted string.
 ;;;
-;;; All registers are preserved.
+;;; Preserves: all registers.
 
                     section   .text
 

@@ -1,20 +1,19 @@
 ;;; MKTEMP
 ;;;
-;;; Create a temporary file.
+;;; Create a temporary filename; this routine does not create a file.
 ;;;
-;;; Dependencies: BIN_HEX
+;;; Dependencies: BIN2HEX
 ;;;
-;;; Entry:   D = The address of the filename.
+;;; Entry:   X = The address of the writable filename buffer.
 ;;;
-;;; All registers except CC are preserved.
+;;; Preserves: all registers except CC.
 ;;;
 ;;; This subroutine creates a temporary filename by adding a "." and a two
-;;; digit hexadecimal
-;;; value based on the process ID.
+;;; digit hexadecimal value based on the process ID.
 ;;;
 ;;; IMPORTANT: there must be room after the filename
-;;; for at least 6 bytes. Filenames must be in variable
-;;; area, not parameter or program sections.
+;;; for at least 6 bytes. Filenames must be in variable area, not parameter or
+;;; program sections.
 
                     section   .text
 
