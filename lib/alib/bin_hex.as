@@ -2,10 +2,11 @@
 ;;;
 ;;; Binary to hexadecimal string conversion.
 ;;;
-;;; OTHER MODULES NEEDED: BIN2HEX
+;;; Dependencies: BIN2HEX
 ;;;
-;;; Entry:  D = The binary value to convert.
-;;;         X = The address of the buffer that holds the nul-terminated hexadecimal string.
+;;; Entry:   D = The binary value to convert.
+;;;          X = The address of the buffer that holds the nul-terminated
+;;;              hexadecimal string.
 ;;;
 ;;; Exit:  None.
 ;;;

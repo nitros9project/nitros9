@@ -8,11 +8,11 @@ negcount            rmb       1
 ;;;
 ;;; Signed 16x8 division.
 ;;;
-;;; Entry:  A = The divisor.
-;;;         X = The dividend.
+;;; Entry:   A = The divisor.
+;;;          X = The dividend.
 ;;;
-;;; Exit:   A = The remainder.
-;;;         B = The quotient.
+;;; Exit:    A = The remainder.
+;;;          B = The quotient.
 ;;;
 ;;; The result must be an 8 bit value.
 
@@ -55,11 +55,11 @@ goforit             rts
 ;;;
 ;;; Unsigned 16x8 division.
 ;;;
-;;; Entry:  A = The divisor.
-;;;         X = The dividend.
+;;; Entry:   A = The divisor.
+;;;          X = The dividend.
 ;;;
-;;; Exit:   A = The remainder.
-;;;         B = The quotient.
+;;; Exit:    A = The remainder.
+;;;          B = The quotient.
 ;;;
 ;;; The result must be an 8 bit value.
 

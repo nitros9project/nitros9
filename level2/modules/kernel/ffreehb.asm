@@ -2,13 +2,13 @@
 ;;;
 ;;; Get the highest free block in a process' address space.
 ;;;
-;;; Entry:  B = The block count.
-;;;         Y = The DAT image pointer.
+;;; Entry:   B = The block count.
+;;;          Y = The DAT image pointer.
 ;;;
-;;; Exit:   A = The highest free block number.
+;;; Exit:    A = The highest free block number.
 ;;;
-;;; Error:  B = A non-zero error code.
-;;;        CC = Carry flag set to indicate error.
+;;; Error:   B = A non-zero error code.
+;;;         CC = Carry flag set to indicate error.
 
 FFreeHB             ldb       R$B,u     ; get the number blocks requested
                     ldy       R$Y,u     ; get the DAT image pointer
@@ -63,13 +63,13 @@ FFreehbEatTemporary leas      2,s       ; eat the temporary stack
 ;;;
 ;;; Get the lowest free block in a process' address space.
 ;;;
-;;; Entry:  B = The block count.
-;;;         Y = The DAT image pointer.
+;;; Entry:   B = The block count.
+;;;          Y = The DAT image pointer.
 ;;;
-;;; Exit:   A = The lowest free block number.
+;;; Exit:    A = The lowest free block number.
 ;;;
-;;; Error:  B = A non-zero error code.
-;;;        CC = Carry flag set to indicate error.
+;;; Error:   B = A non-zero error code.
+;;;         CC = Carry flag set to indicate error.
 
 * WHERE DOES THIS EVER GET CALLED FROM???
 * Rodney says: "It's called via os9p1 syscall vector in line 393"
@@ -91,15 +91,15 @@ FFreehbStartLoopBlk lda       #$FF      ; the value to start the loop at block 0
 ;;;
 ;;; Copy all or part of the DAT image into a process descriptor.
 ;;;
-;;; Entry:  A = The starting image block number.
-;;;         B = The block count.
-;;;         X = The process descriptor pointer.
-;;;         U = The new image pointer.
+;;; Entry:   A = The starting image block number.
+;;;          B = The block count.
+;;;          X = The process descriptor pointer.
+;;;          U = The new image pointer.
 ;;;
 ;;; Exit:   None
 ;;;
-;;; Error:  B = A non-zero error code.
-;;;        CC = Carry flag set to indicate error.
+;;; Error:   B = A non-zero error code.
+;;;         CC = Carry flag set to indicate error.
 
 FSetImg             ldd       R$D,u     ; get the starting image block number and blcok count
                     ldx       R$X,u     ; get the process descriptor pointer

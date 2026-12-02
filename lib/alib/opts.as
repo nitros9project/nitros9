@@ -24,7 +24,7 @@ setnonmodopts       ldb       #SS.Opt
 ;;;
 ;;; Save path options.
 ;;;
-;;; Entry:  A = The path to save the options for.
+;;; Entry:   A = The path to save the options for.
 ;;;
 ;;; Exit:   None.
 
@@ -39,7 +39,7 @@ ex@                 puls      d,x,pc
 ;;;
 ;;; Save path options.
 ;;;
-;;; Entry:  A = The path to restore the options for.
+;;; Entry:   A = The path to restore the options for.
 ;;;
 ;;; Exit:   None.
 
@@ -53,7 +53,7 @@ ex@                 puls      d,x,pc
 ;;;
 ;;; Put the path in a raw state.
 ;;;
-;;; Entry:  A = The path to set the raw state for.
+;;; Entry:   A = The path to set the raw state for.
 ;;;
 ;;; Exit:   None.
 
@@ -71,8 +71,8 @@ ex@                 puls      d,x,pc
 ;;;
 ;;; Set the Quit character.
 ;;;
-;;; Entry:  A = The path to set the character.
-;;;         B = The quit character to set.
+;;; Entry:   A = The path to set the character.
+;;;          B = The quit character to set.
 ;;;
 ;;; Exit:   None.
 
@@ -86,8 +86,8 @@ ex@                 puls      d,x,pc
 ;;;
 ;;; Set the echo for the path.
 ;;;
-;;; Entry:  A = The path to set the echo for.
-;;;         B = The echo flag (1 = echo, 0 = don't echo).
+;;; Entry:   A = The path to set the echo for.
+;;;          B = The echo flag (1 = echo, 0 = don't echo).
 ;;;
 ;;; Exit:   None.
 

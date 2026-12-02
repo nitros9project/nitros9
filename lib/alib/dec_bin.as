@@ -2,13 +2,14 @@
 ;;;
 ;;; Decimal to binary conversion routine.
 ;;;
-;;; Other modules needed: BIN_ASC
+;;; Dependencies: BIN_ASC
 ;;;
-;;; Entry:  X = The ASCII decimal string terminated with a space, comma, carriage return, or null.
+;;; Entry:   X = The ASCII decimal string terminated with a space, comma,
+;;;              carriage return, or null.
 ;;;
-;;; Exit:   D = The binary value.
-;;;         Y = The address of the terminator or error character.
-;;;        CC = Carry set an error occurred (too large, or not numeric.)
+;;; Exit:    D = The binary value.
+;;;          Y = The address of the terminator or error character.
+;;;         CC = Carry set an error occurred (too large, or not numeric.)
 ;;;
 
                     section   .bss

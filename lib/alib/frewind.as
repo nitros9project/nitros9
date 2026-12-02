@@ -2,10 +2,10 @@
 ;;;
 ;;; Rewind a file.
 ;;;
-;;; Entry:  A = The path to print to.
+;;; Entry:   A = The path to print to.
 ;;;
-;;; Error:  B = A non-zero error code.
-;;;        CC = Carry flag set to indicate error.
+;;; Error:   B = A non-zero error code.
+;;;         CC = Carry flag set to indicate error.
 
                     section   .text
 

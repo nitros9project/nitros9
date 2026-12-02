@@ -2,9 +2,10 @@
 ;;;
 ;;; Test if a character is a lowercase letter from a-z.
 ;;;
-;;; Entry:  B = The character to test.
+;;; Entry:   B = The character to test.
 ;;;
-;;; Exit:  CC = Zero is 1 if the character is a lowercase letter; otherwise, 0.
+;;; Exit:   CC = Zero is 1 if the character is a lowercase letter; otherwise,
+;;;              0.
 ;;;
 
                     section   .text

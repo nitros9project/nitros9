@@ -2,15 +2,16 @@
 ;;;
 ;;; Hexadecimal string to binary conversion.
 ;;;
-;;; Other modules needed: TO_UPPER, IS_TERMIN, IS_XDIGIT
+;;; Dependencies: TO_UPPER, IS_TERMIN, IS_XDIGIT
 ;;;
-;;; Entry:  X = The address of a hexadecimal string termianted by a space, comma, carriage return, or null.
+;;; Entry:   X = The address of a hexadecimal string termianted by a space,
+;;;              comma, carriage return, or null.
 ;;;
-;;; Exit:   D = The binary value.
-;;;         Y = The terminator or error character position.
+;;; Exit:    D = The binary value.
+;;;          Y = The terminator or error character position.
 ;;;
-;;; Error:  B = A non-zero error code.
-;;;        CC = Carry flag set to indicate error (too large, non-numeric).
+;;; Error:   B = A non-zero error code.
+;;;         CC = Carry flag set to indicate error (too large, non-numeric).
 
                     section   .text
 

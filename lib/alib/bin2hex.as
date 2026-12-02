@@ -2,10 +2,11 @@
 ;;;
 ;;; Convert a byte to two hexadecimal digits.
 ;;;
-;;; Entry:  B = The binary value to convert.
-;;;         X = The address of the 20-byte buffer that holds the roman numerals.
+;;; Entry:   B = The binary value to convert.
+;;;          X = The address of the 20-byte buffer that holds the roman
+;;;              numerals.
 ;;;
-;;; Exit:   D = Two-byte hexadecimal digits.
+;;; Exit:    D = Two-byte hexadecimal digits.
 
                     section   .text
 

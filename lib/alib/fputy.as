@@ -2,11 +2,11 @@
 ;;;
 ;;; Print a word to a device.
 ;;;
-;;; Entry:  A = The path to print to.
-;;;         Y = The value to print.
+;;; Entry:   A = The path to print to.
+;;;          Y = The value to print.
 ;;;
-;;; Error:  B = A non-zero error code.
-;;;        CC = Carry flag set to indicate error.
+;;; Error:   B = A non-zero error code.
+;;;         CC = Carry flag set to indicate error.
 
                     section   .text
 

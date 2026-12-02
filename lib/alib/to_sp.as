@@ -2,9 +2,9 @@
 ;;;
 ;;; Advance to the first space character.
 ;;;
-;;; Entry:  X = The string to advance.
+;;; Entry:   X = The string to advance.
 ;;;
-;;; Exit:   X = The address of the first space character.
+;;; Exit:    X = The address of the first space character.
 
                     section   .text
 
@@ -21,9 +21,9 @@ spl@                ldb       ,x+
 ;;;
 ;;; Advance to the first space or nil character.
 ;;;
-;;; Entry:  X = The string to advance.
+;;; Entry:   X = The string to advance.
 ;;;
-;;; Exit:   X = The address of the first space character.
+;;; Exit:    X = The address of the first space character.
 
                     section   .text
 
@@ -39,10 +39,10 @@ back@               leax      -1,x                point to target char
 ;;;
 ;;; Advance to the first occurrence of the character in B.
 ;;;
-;;; Entry:  B = The character to find.
-;;;         X = The string to advance.
+;;; Entry:   B = The character to find.
+;;;          X = The string to advance.
 ;;;
-;;; Exit:   X = The address of the first occurrence of the character, or nil.
+;;; Exit:    X = The address of the first occurrence of the character, or nil.
 
                     section   .text
 

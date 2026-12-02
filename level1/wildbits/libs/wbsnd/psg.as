@@ -77,7 +77,7 @@ l@                  cmpa      CODECCtrl,x
 ;;;
 ;;; Write a byte to the PSG.
 ;;;
-;;; Entry: A = Value to send.
+;;; Entry:   A = Value to send.
 ;;;
 ;;; Exit:  None.
 ;;;

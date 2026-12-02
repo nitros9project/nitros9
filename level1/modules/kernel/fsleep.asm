@@ -2,26 +2,34 @@
 ;;;
 ;;; Suspend the calling process and put it in the sleep queue.
 ;;;
-;;; Entry:  X = The number of ticks to sleep.
+;;; Entry:   X = The number of ticks to sleep.
 ;;;
-;;; Exit:   X = The requested ticks to sleep minus the number of ticks the process slept.
-;;;        CC = Carry flag clear to indicate success.
+;;; Exit:    X = The requested ticks to sleep minus the number of ticks the
+;;;              process slept.
+;;;         CC = Carry flag clear to indicate success.
 ;;;
-;;; Error:  B = A non-zero error code.
-;;;        CC = Carry flag set to indicate error.
+;;; Error:   B = A non-zero error code.
+;;;         CC = Carry flag set to indicate error.
 ;;;
-;;; If X contains 0, the kernel puts the process to sleep until it receives a signal. Putting a process to sleep
-;;; is the correct way to wait for a signal or interrupt without wasting CPU time.
+;;; If X contains 0, the kernel puts the process to sleep until it receives a
+;;; signal. Putting a process to sleep
+;;; is the correct way to wait for a signal or interrupt without wasting CPU
+;;; time.
 ;;;
-;;; If X contains 1, the kernel puts the process to sleep for the remainder of its current time slice. The kernel
-;;; inserts the process into the active process queue immediately. The process resumes execution when it reaches the
+;;; If X contains 1, the kernel puts the process to sleep for the remainder of
+;;; its current time slice. The kernel
+;;; inserts the process into the active process queue immediately. The process
+;;; resumes execution when it reaches the
 ;;; front of the queue.
 ;;;
-;;; If X contains any other value, the kernel puts the process to for the specified number of ticks. The kernel
-;;; inserts the process into the active process queue after the second to last tick. The process resumes execution
+;;; If X contains any other value, the kernel puts the process to for the
+;;; specified number of ticks. The kernel
+;;; inserts the process into the active process queue after the second to last
+;;; tick. The process resumes execution
 ;;; when it reaches the front of the queue.
 ;;;
-;;; If the process receives a signal, it awakens before the time has elapsed. When you select processes among
+;;; If the process receives a signal, it awakens before the time has elapsed.
+;;; When you select processes among
 ;;; multiple windows, you might need to sleep for two ticks.
 
                   IFEQ    Level-1 ; begin conditional assembly for Level-1

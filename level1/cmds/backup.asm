@@ -39,11 +39,17 @@
 ;;;
 ;;; Notes
 ;;;
-;;; backup performs a sector by sector copy, ignoring file structures. In all cases, the devices specified must have the same format (size, density, and so forth)
+;;; backup performs a sector by sector copy, ignoring file structures. In all
+;;; cases, the devices specified must have the same format (size, density, and
+;;; so forth)
 ;;; and the destination disk must not have defective sectors.
-;;; If you omit both device names, the system assumes you are copying from /DO to /D1. If you omit only the second device
+;;; If you omit both device names, the system assumes you are copying from /DO
+;;; to /D1. If you omit only the second device
 ;;; name, OS-9 performs a single-drive backup on the specified drive.
-;;; The following demonstrates a complete backup of /DO to /D1. In the example, the diskette in Drive /D1 is a formatted diskette with the name MYDISK. Scratched, which appears in one of the following messages, means erased. You type:
+;;; The following demonstrates a complete backup of /DO to /D1. In the example,
+;;; the diskette in Drive /D1 is a formatted diskette with the name MYDISK.
+;;; Scratched, which appears in one of the following messages, means erased.
+;;; You type:
 ;;;
 ;;;      backup [ENTER]
 ;;;
@@ -57,11 +63,19 @@
 ;;;      Verify pass
 ;;;      Sectors verified: $0276
 ;;;
-;;; Following is an example of a single-drive back up. backup reads a portion of the source diskette (the diskette you are copying) into memory. It then prompts you to remove the source diskette and put the destination diskette (the
+;;; Following is an example of a single-drive back up. backup reads a portion
+;;; of the source diskette (the diskette you are copying) into memory. It then
+;;; prompts you to remove the source diskette and put the destination diskette
+;;; (the
 ;;; diskette receiving the copy) into the drive.
-;;; After backup writes to the destination diskette, remove the destination diskette and put the source diskette back
-;;; into the drive. Continue swapping as prompted until backup copies the entire diskette.
-;;; Giving backup as much memory as possible means you have to make fewer diskette exchanges. If enough free memory is available, you can assign up to 56 kilobytes for the backup operation. An Error 207 means that your computer does not have the specified
+;;; After backup writes to the destination diskette, remove the destination
+;;; diskette and put the source diskette back
+;;; into the drive. Continue swapping as prompted until backup copies the
+;;; entire diskette.
+;;; Giving backup as much memory as possible means you have to make fewer
+;;; diskette exchanges. If enough free memory is available, you can assign up
+;;; to 56 kilobytes for the backup operation. An Error 207 means that your
+;;; computer does not have the specified
 ;;;
 ;;;      backup /dO #32k [ENTER]
 ;;;

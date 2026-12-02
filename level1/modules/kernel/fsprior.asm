@@ -2,16 +2,18 @@
 ;;;
 ;;; Change a process' priority.
 ;;;
-;;; Entry:  A = The process ID to modify.
-;;;         B = The new priority.
+;;; Entry:   A = The process ID to modify.
+;;;          B = The new priority.
 ;;;
-;;; Exit:  CC = Carry flag clear to indicate success.
+;;; Exit:   CC = Carry flag clear to indicate success.
 ;;;
-;;; Error:  B = A non-zero error code.
-;;;        CC = Carry flag set to indicate error.
+;;; Error:   B = A non-zero error code.
+;;;         CC = Carry flag set to indicate error.
 ;;;
-;;; F$SPrior modifies a process’s priority to a value between 0 (lowest) and 255 (highest).
-;;; A process can change another process’s priority only if it has the same user ID.
+;;; F$SPrior modifies a process’s priority to a value between 0 (lowest) and
+;;; 255 (highest).
+;;; A process can change another process’s priority only if it has the same
+;;; user ID.
 
                   IFEQ    Level-1 ; begin conditional assembly for Level-1
 FSPrior             lda       R$A,u     ; get the process ID from the caller

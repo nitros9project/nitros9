@@ -30,14 +30,19 @@
 ;;;
 ;;; Notes
 ;;;
-;;; Type the command name followed by the name of the file you want to change. Next, type a list of the permissions
-;;; to turn on or off. Turn a permission on by typing its abbreviation or off by typing its abbreviation preceded
+;;; Type the command name followed by the name of the file you want to change.
+;;; Next, type a list of the permissions
+;;; to turn on or off. Turn a permission on by typing its abbreviation or off
+;;; by typing its abbreviation preceded
 ;;; by a dash. attr has no effect on permissions you don't specify.
 ;;;
-;;; If you don't specify any permissions, attr displays the file's current attributes. You can't change the
-;;; attributes of a file you don't own. User 0 can change the attributes of any file in the system.
+;;; If you don't specify any permissions, attr displays the file's current
+;;; attributes. You can't change the
+;;; attributes of a file you don't own. User 0 can change the attributes of any
+;;; file in the system.
 ;;;
-;;; Use attr to change a directory into a file after deleting all the directory's files. You can't change a
+;;; Use attr to change a directory into a file after deleting all the
+;;; directory's files. You can't change a
 ;;; file to a directory with attr. Use makdir instead.
 ;;;
 ;;; Examples
@@ -46,7 +51,8 @@
 ;;;
 ;;;      attr myfile -pr -pw [ENTER]
 ;;;
-;;; To give read, write, and execute permission to everyone for the file myfile, type:
+;;; To give read, write, and execute permission to everyone for the file
+;;; myfile, type:
 ;;;
 ;;;      attr myfile r we pr pw pe [ENTER]
 ;;;

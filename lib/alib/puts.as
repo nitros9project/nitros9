@@ -2,12 +2,12 @@
 ;;;
 ;;; Prints a null-terminated string to the standard output.
 ;;;
-;;; Other modules needed: FPUTS
+;;; Dependencies: FPUTS
 ;;;
-;;; Entry:  X = The address of the string to print.
+;;; Entry:   X = The address of the string to print.
 ;;;
-;;; Error:  B = A non-zero error code.
-;;;        CC = Carry flag set to indicate error.
+;;; Error:   B = A non-zero error code.
+;;;         CC = Carry flag set to indicate error.
 
                     section   .text
 

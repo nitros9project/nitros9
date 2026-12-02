@@ -2,9 +2,9 @@
 ;;;
 ;;; Find the length of a sign bit-terminated string.
 ;;;
-;;; Entry:  X = The address of the string.
+;;; Entry:   X = The address of the string.
 ;;;
-;;; Exit:   D = The length of the string.
+;;; Exit:    D = The length of the string.
 ;;;
 ;;; All registers except CC are preserved.
 ;;;

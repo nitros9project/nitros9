@@ -2,9 +2,9 @@
 ;;;
 ;;; Get the system time as an ASCII string.
 ;;;
-;;; Other modules needed: DATESTR
+;;; Dependencies: DATESTR
 ;;;
-;;; Entry:  X = The buffer for the ASCII string.
+;;; Entry:   X = The buffer for the ASCII string.
 ;;;
 ;;; Exit:   None.
 ;;;

@@ -358,7 +358,8 @@ ex@                 rts
 ;;;
 ;;; Code: 06
 ;;;
-;;; If the cursor is at the last column, it moves to the first column of the next line.
+;;; If the cursor is at the last column, it moves to the first column of the
+;;; next line.
 ;;; If the cursor is at the last column of the last line, it stays there.
 CurRght             ldd       V.CurRow,u
                     incb                          increment the column
@@ -406,7 +407,7 @@ ex@                 rts                           return
 ;;;
 ;;; Code: 02
 ;;;
-;;; Parameter: LCX LCY
+;;; Parameters: LCX LCY
 ;;;
 ;;; LCX is the desired column position + 32.
 ;;; LCY is the desired row position + 32.
@@ -457,7 +458,7 @@ show@               lbsr      CurOn
 ;;;
 ;;; Code: 05 22
 ;;;
-;;; Parameter: CHR
+;;; Parameters: CHR
 ;;;
 ;;; CHR can be any character from 0 - 255.
 CurChar
@@ -473,7 +474,8 @@ NoOp
 ;;;
 ;;; Code: 09
 ;;;
-;;; If the cursor is at the first column, it moves to the last column of the previous line.
+;;; If the cursor is at the first column, it moves to the last column of the
+;;; previous line.
 CurLeft             ldd       V.CurRow,u          get the current row and column values
                     beq       leave               branch if they're zero
                     decb                          decrement the column value
@@ -699,14 +701,14 @@ GetStat             cmpa      #SS.EOF             is this the EOF call?
 ;;;
 ;;; Tests for data available on SCF-supported devices.
 ;;;
-;;; Entry:  A = The path number.
-;;;         B = SS.Ready ($01)
+;;; Entry:   A = The path number.
+;;;          B = SS.Ready ($01)
 ;;;
-;;; Exit:   B = The number of characters ready to read.
-;;;        CC = Carry flag clear to indicate success.
+;;; Exit:    B = The number of characters ready to read.
+;;;         CC = Carry flag clear to indicate success.
 ;;;
-;;; Error:  B = E$NotRdy if there are no bytes ready to read.
-;;;        CC = Carry flag set to indicate error.
+;;; Error:   B = E$NotRdy if there are no bytes ready to read.
+;;;         CC = Carry flag set to indicate error.
 SSReady             lda       V.IBufH,u           else get get the buffer tail ptr
                     suba      V.IBufT,u           A = the number of characters ready to read
                     sta       R$B,x               save in the caller's B
@@ -721,20 +723,24 @@ NotReady            comb                          set the carry
 ;;;
 ;;; Return the screen size.
 ;;;
-;;; Entry:  A = The path number.
-;;;         B = SS.ScSiz ($26)
+;;; Entry:   A = The path number.
+;;;          B = SS.ScSiz ($26)
 ;;;
-;;; Exit:   X = The number of columns on the screen.
-;;;         Y = The number of rows on the screen.
-;;;        CC = Carry flag clear to indicate success.
+;;; Exit:    X = The number of columns on the screen.
+;;;          Y = The number of rows on the screen.
+;;;         CC = Carry flag clear to indicate success.
 ;;;
-;;; Error:  B = A non-zero error code.
-;;;        CC = Carry flag set to indicate error.
+;;; Error:   B = A non-zero error code.
+;;;         CC = Carry flag set to indicate error.
 ;;;
-;;; Use this call to determine the size of a the screen. The returnedvalues depend on the device in use.
-;;; For non-VTIO devices, the call returns the values following the XON/XOFF bytes in the device descriptor.
-;;; For VTIO devices, the call returns the size of the window or screen in use by the specified device.
-;;; For window devices, the call returns the size of the current working area of the window.
+;;; Use this call to determine the size of a the screen. The returnedvalues
+;;; depend on the device in use.
+;;; For non-VTIO devices, the call returns the values following the XON/XOFF
+;;; bytes in the device descriptor.
+;;; For VTIO devices, the call returns the size of the window or screen in use
+;;; by the specified device.
+;;; For window devices, the call returns the size of the current working area
+;;; of the window.
 SSScSiz             clra                          clear the upper 8 bits of D
                     ldb       #G.Cols             get the column count
                     std       R$X,x               save it in X
@@ -744,16 +750,16 @@ SSScSiz             clra                          clear the upper 8 bits of D
 ;;;
 ;;; Returns the joystick information.
 ;;;
-;;; Entry:  X = Joystick to read.
-;;;         B = SS.Joy ($13)
+;;; Entry:   X = Joystick to read.
+;;;          B = SS.Joy ($13)
 ;;;
-;;; Exit:   A = Button state.
-;;;         X = Horizontal position (0 = left, 255 = right).
-;;;         Y = Vertical position (0 = top, 255 = bottom).
-;;;        CC = Carry flag clear to indicate success.
+;;; Exit:    A = Button state.
+;;;          X = Horizontal position (0 = left, 255 = right).
+;;;          Y = Vertical position (0 = top, 255 = bottom).
+;;;         CC = Carry flag clear to indicate success.
 ;;;
-;;; Error:  B = A non-zero error code.
-;;;        CC = Carry flag set to indicate error.
+;;; Error:   B = A non-zero error code.
+;;;         CC = Carry flag set to indicate error.
 SSJoy               clrb                          clear carry
                     rts                           return
 
@@ -764,35 +770,40 @@ SSPalet
 
 ;;; SS.FBRGs
 ;;;
-;;; Returns the foreground, background, and border palette registers for a window.
+;;; Returns the foreground, background, and border palette registers for a
+;;; window.
 ;;;
-;;; Entry:  A = The path number.
-;;;         B = SS.FBRgs ($96)
+;;; Entry:   A = The path number.
+;;;          B = SS.FBRgs ($96)
 ;;;
-;;; Exit:   A = The foreground palette register number.
-;;;         B = The background palette register number.
-;;;         X = The least significant byte of the border paletter register number.
-;;;        CC = Carry flag clear to indicate success.
+;;; Exit:    A = The foreground palette register number.
+;;;          B = The background palette register number.
+;;;          X = The least significant byte of the border paletter register
+;;;              number.
+;;;         CC = Carry flag clear to indicate success.
 ;;;
-;;; Error:  B = A non-zero error code.
-;;;        CC = Carry flag set to indicate error.
+;;; Error:   B = A non-zero error code.
+;;;         CC = Carry flag set to indicate error.
 SSFBRGs
 
 ;;; SS.DfPal
 ;;;
-;;; Returns the foreground, background, and border palette registers for a window.
+;;; Returns the foreground, background, and border palette registers for a
+;;; window.
 ;;;
-;;; Entry:  A = The path number.
-;;;         B = SS.DfPal ($97)
-;;;         X = A pointer to user-provided 16-byte palette data.
+;;; Entry:   A = The path number.
+;;;          B = SS.DfPal ($97)
+;;;          X = A pointer to user-provided 16-byte palette data.
 ;;;
-;;; Exit:   X = The default palette data moved to user space.
-;;;        CC = Carry flag clear to indicate success.
+;;; Exit:    X = The default palette data moved to user space.
+;;;         CC = Carry flag clear to indicate success.
 ;;;
-;;; Error:  B = A non-zero error code.
+;;; Error:   B = A non-zero error code.
 ;;;
-;;; Use this call to find the values of the default palette registers when a new screen is allocated.
-;;; The corresponding SetStat alters the default registers. This is for system configuration utilities
+;;; Use this call to find the values of the default palette registers when a
+;;; new screen is allocated.
+;;; The corresponding SetStat alters the default registers. This is for system
+;;; configuration utilities
 ;;; and shouldn't be used by general applications.
 SSDfPal
 

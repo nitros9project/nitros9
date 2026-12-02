@@ -2,10 +2,10 @@
 ;;;
 ;;; Print a decimal number to the standard output.
 ;;;
-;;; Entry:  D = The value to print.
+;;; Entry:   D = The value to print.
 ;;;
-;;; Error:  B = A non-zero error code.
-;;;        CC = Carry flag set to indicate error.
+;;; Error:   B = A non-zero error code.
+;;;         CC = Carry flag set to indicate error.
 
                     section   .text
 

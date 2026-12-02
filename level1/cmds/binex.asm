@@ -20,12 +20,17 @@
 ;;;
 ;;; Notes
 ;;;
-;;; binex converts the specified OS-9 binary file filename1 to an S-Record file and gives the new file the name
-;;; filename2. If filename1 is a non-binary load module file, a warning message asks you if binex should
-;;; proceed anyway. Press Y to continue with the conversion, or any other key to terminate.
+;;; binex converts the specified OS-9 binary file filename1 to an S-Record file
+;;; and gives the new file the name
+;;; filename2. If filename1 is a non-binary load module file, a warning message
+;;; asks you if binex should
+;;; proceed anyway. Press Y to continue with the conversion, or any other key
+;;; to terminate.
 ;;;
-;;; The program asks you for a program name and a starting load address. It stores this
-;;; information in a header record. Although OS-9 is position-independent and does not require absolute addressing,
+;;; The program asks you for a program name and a starting load address. It
+;;; stores this
+;;; information in a header record. Although OS-9 is position-independent and
+;;; does not require absolute addressing,
 ;;; S-Record files do.
 ;;;
 ;;; Examples
@@ -46,11 +51,16 @@
 ;;;
 ;;;     list scanner.s1 >/t1 [ENTER]
 ;;;
-;;; An S-Record is a type of text file that contains records representing binary data in hexadecimal character
-;;; form. Most commercial PROM programmers, emulators, logic analyzers, and similar RS-232 devices can directly
-;;; accept this Motorola standard format. You can also use S-Record files to transmit data over data links that can
-;;; only handle character-type data or to convert OS-9 assembler or compiler-generated programs to load on non-OS-9
-;;; systems. For example, to convert the binary file zap to an S-Record file zap.sr, type:
+;;; An S-Record is a type of text file that contains records representing
+;;; binary data in hexadecimal character
+;;; form. Most commercial PROM programmers, emulators, logic analyzers, and
+;;; similar RS-232 devices can directly
+;;; accept this Motorola standard format. You can also use S-Record files to
+;;; transmit data over data links that can
+;;; only handle character-type data or to convert OS-9 assembler or
+;;; compiler-generated programs to load on non-OS-9
+;;; systems. For example, to convert the binary file zap to an S-Record file
+;;; zap.sr, type:
 ;;;
 ;;;     binex /d0/cmds/zap /d1/sr/zap.sr
 

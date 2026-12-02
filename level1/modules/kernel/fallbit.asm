@@ -2,16 +2,17 @@
 ;;;
 ;;; Sets bits in an allocation bitmap.
 ;;;
-;;; Entry:  D = The number of the first bit to set.
-;;;         X = The address of the allocation bitmap.
-;;;         Y = The number of the bits to set.
+;;; Entry:   D = The number of the first bit to set.
+;;;          X = The address of the allocation bitmap.
+;;;          Y = The number of the bits to set.
 ;;;
 ;;; Exit:   None.
 ;;;
-;;; Error:  B = A non-zero error code.
-;;;        CC = Carry flag set to indicate error.
+;;; Error:   B = A non-zero error code.
+;;;         CC = Carry flag set to indicate error.
 ;;;
-;;; F$AllBit sets bits in the allocation bitmap. Bit numbers range from 0 to n-1, where n is the number of bits
+;;; F$AllBit sets bits in the allocation bitmap. Bit numbers range from 0 to
+;;; n-1, where n is the number of bits
 ;;; in the allocation bit map.
 ;;;
 ;;; Don't call F$AllBit with Y set to 0 (a bit count of 0).
@@ -101,16 +102,17 @@ ex@                 rts                 ; return to the caller
 ;;;
 ;;; Clears bits in an allocation bitmap.
 ;;;
-;;; Entry:  D = The number of the first bit to clear.
-;;;         X = The address of the allocation bitmap.
-;;;         Y = The number of the bits to clear.
+;;; Entry:   D = The number of the first bit to clear.
+;;;          X = The address of the allocation bitmap.
+;;;          Y = The number of the bits to clear.
 ;;;
 ;;; Exit:   None.
 ;;;
-;;; Error:  B = A non-zero error code.
-;;;        CC = Carry flag set to indicate error.
+;;; Error:   B = A non-zero error code.
+;;;         CC = Carry flag set to indicate error.
 ;;;
-;;; F$DelBit clears bits in the allocation bitmap. Bit numbers range from 0 to n-1, where n is the number of bits
+;;; F$DelBit clears bits in the allocation bitmap. Bit numbers range from 0 to
+;;; n-1, where n is the number of bits
 ;;; in the allocation bit map.
 ;;;
 ;;; Don't call F$DelBit with Y set to 0 (a bit count of 0).
@@ -150,19 +152,21 @@ ex@                 sta       ,x        ; and store it
 ;;;
 ;;; Searches the bitmap for a free area.
 ;;;
-;;; Entry:  X = The address of the allocation bitmap.
-;;;         D = The number of the first bit to start searching.
-;;;         Y = The number of clear contiguous bits to search for.
-;;;         U = The address of the end of the allocation bitmap
+;;; Entry:   X = The address of the allocation bitmap.
+;;;          D = The number of the first bit to start searching.
+;;;          Y = The number of clear contiguous bits to search for.
+;;;          U = The address of the end of the allocation bitmap
 ;;;
-;;; Exit:   D = The starting bit number.
-;;;         Y = The number of bits cleared.
+;;; Exit:    D = The starting bit number.
+;;;          Y = The number of bits cleared.
 ;;;
-;;; Error:  B = A non-zero error code.
-;;;        CC = Carry flag set to indicate error.
+;;; Error:   B = A non-zero error code.
+;;;         CC = Carry flag set to indicate error.
 ;;;
-;;; F$SchBit searches the specified allocation bit map for contiguous cleared bits of the required length. The search
-;;; starts at the starting bit number. If no block of the specified size exists, the call returns with the carry set,
+;;; F$SchBit searches the specified allocation bit map for contiguous cleared
+;;; bits of the required length. The search
+;;; starts at the starting bit number. If no block of the specified size
+;;; exists, the call returns with the carry set,
 ;;; starting bit number, and size of the largest block.
 
 FSchBit             pshs      u         ; save off caller's registers

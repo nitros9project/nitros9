@@ -99,20 +99,25 @@ loop@               cmpa      ,x+       ; compare with character at X and increm
 ;;;
 ;;; Validate the validity of a module.
 ;;;
-;;; Entry:  X = The address of the module to verify.
+;;; Entry:   X = The address of the module to verify.
 ;;;
-;;; Exit:   U = The absolute address of the module header.
-;;;        CC = Carry flag clear to indicate success.
+;;; Exit:    U = The absolute address of the module header.
+;;;         CC = Carry flag clear to indicate success.
 ;;;
-;;; Error:  B = A non-zero error code.
-;;;        CC = Carry flag set to indicate error.
+;;; Error:   B = A non-zero error code.
+;;;         CC = Carry flag set to indicate error.
 ;;;
-;;; F$VModul validates that a module exists at the passed address, and if so, searches the module directory
-;;; for a module with the same name. If one exists, the module with the higher revision level remains in memory.
-;;; If both modules have the same revision level, F$VModul retains the module in memory.
+;;; F$VModul validates that a module exists at the passed address, and if so,
+;;; searches the module directory
+;;; for a module with the same name. If one exists, the module with the higher
+;;; revision level remains in memory.
+;;; If both modules have the same revision level, F$VModul retains the module
+;;; in memory.
 ;;;
-;;; If the module integrity feature flag is turned on at build time, F$VModul will verify the module's header and
-;;; CRC to ensure the module is completely correct; otherwise, these checks aren't done.
+;;; If the module integrity feature flag is turned on at build time, F$VModul
+;;; will verify the module's header and
+;;; CRC to ensure the module is completely correct; otherwise, these checks
+;;; aren't done.
 
 FVModul             pshs      u         ; save caller's registers
                     ldx       R$X,u     ; get caller's X (address of module name)

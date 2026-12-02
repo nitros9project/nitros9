@@ -12,10 +12,10 @@ nega                rmb       1
 ;;;
 ;;; Binary to signed decimal string conversion.
 ;;;
-;;; OTHER MODULES NEEDED: DECTAB$
+;;; Dependencies: DECTAB$
 ;;;
-;;; Entry:  D = The binary value to convert.
-;;;         X = The address of the buffer that holds the ASCII string.
+;;; Entry:   D = The binary value to convert.
+;;;          X = The address of the buffer that holds the ASCII string.
 ;;;
 ;;; Exit:  None.
 ;;;
@@ -35,10 +35,10 @@ BIN_SDEC:
 ;;;
 ;;; Binary to unsigned decimal string conversion.
 ;;;
-;;; OTHER MODULES NEEDED: DECTAB$
+;;; Dependencies: DECTAB$
 ;;;
-;;; Entry:  D = The binary value to convert.
-;;;         X = The address of the buffer that holds the ASCII string.
+;;; Entry:   D = The binary value to convert.
+;;;          X = The address of the buffer that holds the ASCII string.
 ;;;
 ;;; Exit:  None.
 ;;;

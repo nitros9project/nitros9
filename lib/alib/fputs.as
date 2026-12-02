@@ -2,11 +2,11 @@
 ;;;
 ;;; Prints a null-terminated string to a device.
 ;;;
-;;; Entry:  A = The path to print to.
-;;;         X = The address of the string to print.
+;;; Entry:   A = The path to print to.
+;;;          X = The address of the string to print.
 ;;;
-;;; Error:  B = A non-zero error code.
-;;;        CC = Carry flag set to indicate error.
+;;; Error:   B = A non-zero error code.
+;;;         CC = Carry flag set to indicate error.
 ;;;
 ;;; I$WritLn prints the string, so additional character processing may occur.
 

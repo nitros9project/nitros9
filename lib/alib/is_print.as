@@ -2,9 +2,9 @@
 ;;;
 ;;; Test if a character is a printable character from $20-$7E.
 ;;;
-;;; Entry:  B = The character to test.
+;;; Entry:   B = The character to test.
 ;;;
-;;; Exit:  CC = Zero is 1 if the character is printable; otherwise, 0.
+;;; Exit:   CC = Zero is 1 if the character is printable; otherwise, 0.
 ;;;
 
                     section   .text

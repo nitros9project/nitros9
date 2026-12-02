@@ -2,10 +2,10 @@
 ;;;
 ;;; Parse a sign bit terminated string.
 ;;;
-;;; Entry:  X = The address of the sign bit termianted string.
-;;;         Y = The buffer for the null-terminated string.
+;;; Entry:   X = The address of the sign bit termianted string.
+;;;          Y = The buffer for the null-terminated string.
 ;;;
-;;; Exit:   D = The string size (not including the null character).
+;;; Exit:    D = The string size (not including the null character).
 ;;;
 ;;; All registers except CC are preserved.
 

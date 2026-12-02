@@ -2,10 +2,10 @@
 ;;;
 ;;; Convert a date to a string.
 ;;;
-;;; Other modules needed: BIN_ASC
+;;; Dependencies: BIN_ASC
 ;;;
-;;; Entry:  X = The address of the 6-byte binary date/time.
-;;;         Y = The buffer that holds the ASCII representation.
+;;; Entry:   X = The address of the 6-byte binary date/time.
+;;;          Y = The buffer that holds the ASCII representation.
 ;;;
 ;;; Exit:   None.
 ;;;

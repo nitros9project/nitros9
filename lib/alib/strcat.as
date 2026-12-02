@@ -2,10 +2,10 @@
 ;;;
 ;;; Concatenate two null-terminated strings
 ;;;
-;;; Other modules needed: STRCPY, STRLEN
+;;; Dependencies: STRCPY, STRLEN
 ;;;
-;;; Entry:  X = The address of the first string.
-;;;         Y = The address of the second string.
+;;; Entry:   X = The address of the first string.
+;;;          Y = The address of the second string.
 ;;;
 ;;; Exit:   None.
 ;;;

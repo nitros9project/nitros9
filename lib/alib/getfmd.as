@@ -2,15 +2,16 @@
 ;;;
 ;;; Get the last modified date/time of a file.
 ;;
-;;; Entry:  A = The path of the file.
-;;;         X = A 6-byte buffer that holds the date/time.
+;;; Entry:   A = The path of the file.
+;;;          X = A 6-byte buffer that holds the date/time.
 ;;;
 ;;; Exit:   None.
 ;;;
-;;; Error:  B = A non-zero error code.
-;;;        CC = Carry flag set to indicate error.
+;;; Error:   B = A non-zero error code.
+;;;         CC = Carry flag set to indicate error.
 ;;;
-;;; Even though OS-9 doesn't save seconds in its files, this routine stores a zero in this position.
+;;; Even though OS-9 doesn't save seconds in its files, this routine stores a
+;;; zero in this position.
 ;;; This is done to make the routine compatible with DATESTR.
 
                     section   .text
