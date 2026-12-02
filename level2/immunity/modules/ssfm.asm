@@ -343,8 +343,8 @@ V9RevOff
 *   $30 DefColr, $31 Palette, $32 FColor, $33 BColor.
 *   SSFM=3 only: $35 ScaleSw; $40-$4B SetDPtr, RSetDPtr, Point, RPoint, Line, RLine,
 *   LineM, RLineM, Box, RBox, Bar, RBar, $4F FFill, $50 Circle, $51
-*   Ellipse, $52 Arc3P (see V9Draw); $29 DfnGPBuf, $2A KilBuf, $2C GetBlk,
-*   $2D PutBlk. $4C-$4E and GPLoad's data are swallowed as before.
+*   Ellipse, $52 Arc3P (see V9Draw); $29 DfnGPBuf, $2A KilBuf, $2B GPLoad,
+*   $2C GetBlk, $2D PutBlk. $4C-$4E are swallowed as before.
 * Private commands (not in the manual; $28, $37, $38, $3B and $3E are
 * unused there), parameters are raw bytes (no +$20 offset):
 *   $1B $28 n          CWArea clears the whole window (n <> 0)
@@ -677,12 +677,64 @@ V9Dc1
                     ldd       #1        ; prn3 (border): swallow
                     lbra      V9Swallow
 
+                  IFEQ    SSFM-3
+* $1B $2B GRP BFN STY HSX LSX HSY LSY HBL LBL data...: GPLoad (vdpgfx.asm:
+* OpGPHead makes the buffer and a staging area, OpGPData stores the data
+* as it comes, OpGPConv turns it into our pixels at the end). Data that
+* cannot be loaded (system groups, errors) is swallowed.
+V9GPLoad            ldb       #2        ; grp BFN
+                    leax      V9Gl1,pcr
+                    lbra      GChar
+V9Gl1               ldd       <VD.NChar,u
+                    std       <V9.NX,u
+                    ldb       #1        ; sty
+                    leax      V9Gl2,pcr
+                    lbra      GChar
+V9Gl2               lda       <VD.NChar,u
+                    sta       <V9.NW,u
+                    ldb       #2        ; hsx LSX
+                    leax      V9Gl3,pcr
+                    lbra      GChar
+V9Gl3               ldd       <VD.NChar,u
+                    std       <V9.GX,u
+                    ldb       #2        ; hsy LSY
+                    leax      V9Gl4,pcr
+                    lbra      GChar
+V9Gl4               ldd       <VD.NChar,u
+                    std       <V9.GY,u
+                    ldb       #2        ; hbl LBL
+                    leax      V9Gl5,pcr
+                    lbra      GChar
+V9Gl5               leay      OpGPHead,pcr
+                    lbsr      VdpDoNC
+                    ldd       <V9.Skip,u
+                    beq       V9GlSw    ; not loaded: swallow the data
+V9Gl6               ldd       <V9.GY,u  ; bytes still to come
+                    beq       V9Gl9
+                    cmpd      #1
+                    beq       V9Gl7
+                    ldb       #2
+                    bra       V9Gl8
+V9Gl7               ldb       #1
+V9Gl8               leax      V9GlD,pcr
+                    lbra      GChar
+V9GlD               leay      OpGPData,pcr
+                    lbsr      VdpDoNC
+                    bra       V9Gl6
+V9Gl9               leay      OpGPConv,pcr
+                    lbsr      VdpDoNC
+                    lbra      V9SwFin   ; returns the error, if any
+V9GlSw              clr       <V9.St,u
+                    ldd       <V9.GY,u
+                    lbra      V9Swallow ; then V9SwFin returns the error, if any
+                  ELSE
 * $1B $2B GRP BFN STY HSX LSX HSY LSY HBL LBL data...: swallowed
 V9GPLoad
                     lda       #2
                     sta       <V9.St,u
                     ldd       #7
                     lbra      V9Swallow
+                  ENDC
 
 V9GpLen             clr       <V9.St,u
                     ldd       <VD.NChar,u ; hbl:LBL = number of data bytes

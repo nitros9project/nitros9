@@ -3053,6 +3053,418 @@ VdpKbBB             lda       #E$BadBuf
                     sta       V9.Err,u
                     rts
 
+* ===================================================================
+* GPLoad ($1B $2B GRP BFN STY HSX LSX HSY LSY HBL LBL data): a picture in
+* a CoCo 3 format (STY 5: 640 wide, 1 bit per pixel; 6: 320 wide, 2 bits;
+* 7: 640 wide, 2 bits; 8: 320 wide, 4 bits; rows padded to whole bytes)
+* becomes a buffer in our pixels: the width is scaled like the X
+* coordinates of a full screen (640 units = 6*columns pixels; a 320-wide
+* pixel is 2 units), the height stays. The data arrives a byte or two at a
+* time, so it is first stored as it comes in a staging area below the
+* lowest buffer (not recorded anywhere: it is only needed until the end of
+* the command), with a 16-byte header in front:
+*   0 entry number, 1 bits per pixel, 2 HSX, 4 HSY, 6 HBL, 8 the buffer's
+*   first line, 10 its width in pixels, 12 bytes per source row
+* While the data streams in: V9.Skip = the staging area's first line (0 =
+* the data is being thrown away), V9.GX = bytes stored, V9.GY = bytes
+* still to come. Groups 200 and up (fonts, pointers, patterns: not used by
+* this console) are thrown away without an error.
+* ===================================================================
+* VdpDoNC: as VdpDo, without hiding and showing the cursor (for steps
+* that do not touch the screen)
+VdpDoNC             pshs      d,x
+                    lbsr      VdpOpen
+                    ldd       ,s
+                    jsr       ,y
+                    lbsr      VdpClose
+                    puls      d,x,pc
+
+* VdpAOff: X,V9.Hi = a 17-bit VRAM address; add D to it
+VdpAOff             pshs      d
+                    tfr       x,d
+                    addd      ,s++
+                    tfr       d,x
+                    bcc       VdpAo9
+                    lda       #4
+                    sta       V9.Hi,u
+VdpAo9              rts
+
+* OpGPHead: GRP BFN in V9.NX/NY, STY in V9.NW, HSX in V9.GX, HSY in V9.GY,
+* HBL in VD.NChar. Makes the buffer and the staging area.
+*   Frame: 0-15 the entry, 16 HSX, 18 HSY, 20 HBL, 22 bits per pixel,
+*   23 units per pixel, 24 width, 26 bytes per row, 28 entry number,
+*   30 staging line, 32-47 the staging header.
+GL.SIZE             equ       48
+OpGPHead
+                    leas      -GL.SIZE,s
+                    ldd       V9.GX,u
+                    std       16,s
+                    ldd       V9.GY,u
+                    std       18,s
+                    ldd       VD.NChar,u
+                    std       20,s
+                    std       V9.GY,u   ; bytes still to come
+                    ldd       #0
+                    std       V9.GX,u
+                    std       V9.Skip,u ; thrown away unless all goes well
+                    lda       V9.NX,u
+                    lbeq      VdpGhBB
+                    cmpa      #200
+                    lbhs      VdpGh99   ; system groups: thrown away
+                    ldb       V9.NY,u
+                    lbeq      VdpGhBB
+                    lda       V9.NW,u   ; sty -> bits per pixel, units per pixel
+                    ldb       #1
+                    cmpa      #5
+                    beq       VdpGh1
+                    ldb       #2
+                    cmpa      #7
+                    beq       VdpGh1
+                    cmpa      #6
+                    beq       VdpGh2
+                    ldb       #4
+                    cmpa      #8
+                    lbne      VdpGhWT   ; not a graphics type
+VdpGh2              lda       #2        ; 320-wide types: 2 units per pixel
+                    bra       VdpGh3
+VdpGh1              lda       #1        ; 640-wide types
+VdpGh3              stb       22,s
+                    sta       23,s
+                    ldd       16,s      ; sizes up to $3FFF
+                    lbeq      VdpGhIA
+                    cmpd      #$3FFF
+                    lbhi      VdpGhIA
+                    ldd       18,s
+                    lbeq      VdpGhIA
+                    cmpd      #$3FFF
+                    lbhi      VdpGhIA
+                    ldd       16,s      ; width = HSX*units * 6*columns / 640
+                    tst       23,s
+                    lsr       23,s
+                    beq       VdpGh4
+                    aslb
+                    rola
+VdpGh4              pshs      d
+                    lda       V9.Cols,u
+                    ldb       #6
+                    mul
+                    tfr       d,x       ; 6*columns (<= 640)
+                    ldy       #640
+                    puls      d
+                    lbsr      VdpMulDiv
+                    bne       VdpGh5
+                    ldd       #1
+VdpGh5              std       24,s
+                    ldd       16,s      ; bytes per row = (HSX*bpp + 7) / 8
+                    ldb       22,s
+                    lsrb
+                    pshs      b
+                    ldd       17,s      ; (HSX again: B pushed above)
+                    tst       ,s
+                    beq       VdpGh6
+VdpGh5a             aslb
+                    rola
+                    lsr       ,s
+                    bne       VdpGh5a
+VdpGh6              leas      1,s
+                    addd      #7
+                    lsra
+                    rorb
+                    lsra
+                    rorb
+                    lsra
+                    rorb
+                    std       26,s
+                    lda       V9.NX,u   ; an existing buffer is replaced
+                    ldb       V9.NY,u
+                    lbsr      VdpGFind
+                    bcs       VdpGh7
+                    lbsr      VdpGKill
+VdpGh7              leay      0,s
+                    ldb       #GP.ESZ
+VdpGh7a             clr       ,y+
+                    decb
+                    bne       VdpGh7a
+                    lda       V9.NX,u
+                    sta       GE.GRP,s
+                    lda       V9.NY,u
+                    sta       GE.BFN,s
+                    ldd       18,s
+                    std       GE.RL,s
+                    std       GE.H,s
+                    ldd       24,s
+                    std       GE.W,s
+                    ldd       20,s
+                    std       GE.LEN,s
+                    leay      0,s
+                    lbsr      VdpGNew
+                    lbcs      VdpGhE
+                    sta       28,s
+                    ldd       20,s      ; staging lines = (16 + HBL) / bytes per line, up
+                    addd      #16
+                    pshs      d
+                    lda       V9.Cols,u
+                    cmpa      #80
+                    puls      d
+                    beq       VdpGh8
+                    addd      #127
+                    lsra
+                    rorb
+                    lsra
+                    rorb
+                    lsra
+                    rorb
+                    lsra
+                    rorb
+                    lsra
+                    rorb
+                    lsra
+                    rorb
+                    lsra
+                    rorb                ; g4: / 128
+                    bra       VdpGh9
+VdpGh8              addd      #255
+                    tfr       a,b
+                    clra                ; g6: / 256
+VdpGh9              pshs      d
+                    lbsr      VdpGBot
+                    subd      V9.OvEnd,u ; free lines between overlays and buffers
+                    cmpd      ,s
+                    blo       VdpGhNR
+                    lbsr      VdpGBot
+                    subd      ,s++
+                    std       30,s
+                    lda       28,s      ; the staging header
+                    sta       32,s
+                    lda       22,s
+                    sta       33,s
+                    ldd       16,s
+                    std       34,s
+                    ldd       18,s
+                    std       36,s
+                    ldd       20,s
+                    std       38,s
+                    ldd       GE.LINE,s
+                    std       40,s
+                    ldd       24,s
+                    std       42,s
+                    ldd       26,s
+                    std       44,s
+                    lbsr      VdpWait
+                    ldd       30,s
+                    lbsr      VdpLineAddr
+                    leay      32,s
+                    ldb       #16
+                    lbsr      VdpHdrPut
+                    ldd       30,s
+                    std       V9.Skip,u ; ready for the data
+VdpGh99             leas      GL.SIZE,s
+                    rts
+VdpGhNR             leas      2,s
+                    lda       28,s      ; no room: give the buffer back
+                    lbsr      VdpGKill
+                    lda       #E$NoRAM
+                    bra       VdpGhX
+VdpGhWT             lda       #E$IWTyp
+                    bra       VdpGhX
+VdpGhIA             lda       #E$IllArg
+                    bra       VdpGhX
+VdpGhBB             lda       #E$BadBuf
+                    bra       VdpGhX
+VdpGhE              tfr       b,a
+VdpGhX              sta       V9.Err,u
+                    leas      GL.SIZE,s
+                    rts
+
+* OpGPData: store the byte (or two, if two more are expected) in
+* VD.NChar/VD.NChr2 in the staging area.
+OpGPData
+                    lbsr      VdpWait
+                    ldd       V9.Skip,u
+                    lbsr      VdpLineAddr
+                    ldd       V9.GX,u
+                    addd      #16
+                    lbsr      VdpAOff
+                    lbsr      VdpSetWr
+                    clr       V9.Hi,u
+                    lda       VD.NChar,u
+                    sta       VDPDAT
+                    ldd       V9.GY,u
+                    cmpd      #1
+                    beq       VdpGd1
+                    lda       VD.NChr2,u
+                    sta       VDPDAT
+                    ldd       V9.GX,u
+                    addd      #2
+                    std       V9.GX,u
+                    ldd       V9.GY,u
+                    subd      #2
+                    std       V9.GY,u
+                    rts
+VdpGd1              ldd       V9.GX,u
+                    addd      #1
+                    std       V9.GX,u
+                    ldd       #0
+                    std       V9.GY,u
+                    rts
+
+* OpGPConv: turn the staged data into the buffer's pixels.
+*   Frame: 0-15 the staging header, 16 row, 18 target column, 20 source
+*   column, 22 accumulator, 24 source row offset, 26 packed byte,
+*   27 source Hi, 28 source row address, 30 target Hi, 31 target row
+*   address, 33 pixel mask.
+GC.SIZE             equ       34
+OpGPConv
+                    ldd       V9.Skip,u
+                    lbeq      VdpGc99   ; nothing staged
+                    leas      -GC.SIZE,s
+                    lbsr      VdpWait
+                    ldd       V9.Skip,u
+                    lbsr      VdpLineAddr
+                    leay      0,s
+                    ldb       #16
+                    lbsr      VdpHdrGet
+                    lda       #1        ; pixel mask = 2^bpp - 1
+                    ldb       1,s
+VdpGc0              lsla
+                    decb
+                    bne       VdpGc0
+                    deca
+                    sta       33,s
+                    ldd       #0
+                    std       16,s      ; row 0
+                    ldd       #16
+                    std       24,s      ; first source row after the header
+VdpGc1              ldd       V9.Skip,u ; this row's source address
+                    lbsr      VdpLineAddr
+                    ldd       24,s
+                    lbsr      VdpAOff
+                    lda       V9.Hi,u
+                    sta       27,s
+                    stx       28,s
+                    ldd       8,s       ; this row's target address
+                    addd      16,s
+                    lbsr      VdpLineAddr
+                    lda       V9.Hi,u
+                    sta       30,s
+                    stx       31,s
+                    clr       V9.Hi,u
+                    ldd       #0
+                    std       18,s      ; target column
+                    std       20,s      ; source column
+                    std       22,s      ; accumulator
+* the source pixel: bit offset = column * bpp, byte = bit offset / 8,
+* right shift = 8 - (bit offset mod 8 + bpp)
+VdpGc2              lda       1,s       ; bpp
+                    pshs      a         ; (1 pushed)
+                    ldd       21,s      ; source column
+VdpGc2a             lsr       ,s        ; * bpp (1, 2 or 4)
+                    beq       VdpGc2b
+                    aslb
+                    rola
+                    bra       VdpGc2a
+VdpGc2b             leas      1,s
+                    pshs      d         ; bit offset (2 pushed)
+                    lsra
+                    rorb
+                    lsra
+                    rorb
+                    lsra
+                    rorb                ; byte offset
+                    tfr       d,y
+                    lda       29,s      ; source Hi (27 + 2)
+                    sta       V9.Hi,u
+                    ldx       30,s      ; source row address (28 + 2)
+                    tfr       y,d
+                    lbsr      VdpAOff
+                    lbsr      VdpSetRd
+                    clr       V9.Hi,u
+                    lda       VDPDAT
+                    ldb       1,s       ; bit offset, low byte
+                    andb      #7
+                    addb      3,s       ; + bpp (1 + 2)
+                    negb
+                    addb      #8
+                    beq       VdpGc3a
+VdpGc2c             lsra
+                    decb
+                    bne       VdpGc2c
+VdpGc3a             leas      2,s
+VdpGc3              anda      33,s      ; the pixel's colour
+                    ldb       19,s      ; target column even or odd?
+                    bitb      #1
+                    bne       VdpGc4
+                    lsla
+                    lsla
+                    lsla
+                    lsla
+                    sta       26,s      ; left pixel: keep it
+                    bra       VdpGc5
+VdpGc4              ora       26,s      ; right pixel: write the pair
+                    lbsr      VdpGcPut
+VdpGc5              ldd       22,s      ; next source column: acc += HSX,
+                    addd      2,s       ; while acc >= width: acc -= width, i++
+                    std       22,s
+VdpGc5a             ldd       22,s
+                    cmpd      10,s
+                    blo       VdpGc6
+                    subd      10,s
+                    std       22,s
+                    ldd       20,s
+                    addd      #1
+                    std       20,s
+                    bra       VdpGc5a
+VdpGc6              ldd       18,s      ; next target column
+                    addd      #1
+                    std       18,s
+                    cmpd      10,s
+                    lblo      VdpGc2
+                    ldb       11,s      ; odd width: the last left pixel alone
+                    bitb      #1
+                    beq       VdpGc7
+                    lda       26,s
+                    ldd       18,s
+                    subd      #1
+                    std       18,s
+                    lda       26,s
+                    lbsr      VdpGcPut
+VdpGc7
+                  IFEQ    SLOTSW
+                    tfr       cc,a      ; let interrupts in between rows
+                    anda      #$AF
+                    ora       V9.SvCC,u
+                    tfr       a,cc
+                    nop
+                    orcc      #$50
+                  ENDC
+                    ldd       24,s      ; next row
+                    addd      12,s
+                    std       24,s
+                    ldd       16,s
+                    addd      #1
+                    std       16,s
+                    cmpd      4,s
+                    lblo      VdpGc1
+                    leas      GC.SIZE,s
+VdpGc99             rts
+
+* VdpGcPut: A = a byte of two pixels for target column 18,s of the
+* caller (2 higher here): written at the row address + column / 2.
+VdpGcPut
+                    pshs      a
+                    ldx       34,s      ; target row address (31 + 3)
+                    lda       33,s      ; target Hi (30 + 3)
+                    sta       V9.Hi,u
+                    ldd       21,s      ; target column (18 + 3)
+                    lsra
+                    rorb
+                    lbsr      VdpAOff
+                    lbsr      VdpSetWr
+                    clr       V9.Hi,u
+                    puls      a
+                    sta       VDPDAT
+                    rts
+
 ********************************************************************
 * Entry points for the co-module (as in vdp9958.asm)
 ********************************************************************
