@@ -26,10 +26,14 @@
 * the overlay save/restore are done by the VDP command engine (HMMM,
 * HMMV), the cursor with LMMV in XOR mode (no screen code to save).
 *
-* VRAM: page 0 is the screen. Overlay windows are saved in pixel lines
-* 256 and up (G4: 256-991, the other 3 pages; G6: 256-495, the upper
-* 64K). The last 4K of VRAM ($1F000-$1FFFF: G4 lines 992-1023, G6 lines
-* 496-511) holds FFill's list of runs still to fill. A record is one header line (V9HDR bytes written by the CPU at
+* VRAM: page 0 is the screen. Above it (G4: lines 256-1023, the other 3
+* pages; G6: lines 256-511, the upper 64K):
+*   line 256: the Get/Put buffer list, 1K (G4 lines 256-263, G6 256-259);
+*   from line 264 upwards: overlay window records (V9.OvEnd = next free);
+*   from line 991 (G4) / 495 (G6) downwards: Get/Put buffers;
+*   the last 4K ($1F000-$1FFFF: G4 lines 992-1023, G6 lines 496-511):
+*   FFill's list of runs still to fill.
+* Overlays and buffers share the space between them. A record is one header line (V9HDR bytes written by the CPU at
 * the start of the line) followed by the saved rectangle, 8 lines per
 * text row, copied there with HMMM at X = 0. V9.OvTop and V9.OvEnd hold
 * line numbers (OvTop = 0: no overlay).
@@ -71,7 +75,8 @@ V9FG0               equ       0         colour 0 needs no redirection in the
 V9STRD              equ       1         1: read S#0 when the VDP is closed
 V9CURH              equ       8         cursor height in lines, from the bottom of
 *                           the cell (8 = block, 1 or 2 = underline)
-V9OVL0              equ       256       first pixel line of the overlay save area
+V9OVL0              equ       264       first pixel line of the overlay save area
+*                           (lines 256-263/259 hold the Get/Put buffer list)
 V9CB                equ       15        size of a command block, see VdpExec
 
 * Scratch for the rectangle routines (the blink-table scratch of
@@ -671,6 +676,7 @@ VdpInitPage
                     std       V9.DPX,u  ; draw pointer at 0,0
                     std       V9.DPY,u
                     clr       V9.NoScl,u ; scaling on, as on the CoCo 3
+                    lbsr      VdpGInit  ; no Get/Put buffers
                     lbsr      VdpClrAll
                     lbsr      OpCls
                     lbsr      VdpCurShow
@@ -1022,13 +1028,8 @@ OpOvSet             lda       V9.DX,u
 VdpOv1              ldd       V9.OvEnd,u
                     addd      ,s
                     pshs      d         ; end of the new record
-                    lda       V9.Cols,u
-                    cmpa      #80
-                    beq       VdpOv2
-                    ldd       #992      ; g4: lines 256-991
-                    bra       VdpOv3
-VdpOv2              ldd       #496      ; g6: lines 256-495
-VdpOv3              cmpd      ,s++
+                    lbsr      VdpGBot   ; the lowest line used by Get/Put buffers
+                    cmpd      ,s++
                     bhs       VdpOv4
                     leas      2,s
                     lda       #E$NoRAM
@@ -2504,6 +2505,553 @@ VdpFs5              ldd       FF.X+2,s
                     std       FF.X+2,s
                     bra       VdpFs2
 VdpFs9              rts
+
+* ===================================================================
+* Get/Put buffers (DfnGPBuf, KilBuf, GetBlk, PutBlk). A buffer is a
+* rectangle of screen pixels at X = 0 of a band of VRAM lines, so GetBlk
+* and PutBlk are LMMM block copies. The list of buffers is 64 entries of
+* GP.ESZ bytes at line 256; entry 0 only holds the lowest line in use by
+* buffers (they are taken from the top of the free space downwards).
+* A killed buffer leaves a hole (group 0, lines kept) that a new buffer
+* of no more lines can take; holes at the bottom are given back.
+* ===================================================================
+GP.LINE             equ       256       the list's first line
+GP.ESZ              equ       16
+GP.NENT             equ       64
+GE.GRP              equ       0         group (0 = free entry or hole)
+GE.BFN              equ       1         buffer number
+GE.LINE             equ       2         first VRAM line of the buffer's band
+GE.RL               equ       4         lines in the band (0 = unused entry)
+GE.W                equ       6         stored block width (pixels, 0 = empty)
+GE.H                equ       8         stored block height (lines)
+GE.LEN              equ       10        size in bytes (as CoWin counts it)
+
+* VdpGTop: D = the line just above the buffer space (G4 992, G6 496)
+VdpGTop
+                    lda       V9.Cols,u
+                    cmpa      #80
+                    beq       VdpGt1
+                    ldd       #992
+                    rts
+VdpGt1              ldd       #496
+                    rts
+
+* VdpGEnt: A = entry number -> X = its VRAM address, V9.Hi set. Waits for
+* the command engine. Clobbers D.
+VdpGEnt
+                    lbsr      VdpWait
+                    pshs      a
+                    ldd       #GP.LINE
+                    lbsr      VdpLineAddr
+                    ldb       ,s+
+                    clra
+                    aslb
+                    rola
+                    aslb
+                    rola
+                    aslb
+                    rola
+                    aslb
+                    rola                ; entry * 16
+                    leax      d,x
+                    rts
+
+* VdpGRd / VdpGWr: A = entry number, Y = a GP.ESZ-byte copy in RAM.
+* Preserve A and Y.
+VdpGRd
+                    pshs      a,y
+                    lbsr      VdpGEnt
+                    ldb       #GP.ESZ
+                    lbsr      VdpHdrGet
+                    puls      a,y,pc
+VdpGWr
+                    pshs      a,y
+                    lbsr      VdpGEnt
+                    ldb       #GP.ESZ
+                    lbsr      VdpHdrPut
+                    puls      a,y,pc
+
+* VdpGBot: D = the lowest line used by buffers. VdpGSBot: D = new value.
+VdpGBot
+                    pshs      x
+                    clra
+                    lbsr      VdpGEnt
+                    lbsr      VdpSetRd
+                    lda       VDPDAT
+                    ldb       VDPDAT
+                    clr       V9.Hi,u
+                    puls      x,pc
+VdpGSBot
+                    pshs      d,x
+                    clra
+                    lbsr      VdpGEnt
+                    lbsr      VdpSetWr
+                    puls      d
+                    sta       VDPDAT
+                    stb       VDPDAT
+                    clr       V9.Hi,u
+                    puls      x,pc
+
+* VdpGInit: an empty list (all zero, lowest line = the top of the space)
+VdpGInit
+                    clra
+                    lbsr      VdpGEnt
+                    lbsr      VdpSetWr
+                    clr       V9.Hi,u
+                    ldx       #GP.NENT*GP.ESZ
+                    clra
+VdpGi1              sta       VDPDAT
+                    leax      -1,x
+                    bne       VdpGi1
+                    lbsr      VdpGTop
+                    lbra      VdpGSBot
+
+* VdpGFind: A = group, B = buffer -> A = its entry number (carry clear),
+* or carry set if there is none. Clobbers B and X.
+VdpGFind
+                    pshs      d
+                    lda       #1
+                    pshs      a         ; 0 entry  1 group  2 buffer
+VdpGf1              lda       ,s
+                    lbsr      VdpGEnt
+                    lbsr      VdpSetRd
+                    lda       VDPDAT
+                    ldb       VDPDAT
+                    clr       V9.Hi,u
+                    tsta
+                    beq       VdpGf2    ; free
+                    cmpa      1,s
+                    bne       VdpGf2
+                    cmpb      2,s
+                    bne       VdpGf2
+                    puls      a
+                    leas      2,s
+                    andcc     #$FE
+                    rts
+VdpGf2              inc       ,s
+                    lda       ,s
+                    cmpa      #GP.NENT
+                    blo       VdpGf1
+                    leas      3,s
+                    orcc      #1
+                    rts
+
+* VdpGNew: Y = a new entry (group, buffer, size, length; GE.RL = lines
+* needed). Takes a hole with enough lines, or an unused entry and lines
+* below the lowest buffer, sets GE.LINE (and GE.RL, for a hole) and writes
+* it. A = its entry number; carry set with B = error code if impossible.
+*   Stack: 0 entry number, 1-16 a copy of an entry, 17 Y.
+VdpGNew
+                    pshs      y
+                    leas      -17,s
+                    lda       #1
+                    sta       0,s
+VdpGn1              lda       0,s       ; first a hole big enough
+                    leay      1,s
+                    lbsr      VdpGRd
+                    lda       1+GE.GRP,s
+                    bne       VdpGn2    ; in use
+                    ldd       1+GE.RL,s
+                    beq       VdpGn2    ; unused entry
+                    ldy       17,s
+                    cmpd      GE.RL,y
+                    blo       VdpGn2    ; too small
+                    std       GE.RL,y   ; take it, with all its lines
+                    ldd       1+GE.LINE,s
+                    std       GE.LINE,y
+                    bra       VdpGnW
+VdpGn2              inc       0,s
+                    lda       0,s
+                    cmpa      #GP.NENT
+                    blo       VdpGn1
+                    lda       #1        ; then an unused entry
+                    sta       0,s
+VdpGn3              lda       0,s
+                    leay      1,s
+                    lbsr      VdpGRd
+                    lda       1+GE.GRP,s
+                    bne       VdpGn4
+                    ldd       1+GE.RL,s
+                    beq       VdpGn5
+VdpGn4              inc       0,s
+                    lda       0,s
+                    cmpa      #GP.NENT
+                    blo       VdpGn3
+                    ldb       #E$TblFul
+                    bra       VdpGnE
+VdpGn5              lbsr      VdpGBot   ; lines below the lowest buffer
+                    pshs      d
+                    subd      V9.OvEnd,u ; free lines above the overlays
+                    ldy       19,s
+                    cmpd      GE.RL,y
+                    blo       VdpGnM
+                    puls      d
+                    subd      GE.RL,y
+                    std       GE.LINE,y
+                    lbsr      VdpGSBot
+VdpGnW              lda       0,s
+                    ldy       17,s
+                    lbsr      VdpGWr
+                    leas      17,s
+                    andcc     #$FE
+                    puls      y,pc
+VdpGnM              leas      2,s
+                    ldb       #E$NoRAM
+VdpGnE              leas      17,s
+                    orcc      #1
+                    puls      y,pc
+
+* VdpGKill: A = entry number. It becomes a hole (group 0, lines kept);
+* then VdpGTrim gives back the holes at the bottom of the buffer space.
+VdpGKill
+                    leas      -GP.ESZ,s
+                    leay      ,s
+                    lbsr      VdpGRd
+                    clr       GE.GRP,s
+                    clr       GE.BFN,s
+                    lbsr      VdpGWr
+                    leas      GP.ESZ,s
+VdpGTrim
+                    leas      -17,s     ; 0 entry number, 1-16 a copy
+VdpGr0              lda       #1
+                    sta       0,s
+VdpGr1              lda       0,s
+                    leay      1,s
+                    lbsr      VdpGRd
+                    lda       1+GE.GRP,s
+                    bne       VdpGr2
+                    ldd       1+GE.RL,s
+                    beq       VdpGr2
+                    lbsr      VdpGBot
+                    cmpd      1+GE.LINE,s
+                    bne       VdpGr2
+                    addd      1+GE.RL,s ; a hole at the bottom: give it back
+                    lbsr      VdpGSBot
+                    ldd       #0
+                    std       1+GE.RL,s
+                    std       1+GE.LINE,s
+                    lda       0,s
+                    leay      1,s
+                    lbsr      VdpGWr
+                    bra       VdpGr0    ; and look again from the start
+VdpGr2              inc       0,s
+                    lda       0,s
+                    cmpa      #GP.NENT
+                    blo       VdpGr1
+                    leas      17,s
+                    rts
+
+* VdpLmmm: block copy, LMMM (dot exact). Stack before the call:
+*   0 ret  2 SX  4 SY  6 DX  8 DY  10 NX  12 NY
+VdpLmmm
+                    leas      -V9CB,s
+                    ldd       V9CB+2,s
+                    std       0,s
+                    ldd       V9CB+4,s
+                    std       2,s
+                    ldd       V9CB+6,s
+                    std       4,s
+                    ldd       V9CB+8,s
+                    std       6,s
+                    ldd       V9CB+10,s
+                    std       8,s
+                    ldd       V9CB+12,s
+                    std       10,s
+                    clr       12,s
+                    clr       13,s
+                    lda       #$90      ; lmmm, logical operation IMP
+                    sta       14,s
+                    leax      ,s
+                    lbsr      VdpExec
+                    leas      V9CB,s
+                    rts
+
+* VdpGFit: clip a block to the working area. 0,s.. of the CALLER (2 higher
+* here): x0 at GF.X, y0 at GF.Y, width GF.W, height GF.H (pixels).
+GF.X                equ       16
+GF.Y                equ       18
+GF.W                equ       20
+GF.H                equ       22
+VdpGFit
+                    lda       V9.AX,u
+                    lbsr      VdpPX
+                    pshs      d
+                    lda       V9.AW,u
+                    ldb       #6
+                    mul
+                    addd      ,s++
+                    subd      GF.X+2,s  ; pixels from x0 to the right edge
+                    cmpd      GF.W+2,s
+                    bhs       VdpGt2
+                    std       GF.W+2,s
+VdpGt2              lda       V9.AY,u
+                    lbsr      VdpPY
+                    pshs      d
+                    lda       V9.AH,u
+                    ldb       #8
+                    mul
+                    addd      ,s++
+                    subd      GF.Y+2,s  ; lines from y0 to the bottom edge
+                    cmpd      GF.H+2,s
+                    bhs       VdpGt3
+                    std       GF.H+2,s
+VdpGt3              rts
+
+* OpGetBlk: GRP BFN in V9.NX/V9.NY, position V9.GX,GY and size V9.Skip,
+* VD.NChar in window coordinates. Frame: 0-15 the entry, 16 x0, 18 y0,
+* 20 width, 22 height (pixels), 24 length (bytes), 26 entry number.
+OpGetBlk
+                    leas      -28,s
+                    ldx       V9.GX,u
+                    ldy       V9.GY,u
+                    lbsr      VdpGPos
+                    lbcs      VdpGbIC   ; position outside the window
+                    stx       GF.X,s
+                    sty       GF.Y,s
+                    ldd       V9.Skip,u
+                    cmpd      #$3FFF
+                    lbhi      VdpGbIC
+                    lbsr      VdpScX
+                    bne       VdpGb1
+                    ldd       #1
+VdpGb1              std       GF.W,s
+                    ldd       VD.NChar,u
+                    cmpd      #$3FFF
+                    lbhi      VdpGbIC
+                    lbsr      VdpScY
+                    bne       VdpGb2
+                    ldd       #1
+VdpGb2              std       GF.H,s
+                    lbsr      VdpGFit
+                    ldd       GF.W,s    ; length = (width*height+1)/2
+                    ldx       GF.H,s
+                    leay      0,s
+                    lbsr      VdpSMul
+                    ldd       2,s
+                    addd      #1
+                    std       2,s
+                    bcc       VdpGb3
+                    inc       1,s
+VdpGb3              lsr       0,s
+                    ror       1,s
+                    ror       2,s
+                    ror       3,s
+                    ldd       2,s
+                    std       24,s
+                    lda       V9.NX,u
+                    lbeq      VdpGbBB
+                    ldb       V9.NY,u
+                    lbeq      VdpGbBB
+                    lbsr      VdpGFind
+                    bcs       VdpGb6    ; new buffer
+                    sta       26,s
+                    leay      0,s
+                    lbsr      VdpGRd
+                    ldd       24,s
+                    cmpd      GE.LEN,s
+                    lbhi      VdpGbBS   ; bigger than the buffer
+                    ldd       GF.H,s
+                    cmpd      GE.RL,s
+                    bls       VdpGb8    ; fits in its band
+                    lda       26,s      ; another shape: move it to a new band
+                    lbsr      VdpGKill
+                    ldd       GF.H,s
+                    std       GE.RL,s
+                    lda       V9.NX,u
+                    sta       GE.GRP,s
+                    lda       V9.NY,u
+                    sta       GE.BFN,s
+                    bra       VdpGb7
+VdpGb6              leay      0,s       ; a new entry
+                    ldb       #GP.ESZ
+VdpGb6a             clr       ,y+
+                    decb
+                    bne       VdpGb6a
+                    lda       V9.NX,u
+                    sta       GE.GRP,s
+                    lda       V9.NY,u
+                    sta       GE.BFN,s
+                    ldd       GF.H,s
+                    std       GE.RL,s
+                    ldd       24,s
+                    std       GE.LEN,s
+VdpGb7              leay      0,s
+                    lbsr      VdpGNew
+                    bcs       VdpGbE
+                    sta       26,s
+VdpGb8              ldd       GF.W,s
+                    std       GE.W,s
+                    ldd       GF.H,s
+                    std       GE.H,s
+                    lda       26,s
+                    leay      0,s
+                    lbsr      VdpGWr
+                    ldd       GF.H,s    ; copy: screen -> buffer band
+                    pshs      d
+                    ldd       GF.W+2,s
+                    pshs      d
+                    ldd       GE.LINE+4,s
+                    pshs      d         ; dy
+                    ldd       #0
+                    pshs      d         ; dx
+                    ldd       GF.Y+8,s
+                    pshs      d         ; sy
+                    ldd       GF.X+10,s
+                    pshs      d         ; sx
+                    lbsr      VdpLmmm
+                    leas      12,s
+                    leas      28,s
+                    rts
+VdpGbIC             lda       #E$ICoord
+                    bra       VdpGbX
+VdpGbBS             lda       #E$BufSiz
+                    bra       VdpGbX
+VdpGbBB             lda       #E$BadBuf
+                    bra       VdpGbX
+VdpGbE              tfr       b,a
+VdpGbX              sta       V9.Err,u
+                    leas      28,s
+                    rts
+
+* OpPutBlk: GRP BFN in V9.NX/V9.NY, position V9.GX, VD.NChar (window
+* coordinates). Frame as OpGetBlk's (no length or entry number).
+OpPutBlk
+                    leas      -24,s
+                    lda       V9.NX,u
+                    ldb       V9.NY,u
+                    lbsr      VdpGFind
+                    bcs       VdpPbBB
+                    leay      0,s
+                    lbsr      VdpGRd
+                    ldd       GE.W,s
+                    beq       VdpPb9    ; nothing stored in it yet
+                    ldx       V9.GX,u
+                    ldy       VD.NChar,u
+                    lbsr      VdpGPos
+                    bcs       VdpPbIC
+                    stx       GF.X,s
+                    sty       GF.Y,s
+                    ldd       GE.W,s
+                    std       GF.W,s
+                    ldd       GE.H,s
+                    std       GF.H,s
+                    lbsr      VdpGFit
+                    ldd       GF.H,s    ; copy: buffer band -> screen
+                    pshs      d
+                    ldd       GF.W+2,s
+                    pshs      d
+                    ldd       GF.Y+4,s
+                    pshs      d         ; dy
+                    ldd       GF.X+6,s
+                    pshs      d         ; dx
+                    ldd       GE.LINE+8,s
+                    pshs      d         ; sy
+                    ldd       #0
+                    pshs      d         ; sx
+                    lbsr      VdpLmmm
+                    leas      12,s
+VdpPb9              leas      24,s
+                    rts
+VdpPbIC             lda       #E$ICoord
+                    bra       VdpPbX
+VdpPbBB             lda       #E$BadBuf
+VdpPbX              sta       V9.Err,u
+                    leas      24,s
+                    rts
+
+* OpDfnGP: GRP BFN in V9.NX/V9.NY, length (bytes) in VD.NChar. Reserves a
+* band of lines holding that many bytes; GetBlk fills it later.
+OpDfnGP
+                    leas      -GP.ESZ,s
+                    lda       V9.NX,u
+                    beq       VdpDgBB
+                    ldb       V9.NY,u
+                    beq       VdpDgBB
+                    lbsr      VdpGFind
+                    bcc       VdpDgBB   ; already defined
+                    leay      0,s
+                    ldb       #GP.ESZ
+VdpDg1              clr       ,y+
+                    decb
+                    bne       VdpDg1
+                    lda       V9.NX,u
+                    sta       GE.GRP,s
+                    lda       V9.NY,u
+                    sta       GE.BFN,s
+                    ldd       VD.NChar,u
+                    bne       VdpDg2
+                    ldd       #1
+VdpDg2              std       GE.LEN,s
+                    lda       V9.Cols,u ; lines = bytes / bytes per line, rounded up
+                    cmpa      #80
+                    beq       VdpDg3
+                    ldd       GE.LEN,s
+                    addd      #127
+                    bcc       VdpDg2a
+                    ldd       #$FFFF
+VdpDg2a             lsra
+                    rorb
+                    lsra
+                    rorb
+                    lsra
+                    rorb
+                    lsra
+                    rorb
+                    lsra
+                    rorb
+                    lsra
+                    rorb
+                    lsra
+                    rorb                ; g4: / 128
+                    bra       VdpDg4
+VdpDg3              ldd       GE.LEN,s
+                    addd      #255
+                    bcc       VdpDg3a
+                    ldd       #$FFFF
+VdpDg3a             tfr       a,b       ; g6: / 256
+                    clra
+VdpDg4              std       GE.RL,s
+                    leay      0,s
+                    lbsr      VdpGNew
+                    bcs       VdpDgE
+                    leas      GP.ESZ,s
+                    rts
+VdpDgBB             lda       #E$BadBuf
+                    bra       VdpDgX
+VdpDgE              tfr       b,a
+VdpDgX              sta       V9.Err,u
+                    leas      GP.ESZ,s
+                    rts
+
+* OpKilBuf: GRP BFN in VD.NChar / VD.NChr2. BFN 0: the whole group.
+OpKilBuf
+                    lda       VD.NChar,u
+                    beq       VdpKbBB
+                    ldb       VD.NChr2,u
+                    beq       VdpKb2    ; the whole group
+                    lbsr      VdpGFind
+                    bcs       VdpKbBB
+                    lbra      VdpGKill
+VdpKb2              leas      -17,s     ; 0 entry number, 1-16 a copy
+                    lda       #1
+                    sta       0,s
+VdpKb3              lda       0,s
+                    leay      1,s
+                    lbsr      VdpGRd
+                    lda       1+GE.GRP,s
+                    cmpa      VD.NChar,u
+                    bne       VdpKb4
+                    lda       0,s
+                    lbsr      VdpGKill
+VdpKb4              inc       0,s
+                    lda       0,s
+                    cmpa      #GP.NENT
+                    blo       VdpKb3
+                    leas      17,s
+                    rts
+VdpKbBB             lda       #E$BadBuf
+                    sta       V9.Err,u
+                    rts
 
 ********************************************************************
 * Entry points for the co-module (as in vdp9958.asm)
