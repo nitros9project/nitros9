@@ -2,41 +2,48 @@
 ;;;
 ;;; Add or replace system calls.
 ;;;
-;;; Entry:  Y = The address of the system call initialization table.
+;;; Entry:   Y = The address of the system call initialization table.
 ;;;
 ;;; Exit:   None.
 ;;;
-;;; Error:  B = A non-zero error code.
-;;;        CC = Carry flag set to indicate error.
+;;; Error:   B = A non-zero error code.
+;;;         CC = Carry flag set to indicate error.
 ;;;
-;;; F$SSvc adds or replaces system calls in the kernel's user and system mode system call tables. Y holds the address of a
-;;; table that contains the function codes and offsets for system call routines. The table has the following format:
+;;; F$SSvc adds or replaces system calls in the kernel's user and system mode
+;;; system call tables. Y holds the address of a
+;;; table that contains the function codes and offsets for system call
+;;; routines. The table has the following format:
 ;;;
 ;;; Relative
 ;;; Address      Use
 ;;; ----------------------------------
-;;;| $00	       Function code      |<-- First entry
-;;;| $01         Offset from byte 3   |
-;;;| $02         to function handler  |
-;;;|..................................|
-;;;| $03	       Function code      |	<-- Second entry
-;;;| $04         Offset From byte 6   |
-;;;| $05         to function handler  |
-;;;|..................................|
-;;;|                                  |
-;;;|           More Entries           |
-;;;|                                  |
-;;;|..................................|
-;;;|               $80                | End-of-table mark
+;;; | $00	       Function code      |<-- First entry
+;;; | $01         Offset from byte 3   |
+;;; | $02         to function handler  |
+;;; |..................................|
+;;; | $03	       Function code      |	<-- Second entry
+;;; | $04         Offset From byte 6   |
+;;; | $05         to function handler  |
+;;; |..................................|
+;;; |                                  |
+;;; |           More Entries           |
+;;; |                                  |
+;;; |..................................|
+;;; |               $80                | End-of-table mark
 ;;; ----------------------------------
 ;;;
-;;; If the most significant bit of the function code is set, the kernel updates the system table only; otherwise, both
+;;; If the most significant bit of the function code is set, the kernel updates
+;;; the system table only; otherwise, both
 ;;; system and user tables are updated.
-;;; The function request codes are in the range $29-$34. I/O calls are in the range $80-$90.
-;;; To use a privileged system call, you must be executing a program that's executing in the system state.
-;;; The system call handler routine must process the system call and return from the subroutine with an RTS instruction.
+;;; The function request codes are in the range $29-$34. I/O calls are in the
+;;; range $80-$90.
+;;; To use a privileged system call, you must be executing a program that's
+;;; executing in the system state.
+;;; The system call handler routine must process the system call and return
+;;; from the subroutine with an RTS instruction.
 ;;; The handler routing may alter all CPU registers, except SP.
-;;; U holds the address of the register stack to the system call hander as shown in the following diagram:
+;;; U holds the address of the register stack to the system call hander as
+;;; shown in the following diagram:
 ;;;
 ;;;               Relative
 ;;;               Address     Name

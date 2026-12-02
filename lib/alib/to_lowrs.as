@@ -2,11 +2,11 @@
 ;;;
 ;;; Convert a null-terminated string to lowercase.
 ;;;
-;;; Other modules needed: TO_LOWER
+;;; Dependencies: TO_LOWER
 ;;;
-;;; Entry:  X = The string to convert to lowercase.
+;;; Entry:   X = The string to convert to lowercase.
 ;;;
-;;; Exit:   X = The converted string.
+;;; Exit:    X = The converted string.
 ;;;
 ;;; All registers are preserved.
 

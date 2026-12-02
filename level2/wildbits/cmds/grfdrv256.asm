@@ -291,8 +291,8 @@ Term
 ;;;        R$X = pointer to 8 byte memory
 ;;;        R$Y = font character to get (0-255)
 ;;;
-;;; Exit:  B = non-zero error code
-;;;       CC = carry flag clear to indicate success
+;;; Exit:    B = non-zero error code
+;;;         CC = carry flag clear to indicate success
 
 
 ;;; SS.FntChar
@@ -303,8 +303,8 @@ Term
 ;;;        R$X = pointer to 8 byte memory
 ;;;        R$Y = font character to set (0-255)
 ;;;
-;;; Exit:  B = non-zero error code
-;;;       CC = carry flag clear to indicate success
+;;; Exit:    B = non-zero error code
+;;;         CC = carry flag clear to indicate success
 
 ;;; difference between get and set is just two lines specifying
 ;;; source and destination.  So procedures are combined.

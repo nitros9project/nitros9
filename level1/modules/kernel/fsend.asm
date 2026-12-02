@@ -2,19 +2,24 @@
 ;;;
 ;;; Send a signal to a process.
 ;;;
-;;; Entry:  A = The process ID of the process to receive the signal.
-;;;         B = The signal to send.
+;;; Entry:   A = The process ID of the process to receive the signal.
+;;;          B = The signal to send.
 ;;;
-;;; Exit:  CC = Carry flag clear to indicate success.
+;;; Exit:   CC = Carry flag clear to indicate success.
 ;;;
-;;; Error:  B = A non-zero error code.
-;;;        CC = Carry flag set to indicate error.
+;;; Error:   B = A non-zero error code.
+;;;         CC = Carry flag set to indicate error.
 ;;;
-;;; The signal is a single byte value in the rage 0 through 255. If the destination process
-;;; is sleeping or waiting, the kernel activates the process so that it can process the signal.
-;;; If the process installed a signal intercept routine using F$Icpt, F$Send calls into it.
-;;; Otherwise, the signal terminates the receiving process, and the process returns that
-;;; signal as its exit status. An exception is the wakeup signal: S$Wake. It doesn't cause
+;;; The signal is a single byte value in the rage 0 through 255. If the
+;;; destination process
+;;; is sleeping or waiting, the kernel activates the process so that it can
+;;; process the signal.
+;;; If the process installed a signal intercept routine using F$Icpt, F$Send
+;;; calls into it.
+;;; Otherwise, the signal terminates the receiving process, and the process
+;;; returns that
+;;; signal as its exit status. An exception is the wakeup signal: S$Wake. It
+;;; doesn't cause
 ;;; the kernel to invoke signal intercept routine.
 ;;;
 ;;; The signal codes are:
@@ -24,12 +29,14 @@
 ;;;            - S$Abort - keyboard termination sequence typed
 ;;;            - S$Intrpt - keyboard interrupt sequence typed
 ;;;
-;;; The kernel reserves all signal between 0 and 127. Signals 128 to 255 are user-defined
+;;; The kernel reserves all signal between 0 and 127. Signals 128 to 255 are
+;;; user-defined
 ;;; and can be used for interprocess communication.
 ;;;
 ;;; Ordinary sends to a process with a non-wake signal pending return an error.
 ;;; In Level Two, S$Kill supersedes pending signals after permission checks.
-;;; A kill of an already-exited child succeeds without altering its saved status.
+;;; A kill of an already-exited child succeeds without altering its saved
+;;; status.
 ;;; After a pending-signal error, sleep a few ticks before retrying F$Send.
 
                   IFEQ    Level-1 ; begin conditional assembly for Level-1

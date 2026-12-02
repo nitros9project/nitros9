@@ -2,9 +2,9 @@
 ;;;
 ;;; Generate a random number.
 ;;;
-;;; Entry:  D = The maximum value of the random number.
+;;; Entry:   D = The maximum value of the random number.
 ;;;
-;;; Exit:   D = The random number.
+;;; Exit:    D = The random number.
 
 * Subroutine to calc. a random number
 * Based on routine by L.A. Middaugh

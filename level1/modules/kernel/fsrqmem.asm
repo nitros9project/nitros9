@@ -4,20 +4,24 @@
 ;;;
 ;;; Allocate one or more pages of memory.
 ;;;
-;;; Entry:  D = The number of bytes to allocate.
+;;; Entry:   D = The number of bytes to allocate.
 ;;;
-;;; Exit:   D = The number of bytes allocated.
-;;;         U = The address of the newly allocated area.
-;;;        CC = Carry flag clear to indicate success.
+;;; Exit:    D = The number of bytes allocated.
+;;;          U = The address of the newly allocated area.
+;;;         CC = Carry flag clear to indicate success.
 ;;;
-;;; Error:  B = E$BPAddr for a zero-byte request; E$MemFul if the size exceeds
+;;; Error:   B = E$BPAddr for a zero-byte request; E$MemFul if the size exceeds
 ;;;             $FF00 or no contiguous area is available.
-;;;        CC = Carry flag set to indicate error.
+;;;         CC = Carry flag set to indicate error.
 ;;;
-;;; F$SRqMem allocates contiguous memory from the system in 256 byte pages. There are 256 of these 256 byte pages
-;;; in the entire address space. It returns memory from the top of the system RAM map down, and rounds the size
-;;; request to the next 256 byte page boundary. Requests of zero or above $FF00 are refused.
-;;; A zero allocation has no valid area to return; F$SRtMem instead treats zero as a no-op.
+;;; F$SRqMem allocates contiguous memory from the system in 256 byte pages.
+;;; There are 256 of these 256 byte pages
+;;; in the entire address space. It returns memory from the top of the system
+;;; RAM map down, and rounds the size
+;;; request to the next 256 byte page boundary. Requests of zero or above $FF00
+;;; are refused.
+;;; A zero allocation has no valid area to return; F$SRtMem instead treats zero
+;;; as a no-op.
 
 **************************************************
 * F$SRqMem - Level 1 implementation
@@ -86,13 +90,13 @@ SRqBadSize          comb                ; shared invalid allocation/return error
 ;;;
 ;;; Return one or more pages of memory to the free memory pool.
 ;;;
-;;; Entry:  D = The number of bytes to return.
-;;;         U = The address of the memory to return.
+;;; Entry:   D = The number of bytes to return.
+;;;          U = The address of the memory to return.
 ;;;
 ;;; Exit:   None.
 ;;;
-;;; Error:  B = A non-zero error code.
-;;;        CC = Carry flag set to indicate error.
+;;; Error:   B = A non-zero error code.
+;;;         CC = Carry flag set to indicate error.
 ;;;
 ;;; F$SRtMem returns memory allocated by F$SRqMem to the system.
 
@@ -357,8 +361,8 @@ FSrqmemReturn       rts                 ; return
 ;;;
 ;;; Exit:   None.
 ;;;
-;;; Error:  B = A non-zero error code.
-;;;        CC = Carry flag set to indicate error.
+;;; Error:   B = A non-zero error code.
+;;;         CC = Carry flag set to indicate error.
 ;;;
 
 FBoot
@@ -417,13 +421,13 @@ not.ext             ldd       <D.BtSz   ; load D from <D.BtSz
 ;;;
 ;;; Validate a block of memory for modules.
 ;;;
-;;; Entry:  D = The size of the block to verify.
-;;;         X = The address to start the verification.
+;;; Entry:   D = The size of the block to verify.
+;;;          X = The address to start the verification.
 ;;;
 ;;; Exit:   None.
 ;;;
-;;; Error:  B = A non-zero error code.
-;;;        CC = Carry flag set to indicate error.
+;;; Error:   B = A non-zero error code.
+;;;         CC = Carry flag set to indicate error.
 ;;;
 
 FVBlock             ldd       R$D,u     ; get the size of the block to verify

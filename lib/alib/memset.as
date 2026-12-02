@@ -2,9 +2,9 @@
 ;;;
 ;;; Sets memory to a specific value.
 ;;;
-;;; Entry:  B = The value to set.
-;;;         X = The start address.
-;;;         Y = The number of bytes to set.
+;;; Entry:   B = The value to set.
+;;;          X = The start address.
+;;;          Y = The number of bytes to set.
 ;;;
 ;;; All registers except CC are preserved.
 

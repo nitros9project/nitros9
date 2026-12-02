@@ -2,9 +2,10 @@
 ;;;
 ;;; Test if a character is an uppercase letter from A-Z.
 ;;;
-;;; Entry:  B = The character to test.
+;;; Entry:   B = The character to test.
 ;;;
-;;; Exit:  CC = Zero is 1 if the character is an uppercase letter; otherwise, 0.
+;;; Exit:   CC = Zero is 1 if the character is an uppercase letter; otherwise,
+;;;              0.
 ;;;
                     section   .text
 

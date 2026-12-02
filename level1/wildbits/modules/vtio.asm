@@ -814,7 +814,8 @@ ex@                 rts
 ;;;
 ;;; Code: 06
 ;;;
-;;; If the cursor is at the last column, it moves to the first column of the next line.
+;;; If the cursor is at the last column, it moves to the first column of the
+;;; next line.
 ;;; If the cursor is at the last column of the last line, it stays there.
 CurRght             ldd       V.CurRow,u
                     incb                          increment the column
@@ -862,7 +863,7 @@ ex@                 rts                           return
 ;;;
 ;;; Code: 02
 ;;;
-;;; Parameter: LCX LCY
+;;; Parameters: LCX LCY
 ;;;
 ;;; LCX is the desired column position + 32.
 ;;; LCY is the desired row position + 32.
@@ -913,7 +914,7 @@ show@               lbsr      CurOn
 ;;;
 ;;; Code: 05 23
 ;;;
-;;; Parameter: BYT
+;;; Parameters: BYT
 ;;;
 ;;;   XXXXX1XX = cursor flashing disabled
 ;;;   XXXXX000 = 1 second flash interval
@@ -935,7 +936,7 @@ CurRate             ldx       #TXT.Base
 ;;;
 ;;; Code: 05 22
 ;;;
-;;; Parameter: CHR
+;;; Parameters: CHR
 ;;;
 ;;; CHR can be any character from 0 - 255.
 CurChar             ldx       #TXT.Base
@@ -951,7 +952,8 @@ NoOp
 ;;;
 ;;; Code: 08
 ;;;
-;;; If the cursor is at the first column, it moves to the last column of the previous line.
+;;; If the cursor is at the first column, it moves to the last column of the
+;;; previous line.
 ;;; It only moves the cursor, as the CoCo's co80 and a VT100 do: SCF erases a
 ;;; typed character itself with BS, space, BS (the descriptor's backspace
 ;;; option is 1).
@@ -1343,18 +1345,18 @@ GetStat             cmpa      #SS.EOF             is this the EOF call?
 ;;;
 ;;; Returns information about the current video screen.
 ;;;
-;;; Entry:  A = The path number.
-;;;         B = SS.ScTyp ($93)
+;;; Entry:   A = The path number.
+;;;          B = SS.ScTyp ($93)
 ;;;
-;;; Exit:   A = The screen type.
+;;; Exit:    A = The screen type.
 ;;;              1 = 40x30 text screen
 ;;;              2 = 80x30 text screen
 ;;;              3 = 40x60 text screen
 ;;;              4 = 80x60 text screen
-;;;        CC = Carry flag clear to indicate success.
+;;;         CC = Carry flag clear to indicate success.
 ;;;
-;;; Error:  B = A non-zero error code.
-;;;        CC = Carry flag set to indicate error.
+;;; Error:   B = A non-zero error code.
+;;;         CC = Carry flag set to indicate error.
 SSScTyp             lda       V.ScTyp,u            get the screen type
                     sta       R$A,x
                     rts
@@ -1363,14 +1365,14 @@ SSScTyp             lda       V.ScTyp,u            get the screen type
 ;;;
 ;;; Tests for data available on SCF-supported devices.
 ;;;
-;;; Entry:  A = The path number.
-;;;         B = SS.Ready ($01)
+;;; Entry:   A = The path number.
+;;;          B = SS.Ready ($01)
 ;;;
-;;; Exit:   B = The number of characters ready to read.
-;;;        CC = Carry flag clear to indicate success.
+;;; Exit:    B = The number of characters ready to read.
+;;;         CC = Carry flag clear to indicate success.
 ;;;
-;;; Error:  B = E$NotRdy if there are no bytes ready to read.
-;;;        CC = Carry flag set to indicate error.
+;;; Error:   B = E$NotRdy if there are no bytes ready to read.
+;;;         CC = Carry flag set to indicate error.
 SSReady             lda       V.IBufH,u           else get get the buffer tail ptr
                     suba      V.IBufT,u           A = the number of characters ready to read
                     anda      #KBufSz-1           modulo the buffer size: the head may have wrapped past the tail
@@ -1386,20 +1388,24 @@ NotReady            comb                          set the carry
 ;;;
 ;;; Return the screen size.
 ;;;
-;;; Entry:  A = The path number.
-;;;         B = SS.ScSiz ($26)
+;;; Entry:   A = The path number.
+;;;          B = SS.ScSiz ($26)
 ;;;
-;;; Exit:   X = The number of columns on the screen.
-;;;         Y = The number of rows on the screen.
-;;;        CC = Carry flag clear to indicate success.
+;;; Exit:    X = The number of columns on the screen.
+;;;          Y = The number of rows on the screen.
+;;;         CC = Carry flag clear to indicate success.
 ;;;
-;;; Error:  B = A non-zero error code.
-;;;        CC = Carry flag set to indicate error.
+;;; Error:   B = A non-zero error code.
+;;;         CC = Carry flag set to indicate error.
 ;;;
-;;; Use this call to determine the size of a the screen. The returnedvalues depend on the device in use.
-;;; For non-VTIO devices, the call returns the values following the XON/XOFF bytes in the device descriptor.
-;;; For VTIO devices, the call returns the size of the window or screen in use by the specified device.
-;;; For window devices, the call returns the size of the current working area of the window.
+;;; Use this call to determine the size of a the screen. The returnedvalues
+;;; depend on the device in use.
+;;; For non-VTIO devices, the call returns the values following the XON/XOFF
+;;; bytes in the device descriptor.
+;;; For VTIO devices, the call returns the size of the window or screen in use
+;;; by the specified device.
+;;; For window devices, the call returns the size of the current working area
+;;; of the window.
 SSScSiz             clra                          clear the upper 8 bits of D
                     ldb       V.WWidth,u          get the column count
                     std       R$X,x               save it in X
@@ -1409,16 +1415,16 @@ SSScSiz             clra                          clear the upper 8 bits of D
 ;;;
 ;;; Returns the joystick information.
 ;;;
-;;; Entry:  X = Joystick to read.
-;;;         B = SS.Joy ($13)
+;;; Entry:   X = Joystick to read.
+;;;          B = SS.Joy ($13)
 ;;;
-;;; Exit:   A = Button state.
-;;;         X = Horizontal position (0 = left, 255 = right).
-;;;         Y = Vertical position (0 = top, 255 = bottom).
-;;;        CC = Carry flag clear to indicate success.
+;;; Exit:    A = Button state.
+;;;          X = Horizontal position (0 = left, 255 = right).
+;;;          Y = Vertical position (0 = top, 255 = bottom).
+;;;         CC = Carry flag clear to indicate success.
 ;;;
-;;; Error:  B = A non-zero error code.
-;;;        CC = Carry flag set to indicate error.
+;;; Error:   B = A non-zero error code.
+;;;         CC = Carry flag set to indicate error.
 SSJoy               lda       VIA0.Base+VIA_ORA_IRA get the joystick value
                     ldx       #0                  initialize left/top value in X
                     ldy       #255                initialize right/bottom value in Y
@@ -1444,15 +1450,15 @@ s4@                 sta       R$A,u               store buttons in caller's A
 ;;;
 ;;; Returns the mouse information.
 ;;;
-;;; Entry:  B  = SS.Mouse 
+;;; Entry:   B = SS.Mouse
 ;;;
-;;; Exit:   A = Button state.
-;;;         X = Horizontal position (0 - 640).
-;;;         Y = Vertical position (0 - 480).
-;;;        CC = Carry flag clear to indicate success.
+;;; Exit:    A = Button state.
+;;;          X = Horizontal position (0 - 640).
+;;;          Y = Vertical position (0 - 480).
+;;;         CC = Carry flag clear to indicate success.
 ;;;
-;;; Error:  B = A non-zero error code.
-;;;        CC = Carry flag set to indicate error.
+;;; Error:   B = A non-zero error code.
+;;;         CC = Carry flag set to indicate error.
 GSMouse             lda       MS_XH
                     ldb       MS_XL
                     std       R$X,x
@@ -1471,17 +1477,19 @@ GSPalet
 
 ;;; SS.FBRGs
 ;;;
-;;; Returns the foreground, background, and border palette registers for a window.
+;;; Returns the foreground, background, and border palette registers for a
+;;; window.
 ;;;
-;;; Entry:  A = The path number.
-;;;         B = SS.FBRgs ($96)
+;;; Entry:   A = The path number.
+;;;          B = SS.FBRgs ($96)
 ;;;
-;;; Exit:   A = The foreground/background palette register numbers.
-;;;         X = The least significant byte of the border palette register number.
-;;;        CC = Carry flag clear to indicate success.
+;;; Exit:    A = The foreground/background palette register numbers.
+;;;          X = The least significant byte of the border palette register
+;;;              number.
+;;;         CC = Carry flag clear to indicate success.
 ;;;
-;;; Error:  B = A non-zero error code.
-;;;        CC = Carry flag set to indicate error.
+;;; Error:   B = A non-zero error code.
+;;;         CC = Carry flag set to indicate error.
 SSFBRGs             lda                 V.FBCol,u
                     sta                 R$A,x
                     ldd                 #0
@@ -1490,19 +1498,22 @@ SSFBRGs             lda                 V.FBCol,u
 
 ;;; SS.DfPal
 ;;;
-;;; Returns the foreground, background, and border palette registers for a window.
+;;; Returns the foreground, background, and border palette registers for a
+;;; window.
 ;;;
-;;; Entry:  A = The path number.
-;;;         B = SS.DfPal ($97)
-;;;         X = A pointer to user-provided 16-byte palette data.
+;;; Entry:   A = The path number.
+;;;          B = SS.DfPal ($97)
+;;;          X = A pointer to user-provided 16-byte palette data.
 ;;;
-;;; Exit:   X = The default palette data moved to user space.
-;;;        CC = Carry flag clear to indicate success.
+;;; Exit:    X = The default palette data moved to user space.
+;;;         CC = Carry flag clear to indicate success.
 ;;;
-;;; Error:  B = A non-zero error code.
+;;; Error:   B = A non-zero error code.
 ;;;
-;;; Use this call to find the values of the default palette registers when a new screen is allocated.
-;;; The corresponding SetStat alters the default registers. This is for system configuration utilities
+;;; Use this call to find the values of the default palette registers when a
+;;; new screen is allocated.
+;;; The corresponding SetStat alters the default registers. This is for system
+;;; configuration utilities
 ;;; and shouldn't be used by general applications.
 GSDfPal
 
@@ -1631,8 +1642,8 @@ ex@                 rts
 ;;;        R$X = pointer to 8 byte memory
 ;;;        R$Y = font character to get (0-255)
 ;;;
-;;; Exit:  B = non-zero error code
-;;;       CC = carry flag clear to indicate success
+;;; Exit:    B = non-zero error code
+;;;         CC = carry flag clear to indicate success
 
 
 ;;; SS.FntChar
@@ -1643,8 +1654,8 @@ ex@                 rts
 ;;;        R$X = pointer to 8 byte memory
 ;;;        R$Y = font character to set (0-255)
 ;;;
-;;; Exit:  B = non-zero error code
-;;;       CC = carry flag clear to indicate success
+;;; Exit:    B = non-zero error code
+;;;         CC = carry flag clear to indicate success
 
 ;;; difference between get and set is just two lines specifying
 ;;; source and destination.  So procedures are combined.
@@ -1706,8 +1717,8 @@ contfont@           ldy       #8                  copy 8 bytes
 ;;; Entry: R$X = pointer to font name
 ;;;        R$Y = font set 0 or 1
 ;;;
-;;; Exit:  B = non-zero error code
-;;;       CC = carry flag clear to indicate success
+;;; Exit:    B = non-zero error code
+;;;         CC = carry flag clear to indicate success
 
 SSFntLoadF          ldy       R$Y,x
                     beq       font0@
@@ -1794,11 +1805,11 @@ quit@               rts
 ;;; Rd2B2Mem
 ;;; Read 2 bytes to addr
 ;;;
-;;; Entry:  A = path #
-;;;         X = memory address to read to
+;;; Entry:   A = path #
+;;;          X = memory address to read to
 ;;;
-;;; Exit:   B = a non-zero error code (F$MapBlk)
-;;;        CC = carry flag clear=success set=error
+;;; Exit:    B = a non-zero error code (F$MapBlk)
+;;;         CC = carry flag clear=success set=error
 ;;;
 ;;; I$Read reads data into the current process in D.Proc
 ;;; To use I$Read for the system, assign system to D.Proc
@@ -1830,9 +1841,9 @@ errnomap@           puls      cc                  if error, pull cc
 ;;; Entry: R$Y = bitmap# (0-2)
 ;;;        R$X = screentype (0=320x240, 1=320x200)
 ;;;
-;;; Exit:  B = A non-zero error code.
-;;;       CC = Carry flag clear to indicate success
-;;;        X = Starting Page# of bitmap address
+;;; Exit:    B = A non-zero error code.
+;;;         CC = Carry flag clear to indicate success
+;;;          X = Starting Page# of bitmap address
 SSAScrn             lda       R$Y+1,x             load the bitmap number
                     lsla                          multiply by 2
                     leay      V.BM0BLK,u
@@ -1942,10 +1953,10 @@ end@                clrb
 ;;;
 ;;; Entry: R$X = layer (0-2)
 ;;;        R$Y = bitmap# (0-2), tilemap (4-6)
-;;;        
 ;;;
-;;; Exit:  B = A non-zero error code.
-;;;       CC = Carry flag clear to indicate success
+;;;
+;;; Exit:    B = A non-zero error code.
+;;;         CC = Carry flag clear to indicate success
 ;;;
 SSPScrn             ldy       R$X,x                 x=layer
                     lda       VKY_LAYER_CTRL_0
@@ -1980,8 +1991,8 @@ end@                rts
 ;;;
 ;;; Entry: R$Y = bitmap# (0-2)
 ;;;
-;;; Exit:  B = A non-zero error code.
-;;;       CC = Carry flag clear to indicate success
+;;; Exit:    B = A non-zero error code.
+;;;         CC = Carry flag clear to indicate success
 SSFScrn             lda       R$Y+1,x              get the bitmap#
                     lsla                           multiply by 2
                     leay      V.BM0Blk,u
@@ -2040,8 +2051,8 @@ end@                rts
 ;;; Entry: R$Y = bitmap# (0-2)
 ;;;        R$X = CLUT (0-3)
 ;;;
-;;; Exit:  B = A non-zero error code.
-;;;       CC = Carry flag clear to indicate success
+;;; Exit:    B = A non-zero error code.
+;;;         CC = Carry flag clear to indicate success
 ;;;
 SSPalet             pshs      cc
                     orcc      #IntMasks           mask interrupts
@@ -2074,8 +2085,8 @@ SSPalet             pshs      cc
 ;;;        R$Y = pointer to location of data in caller process
 ;;;        (Caller must load data module)
 ;;;
-;;; Exit:  B = A non-zero error code.
-;;;       CC = Carry flag clear to indicate success
+;;; Exit:    B = A non-zero error code.
+;;;         CC = Carry flag clear to indicate success
 SSDfPal             pshs      a,x,y,u
 *                   **** Map in block for CLUT Registers
                     pshs      x
@@ -2118,11 +2129,11 @@ clutlookup          fdb       $1000,$1400,$1800,$1C00
 ;;; mapblock
 ;;; Map a block into the system process map
 ;;;
-;;; Entry:  X = block to map
+;;; Entry:   X = block to map
 ;;;
-;;; Exit:   U = address of first block
-;;;         B = a non-zero error code (F$MapBlk)
-;;;        CC = carry flag clear=success set=error
+;;; Exit:    U = address of first block
+;;;          B = a non-zero error code (F$MapBlk)
+;;;         CC = carry flag clear=success set=error
 ;;;
 ;;; F$MapBlk only works to map for the current processin D.Proc
 ;;; To use F$MapBlk for the system, assign system to D.Proc
@@ -2149,7 +2160,7 @@ errnomap@           puls      cc                  if error, pull cc
 ;;; clearblock
 ;;; clear a mapped block from the system process map
 ;;;
-;;; Entry:  U = address of first block to clear
+;;; Entry:   U = address of first block to clear
 ;;;
 ;;; Exit:   Nothing
 ;;;

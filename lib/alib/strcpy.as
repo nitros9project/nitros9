@@ -2,10 +2,10 @@
 ;;;
 ;;; Copy a null-terminated string.
 ;;;
-;;; Other modules needed: STRNCPY
+;;; Dependencies: STRNCPY
 ;;;
-;;; Entry:  X = The address of the string to copy.
-;;;         Y = The address of the location to copy the string to.
+;;; Entry:   X = The address of the string to copy.
+;;;          Y = The address of the location to copy the string to.
 ;;;
 ;;; Exit:  None.
 ;;;

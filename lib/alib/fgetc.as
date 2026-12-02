@@ -2,12 +2,12 @@
 ;;;
 ;;; Read one character from a device.
 ;;;
-;;; Entry:  A = The path to read the character from.
+;;; Entry:   A = The path to read the character from.
 ;;;
-;;; Exit:   A = The character read.
+;;; Exit:    A = The character read.
 ;;;
-;;; Error:  B = A non-zero error code.
-;;;        CC = Carry flag set to indicate error.
+;;; Error:   B = A non-zero error code.
+;;;         CC = Carry flag set to indicate error.
 ;;;
 ;;; The result must be an 8 bit value.
 

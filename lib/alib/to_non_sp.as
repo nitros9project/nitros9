@@ -2,10 +2,10 @@
 ;;;
 ;;; Advance to the first non-space character.
 ;;;
-;;; Entry:  X = The string to advance.
+;;; Entry:   X = The string to advance.
 ;;;
-;;; Exit:   B = The first non-space character.
-;;;         X = The address of the first non-space character.
+;;; Exit:    B = The first non-space character.
+;;;          X = The address of the first non-space character.
 
                     section   .text
 

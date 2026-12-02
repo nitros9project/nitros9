@@ -10,14 +10,18 @@
 ;;; build
 ;;;
 ;;; Syntax: build <filename>
-;;; Function: Builds a text file by copying input from the standard input device (the keyboard) into the file specified by filename.
+;;; Function: Builds a text file by copying input from the standard input
+;;; device (the keyboard) into the file specified by filename.
 ;;; Parameters:
 ;;;      filename    The name of the file you're creating.
 ;;;
 ;;; Notes
 ;;;
-;;; build creates the file, then displays a question mark (?) and waits for you to type a line. When you type a line and press [ENTER], build writes the line to the disk.
-;;; When you finish entering the lines for the new file, press [ENTER] without any preceding text to close the file and terminate the operation.
+;;; build creates the file, then displays a question mark (?) and waits for you
+;;; to type a line. When you type a line and press [ENTER], build writes the
+;;; line to the disk.
+;;; When you finish entering the lines for the new file, press [ENTER] without
+;;; any preceding text to close the file and terminate the operation.
 ;;; The following example demonstrates how to build a text file named newfile:
 ;;;
 ;;;      build newfile [ENTER]
@@ -38,7 +42,8 @@
 ;;;
 ;;; Examples
 ;;;
-;;; To create a new file called small_file and put into it whatever you type at the keyboard, type:
+;;; To create a new file called small_file and put into it whatever you type at
+;;; the keyboard, type:
 ;;;
 ;;;      build small_file [ENTER]
 ;;;
@@ -46,7 +51,9 @@
 ;;;
 ;;;      build /p [ENTER]
 ;;;
-;;; You can use build to transfer, or redirect, data from one file to another. Instead of the keyboard, this example uses a file named mytext file for the input device. The output device is Terminal 1.
+;;; You can use build to transfer, or redirect, data from one file to another.
+;;; Instead of the keyboard, this example uses a file named mytext file for the
+;;; input device. The output device is Terminal 1.
 ;;;
 ;;;      build ‹mytext /t1 [ENTER]
 

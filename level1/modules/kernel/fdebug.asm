@@ -2,11 +2,12 @@
 ;;;
 ;;; Enter the debugger, or reboot.
 ;;;
-;;; Entry:  A = Function code.
+;;; Entry:   A = Function code.
 ;;;
 ;;; Exit:   None.
 ;;;
-;;; F$Debug requires super user privileges; if a non-super user calls F$Debug, it immediately returns.
+;;; F$Debug requires super user privileges; if a non-super user calls F$Debug,
+;;; it immediately returns.
 ;;;
 ;;; Current valid function codes are:
 ;;    255 = Reboot the computer

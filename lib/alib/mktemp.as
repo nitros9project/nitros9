@@ -2,13 +2,14 @@
 ;;;
 ;;; Create a temporary file.
 ;;;
-;;; Other modules needed: BIN_HEX
+;;; Dependencies: BIN_HEX
 ;;;
-;;; Entry:  D = The address of the filename.
+;;; Entry:   D = The address of the filename.
 ;;;
 ;;; All registers except CC are preserved.
 ;;;
-;;; This subroutine creates a temporary filename by adding a "." and a two digit hexadecimal
+;;; This subroutine creates a temporary filename by adding a "." and a two
+;;; digit hexadecimal
 ;;; value based on the process ID.
 ;;;
 ;;; IMPORTANT: there must be room after the filename

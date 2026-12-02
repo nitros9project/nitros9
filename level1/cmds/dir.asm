@@ -34,7 +34,7 @@
 ;;; dir
 ;;;
 ;;; Syntax:	dir [<opts>] [<path>]
-;;; Usage:	Displays formatted list of the file names in a directory
+;;; Function: Displays formatted list of the file names in a directory
 ;;; Parameters:
 ;;;     -e  extended directory listing
 ;;;     -x  execution directory

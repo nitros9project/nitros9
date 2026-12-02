@@ -2,12 +2,13 @@
 ;;;
 ;;; Binary to Roman number string conversion.
 ;;;
-;;; Entry:  D = The binary value to convert.
-;;;         X = The address of the 20-byte buffer that holds the roman numerals.
+;;; Entry:   D = The binary value to convert.
+;;;          X = The address of the 20-byte buffer that holds the roman
+;;;              numerals.
 ;;;
 ;;; Exit:  None.
 ;;;
-;;; Note: the buffer should be set to 20 bytes. This permits the
+;;; Notes: the buffer should be set to 20 bytes. This permits the
 ;;; longest possible number to be converted without a buffer overflow.
 ;;; This routine truncates any numbers >8191 to ensure that no number
 ;;; is longer than 19 characters (plus the null terminator).

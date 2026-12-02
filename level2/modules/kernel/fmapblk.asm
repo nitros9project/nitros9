@@ -2,13 +2,13 @@
 ;;;
 ;;; Map one or more blocks into the calling process' address space.
 ;;;
-;;; Entry:  B = The number of blocks to map in.
-;;;         X = The starting block number.
+;;; Entry:   B = The number of blocks to map in.
+;;;          X = The starting block number.
 ;;;
-;;; Exit:   U = The address of the first block in the caller's address space.
+;;; Exit:    U = The address of the first block in the caller's address space.
 ;;;
-;;; Error:  B = A non-zero error code.
-;;;        CC = Carry flag set to indicate error.
+;;; Error:   B = A non-zero error code.
+;;;         CC = Carry flag set to indicate error.
 
 stackbuff           set       DAT.BlCt*2 ; define assembler symbol stackbuff
 

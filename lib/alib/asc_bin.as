@@ -2,13 +2,14 @@
 ;;;
 ;;; ASCII string to binary byte conversion.
 ;;;
-;;; OTHER MODULES NEEDED: IS_TERMIN
+;;; Dependencies: IS_TERMIN
 ;;;
-;;; Entry:  X = Start of string of binary digits (001101) terminated by space, comma, CR or null.
+;;; Entry:   X = Start of string of binary digits (001101) terminated by space,
+;;;              comma, CR or null.
 ;;;
-;;; Exit:   D = The binary value.
-;;;         Y = The terminator or error position.
-;;;        CC = Carry set if error (string too long, not binary digits).
+;;; Exit:    D = The binary value.
+;;;          Y = The terminator or error position.
+;;;         CC = Carry set if error (string too long, not binary digits).
 
                     section   .text
 

@@ -2,10 +2,10 @@
 ;;;
 ;;; Jump to a subroutine from a two character command table.
 ;;;
-;;; Entry:  D = Two character command.
-;;;         X = The start of the jump table.
+;;; Entry:   D = Two character command.
+;;;          X = The start of the jump table.
 ;;;
-;;; Exit:  CC = Carry set if entry isn't found.
+;;; Exit:   CC = Carry set if entry isn't found.
 ;;;
 ;;; Each table entry is composed of four bytes:
 ;;;     - Byte 0: The first command character.

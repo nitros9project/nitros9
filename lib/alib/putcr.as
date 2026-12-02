@@ -2,12 +2,12 @@
 ;;;
 ;;; Prints a carriage return to the standard output.
 ;;;
-;;; Other modules needed: FPUTCR
+;;; Dependencies: FPUTCR
 ;;;
 ;;; Entry:  None.
 ;;;
-;;; Error:  B = A non-zero error code.
-;;;        CC = Carry flag set to indicate error.
+;;; Error:   B = A non-zero error code.
+;;;         CC = Carry flag set to indicate error.
 
                     section   .text
 

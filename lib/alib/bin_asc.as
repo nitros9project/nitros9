@@ -2,8 +2,8 @@
 ;;;
 ;;; Binary word to ASCII string conversion.
 ;;;
-;;; Entry:  D = The binary value to convert.
-;;;         X = The address of the buffer that holds a 16-bit number.
+;;; Entry:   D = The binary value to convert.
+;;;          X = The address of the buffer that holds a 16-bit number.
 ;;;
 ;;; Exit:  None.
 ;;;

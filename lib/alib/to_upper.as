@@ -2,11 +2,11 @@
 ;;;
 ;;; Convert a character to uppercase.
 ;;;
-;;; Other modules needed: IS_LOWER
+;;; Dependencies: IS_LOWER
 ;;;
-;;; Entry:  B = The character to convert to uppercase
+;;; Entry:   B = The character to convert to uppercase
 ;;;
-;;; Exit:   B = The uppercase version of the character.
+;;; Exit:    B = The uppercase version of the character.
 ;;;
 ;;; All registers are preserved.
 

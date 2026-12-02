@@ -120,12 +120,13 @@ badex@              os9       F$Exit    exit
 
 ;;; MATCHASCR
 ;;;
-;;; Match a key to an command in a pick script and return a pointer to the command entry, if found.
+;;; Match a key to an command in a pick script and return a pointer to the
+;;; command entry, if found.
 ;;;
-;;; Entry:  A = The key to match against.
-;;;         X = The pathlist to the script file.
+;;; Entry:   A = The key to match against.
+;;;          X = The pathlist to the script file.
 ;;;
-;;; Exit:   X = The pointer to the target script line, or 0 if not found.
+;;; Exit:    X = The pointer to the target script line, or 0 if not found.
 ;;;
 ;;; Error:  None.
 
@@ -150,12 +151,12 @@ notfound@       ldx     #$0000
 ;;;
 ;;; Show a pick script menu.
 ;;;
-;;; Entry:  X = The pathlist to the script file.
+;;; Entry:   X = The pathlist to the script file.
 ;;;
 ;;; Exit:   None.
 ;;;
-;;; Error:  B = A non-zero error code.
-;;;        CC = Carry flag set to indicate error.
+;;; Error:   B = A non-zero error code.
+;;;         CC = Carry flag set to indicate error.
 
 SHOWSCRMENU: 	pshs    x,y
 				lda		#READ.

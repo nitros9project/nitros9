@@ -2,17 +2,17 @@
 ;;;
 ;;; Search for a pattern in memory.
 ;;;
-;;; Other modules needed: COMPARE
+;;; Dependencies: COMPARE
 ;;;
-;;; Entry:  X = The address to start searching.
-;;;         U = The address to stop searching.
-;;;         Y = The address of the pattern to search.
-;;;         D = The length of the pattern to search.
+;;; Entry:   X = The address to start searching.
+;;;          U = The address to stop searching.
+;;;          Y = The address of the pattern to search.
+;;;          D = The length of the pattern to search.
 ;;;
 ;;; Set CASEMTCH = 0 for non-case comparison, or -1 for case comparison.
 ;;;
-;;; Exit:   X = The address of the match, if found; otherwise unchanged.
-;;;        CC = Zero bit set if there's a match; otherwize bit is clear.
+;;; Exit:    X = The address of the match, if found; otherwise unchanged.
+;;;         CC = Zero bit set if there's a match; otherwize bit is clear.
 ;;;
 ;;; Registers A, B, Y, and Y are preserved.
 

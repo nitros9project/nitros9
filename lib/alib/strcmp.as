@@ -2,18 +2,21 @@
 ;;;
 ;;; Compare two null-terminated strings.
 ;;;
-;;; Other modules needed: STRNCMP, STRLEN
+;;; Dependencies: STRNCMP, STRLEN
 ;;;
-;;; Entry:  X = The address of the first string.
-;;;         Y = The address of the second string.
+;;; Entry:   X = The address of the first string.
+;;;          Y = The address of the second string.
 ;;;
-;;; Exit:  CC = Zero set if the strings are equal.
-;;;        CC = Carry set and Zero clear if the first string is greater than the second.
-;;;        CC = Carry set and Zero set if the first string is less than the second.
+;;; Exit:   CC = Zero set if the strings are equal.
+;;;         CC = Carry set and Zero clear if the first string is greater than
+;;;              the second.
+;;;         CC = Carry set and Zero set if the first string is less than the
+;;;              second.
 ;;;
 ;;; All registers except CC are preserved.
 ;;;
-;;; This routine first finds the length of both strings and passes the length of the longer one to STRNCMP.
+;;; This routine first finds the length of both strings and passes the length
+;;; of the longer one to STRNCMP.
 
                     section   .text
 

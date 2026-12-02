@@ -2,13 +2,13 @@
 ;;;
 ;;; Copy a number of characters of a null-terminated string.
 ;;;
-;;; Other modules needed: STRNCPY
+;;; Dependencies: STRNCPY
 ;;;
-;;; Entry:  D = The number of characters to copy.
-;;;         X = The address of the string to copy.
-;;;         Y = The address of the location to copy the string to.
+;;; Entry:   D = The number of characters to copy.
+;;;          X = The address of the string to copy.
+;;;          Y = The address of the location to copy the string to.
 ;;;
-;;; Exit:   D = The number of bytes copied.
+;;; Exit:    D = The number of bytes copied.
 ;;;
 ;;; All registers except CC are preserved.
 ;;;

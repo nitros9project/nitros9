@@ -2,9 +2,9 @@
 ;;;
 ;;; Test if a character is a digit from 0-9.
 ;;;
-;;; Entry:  B = The character to test.
+;;; Entry:   B = The character to test.
 ;;;
-;;; Exit:  CC = Zero is 1 if the character is a digit; otherwise, 0.
+;;; Exit:   CC = Zero is 1 if the character is a digit; otherwise, 0.
 ;;;
 
                     section   .text

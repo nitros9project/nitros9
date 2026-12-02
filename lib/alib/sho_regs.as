@@ -2,13 +2,14 @@
 ;;;
 ;;; Display the 6809 registers to the standard error.
 ;;;
-;;; Other modules needed: BIN2HEX, BIN_HEX, PUTS
+;;; Dependencies: BIN2HEX, BIN_HEX, PUTS
 ;;;
 ;;; Entry:  None.
 ;;;
 ;;; Exit:   None.
 ;;;
-;;; The value used for PC is that of the calling routine S is assumed to be 2 greater
+;;; The value used for PC is that of the calling routine S is assumed to be 2
+;;; greater
 ;;; than actual to compensate for the subroutine call.
 
 

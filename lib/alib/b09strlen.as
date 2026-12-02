@@ -1,11 +1,12 @@
 ;;; B09STRLEN
 ;;;
-;;; Find the length of a BASIC09 string which can be terminated by $FF or allocated storage size.
+;;; Find the length of a BASIC09 string which can be terminated by $FF or
+;;; allocated storage size.
 ;;;
-;;; Entry:  X = Start of the string.
-;;;         D = The maximum allocated value.
+;;; Entry:   X = Start of the string.
+;;;          D = The maximum allocated value.
 ;;;
-;;; Exit:   D = The streng length.
+;;; Exit:    D = The streng length.
 ;;;
 ;;; All registers (except CC) are preserved.
 
