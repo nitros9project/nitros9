@@ -343,7 +343,8 @@ V9RevOff
 *   $30 DefColr, $31 Palette, $32 FColor, $33 BColor.
 *   SSFM=3 only: $35 ScaleSw; $40-$4B SetDPtr, RSetDPtr, Point, RPoint, Line, RLine,
 *   LineM, RLineM, Box, RBox, Bar, RBar, $4F FFill, $50 Circle, $51
-*   Ellipse, $52 Arc3P (see V9Draw). $4C-$4E are swallowed as before.
+*   Ellipse, $52 Arc3P (see V9Draw); $29 DfnGPBuf, $2A KilBuf, $2C GetBlk,
+*   $2D PutBlk. $4C-$4E and GPLoad's data are swallowed as before.
 * Private commands (not in the manual; $28, $37, $38, $3B and $3E are
 * unused there), parameters are raw bytes (no +$20 offset):
 *   $1B $28 n          CWArea clears the whole window (n <> 0)
@@ -387,6 +388,14 @@ V9Esc               lda       <VD.NChar,u
                     cmpa      #$3E
                     lbeq      V9RPoke
                   IFEQ    SSFM-3
+                    cmpa      #$29
+                    lbeq      V9Dfn     ; dfngpbuf
+                    cmpa      #$2A
+                    lbeq      V9Kil     ; kilbuf
+                    cmpa      #$2C
+                    lbeq      V9Get     ; getblk
+                    cmpa      #$2D
+                    lbeq      V9Put     ; putblk
                     cmpa      #$35
                     lbeq      V9Scl     ; scalesw
                     cmpa      #$40      ; $40-$52: draw pointer, point, line,
@@ -794,6 +803,70 @@ V9Ar6               leay      OpArc,pcr
                     lbsr      VdpDo
                     lbra      V9SwFin   ; returns E$ICoord if the line was refused
 
+* Get/Put buffers. Parameters two bytes at a time: GRP BFN go to V9.NX and
+* V9.NY, coordinates to V9.GX/GY and V9.Skip; the last pair is still in
+* VD.NChar when the operation runs. Errors come back through V9SwFin.
+* $1B $29 GRP BFN HBL LBL: DfnGPBuf
+V9Dfn               ldb       #2
+                    leax      V9Df1,pcr
+                    lbra      GChar
+V9Df1               ldd       <VD.NChar,u
+                    std       <V9.NX,u
+                    ldb       #2
+                    leax      V9Df2,pcr
+                    lbra      GChar
+V9Df2               leay      OpDfnGP,pcr
+                    bra       V9GpGo
+* $1B $2A GRP BFN: KilBuf (BFN 0: the whole group)
+V9Kil               ldb       #2
+                    leax      V9Kl1,pcr
+                    lbra      GChar
+V9Kl1               leay      OpKilBuf,pcr
+                    bra       V9GpGo
+* $1B $2C GRP BFN HBX LBX HBY LBY HSX LSX HSY LSY: GetBlk
+V9Get               ldb       #2
+                    leax      V9Gt1,pcr
+                    lbra      GChar
+V9Gt1               ldd       <VD.NChar,u
+                    std       <V9.NX,u
+                    ldb       #2
+                    leax      V9Gt2,pcr
+                    lbra      GChar
+V9Gt2               ldd       <VD.NChar,u
+                    std       <V9.GX,u
+                    ldb       #2
+                    leax      V9Gt3,pcr
+                    lbra      GChar
+V9Gt3               ldd       <VD.NChar,u
+                    std       <V9.GY,u
+                    ldb       #2
+                    leax      V9Gt4,pcr
+                    lbra      GChar
+V9Gt4               ldd       <VD.NChar,u
+                    std       <V9.Skip,u
+                    ldb       #2
+                    leax      V9Gt5,pcr
+                    lbra      GChar
+V9Gt5               leay      OpGetBlk,pcr
+                    bra       V9GpGo
+* $1B $2D GRP BFN HBX LBX HBY LBY: PutBlk
+V9Put               ldb       #2
+                    leax      V9Pt1,pcr
+                    lbra      GChar
+V9Pt1               ldd       <VD.NChar,u
+                    std       <V9.NX,u
+                    ldb       #2
+                    leax      V9Pt2,pcr
+                    lbra      GChar
+V9Pt2               ldd       <VD.NChar,u
+                    std       <V9.GX,u
+                    ldb       #2
+                    leax      V9Pt3,pcr
+                    lbra      GChar
+V9Pt3               leay      OpPutBlk,pcr
+V9GpGo              lbsr      VdpDo
+                    lbra      V9SwFin   ; returns the operation's error, if any
+
 * $1B $4F: FFill, flood fill from the draw pointer in the foreground colour
 V9FFill             leay      OpFFill,pcr
                     lbsr      VdpDo
@@ -809,7 +882,7 @@ V9Ci1               ldd       <VD.NChar,u
                     asra
                     rorb                ; cowin draws circles R wide, R/2 high
                     std       <V9.GY,u
-                    bra       V9DrEl
+                    lbra      V9DrEl
 
 * $1B $35 BSW: ScaleSw, 00 = off (window pixels), else on (0-639, 0-191)
 V9Scl               ldb       #1
