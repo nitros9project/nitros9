@@ -396,8 +396,14 @@ WTNext              leax      $02,x
 * unless it was the focused window's interrupt or quit character, which
 * raises its signal instead.  Then poke the focused window's registered
 * reader.  Version-gated like
-* vcon so an absent/floating pico rings no phantom keys.
-WVIRQSvc            pshs      dp
+* vcon so an absent/floating pico rings no phantom keys.  A bus with no
+* pico reads $FF, which fakes RDRF on every interrupt, so the poll then
+* reports the interrupt as not ours and IOMan polls the next device.
+WVIRQSvc            lda       >VID.Stat ; is the pico present?
+                    anda      #VID.VerMsk ; keep only the version bits
+                    cmpa      #VID.Ver1 ; version 1 = live device?
+                    lbne      WVnot     ; no - the interrupt is not ours
+                    pshs      dp
                     tfr       u,d       ; u = the global
                     tfr       a,dp      ; our direct page = the global's page
 WVdrn               lda       >VID.Stat
@@ -487,6 +493,8 @@ WVsig               tst       <GbSigS   ; did the last key send abort/interrupt?
                     puls      u
 WVx                 clrb                ; poll serviced
                     puls      dp,pc
+WVnot               comb                ; not serviced - poll the next device
+                    rts
 
 * WSwitch - A = window 1..7: make it the focused window and display it.
 * WShow - A = window: emit DWShow.  Both preserve B, X, Y, U (via PutB).
