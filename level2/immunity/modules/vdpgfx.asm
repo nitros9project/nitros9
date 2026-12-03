@@ -1315,7 +1315,13 @@ OpPoint
                     ldy       V9.GY,u
                     lbsr      VdpGPos
                     bcs       VdpPt9
-                    leas      -V9CB,s
+                    tst       V9.PatW,u
+                    beq       VdpPt1
+                    ldd       #1        ; a pattern: one pixel of it
+                    std       V9.GX,u
+                    std       V9.GY,u
+                    lbra      VdpQr
+VdpPt1              leas      -V9CB,s
                     ldd       #0
                     std       0,s
                     std       2,s
@@ -1688,6 +1694,8 @@ VdpLs9              leas      4,s
 * (ARG bit 0: the long side is Y) and the directions DIX (bit 2: to the
 * left) and DIY (bit 3: up).
 VdpLineDraw
+                    tst       V9.PatW,u
+                    lbne      VdpQl     ; a pattern: pixel by pixel
                     leas      -V9CB,s
                     ldd       0,x
                     std       4,s       ; dx = x1
@@ -1764,6 +1772,8 @@ VdpCl2              leas      4,s
 * VdpLmmv: fill V9.GX x V9.GY dots at screen pixel X,Y with the foreground
 * colour (LMMV, dot-exact). Preserves X and Y.
 VdpLmmv
+                    tst       V9.PatW,u
+                    lbne      VdpQr     ; a pattern: tiles instead
                     pshs      x,y
                     leas      -V9CB,s
                     ldd       #0
@@ -2148,6 +2158,319 @@ VdpElF5             ldd       32,s
                     addd      #1
                     std       32,s
                     bra       VdpElF2
+
+********************************************************************
+* Pattern ($1B $2E GRP BFN). While a drawing command runs (see V9DoP in
+* ssfm.asm) the buffer's top left 32x8 pixels at most, ANDed with the
+* foreground colour as CoWin does, are kept at X = 0 of the tile lines
+* (VdpTileY: inside FFill's area, which is not in use then), and V9.PatW,
+* V9.PatH give the tile's size (PatW = 0: no pattern). VdpLmmv, OpPoint and
+* VdpLineDraw then copy from the tile, aligned to the screen's pixel grid.
+********************************************************************
+
+* VdpTileY: D = the tile's first line (G4 1016, G6 504)
+VdpTileY
+                    lda       V9.Cols,u
+                    cmpa      #80
+                    beq       VdpTl1
+                    ldd       #1016
+                    rts
+VdpTl1              ldd       #504
+                    rts
+
+* OpPatSel: V9.NX, NY = group, buffer -> the pattern, or E$BadBuf in
+* V9.Err if there is no such buffer
+OpPatSel
+                    lda       V9.NX,u
+                    ldb       V9.NY,u
+                    lbsr      VdpGFind
+                    bcs       VdpQs1
+                    ldd       V9.NX,u
+                    std       V9.PatG,u
+                    rts
+VdpQs1              lda       #E$BadBuf
+                    sta       V9.Err,u
+                    rts
+
+* OpPatOn: prepare the tile for the drawing command about to run. Nothing
+* (PatW = 0) if the buffer has gone. V9.CLop must still be 0.
+*   Stack: 0 tile width, 1.. the buffer's list entry.
+OpPatOn
+                    clr       V9.PatW,u
+                    lda       V9.PatG,u
+                    ldb       V9.PatB,u
+                    lbsr      VdpGFind
+                    lbcs      VdpQo9
+                    leas      -(GP.ESZ+1),s
+                    leay      1,s
+                    lbsr      VdpGRd
+                    ldd       GE.H+1,s
+                    lbeq      VdpQo8
+                    cmpd      #8
+                    bls       VdpQo1
+                    ldd       #8
+VdpQo1              stb       V9.PatH,u
+                    ldd       GE.W+1,s
+                    lbeq      VdpQo8
+                    cmpd      #32
+                    bls       VdpQo2
+                    ldd       #32
+VdpQo2              stb       0,s
+                    clra                ; copy the tile: LMMM, IMP
+                    ldb       V9.PatH,u
+                    pshs      d         ; ny
+                    ldb       2,s
+                    pshs      d         ; nx
+                    lbsr      VdpTileY
+                    pshs      d         ; dy
+                    ldd       #0
+                    pshs      d         ; dx
+                    ldd       GE.LINE+1+8,s
+                    pshs      d         ; sy
+                    ldd       #0
+                    pshs      d         ; sx
+                    lbsr      VdpLmmm
+                    leas      12,s
+                    ldd       V9.GX,u   ; AND it with the foreground colour
+                    pshs      d
+                    ldd       V9.GY,u
+                    pshs      d
+                    clra
+                    ldb       4,s
+                    std       V9.GX,u
+                    ldb       V9.PatH,u
+                    std       V9.GY,u
+                    lbsr      VdpTileY
+                    tfr       d,y
+                    ldx       #0
+                    lda       #1        ; LMMV with AND
+                    sta       V9.CLop,u
+                    lbsr      VdpLmmv
+                    clr       V9.CLop,u
+                    puls      d
+                    std       V9.GY,u
+                    puls      d
+                    std       V9.GX,u
+                    lda       0,s
+                    sta       V9.PatW,u ; patterned from now on
+VdpQo8              leas      GP.ESZ+1,s
+VdpQo9              rts
+
+* VdpRm: D mod X (X = 1..255). Preserves X and Y.
+*   Stack: 0 bit counter, 1 value
+VdpRm
+                    pshs      d
+                    lda       #16
+                    pshs      a
+                    ldd       #0
+VdpRm1              asl       2,s
+                    rol       1,s
+                    rolb
+                    rola
+                    pshs      x
+                    cmpd      ,s++
+                    blo       VdpRm2
+                    pshs      x
+                    subd      ,s++
+VdpRm2              dec       0,s
+                    bne       VdpRm1
+                    leas      3,s
+                    rts
+
+* VdpQr: VdpLmmv with the pattern: V9.GX x V9.GY at screen pixel X,Y,
+* copied from the tile (LMMM with the LSet operation) in pieces that line
+* up with the tile grid. Preserves X and Y.
+*   Stack: 0 x, 2 y, 4 x end, 6 y end, 8 tile column of the first x,
+*   10 tile row, 12 piece height, 14 tile line, 16 tile column, 18 piece
+*   width; X at 20, Y at 22.
+VdpQr
+                    pshs      x,y
+                    leas      -20,s
+                    ldd       V9.GX,u
+                    lbeq      VdpQr9
+                    ldd       V9.GY,u
+                    lbeq      VdpQr9
+                    tfr       x,d
+                    addd      V9.GX,u
+                    std       4,s
+                    tfr       y,d
+                    addd      V9.GY,u
+                    std       6,s
+                    sty       2,s
+                    ldb       V9.PatW,u
+                    clra
+                    tfr       d,x
+                    ldd       20,s
+                    lbsr      VdpRm
+                    std       8,s
+                    ldb       V9.PatH,u
+                    clra
+                    tfr       d,x
+                    ldd       22,s
+                    lbsr      VdpRm
+                    std       10,s
+                    lbsr      VdpTileY
+                    std       14,s
+VdpQr1              ldd       2,s       ; each band of rows
+                    cmpd      6,s
+                    lbhs      VdpQr9
+                    ldb       V9.PatH,u
+                    clra
+                    subd      10,s
+                    std       12,s
+                    ldd       6,s
+                    subd      2,s
+                    cmpd      12,s
+                    bhs       VdpQr2
+                    std       12,s
+VdpQr2              ldd       20,s
+                    std       0,s
+                    ldd       8,s
+                    std       16,s
+VdpQr3              ldd       0,s       ; each piece of the band
+                    cmpd      4,s
+                    bhs       VdpQr5
+                    ldb       V9.PatW,u
+                    clra
+                    subd      16,s
+                    std       18,s
+                    ldd       4,s
+                    subd      0,s
+                    cmpd      18,s
+                    bhs       VdpQr4
+                    std       18,s
+VdpQr4              ldd       12,s
+                    pshs      d         ; ny
+                    ldd       20,s
+                    pshs      d         ; nx (18 + 2)
+                    ldd       6,s
+                    pshs      d         ; dy (2 + 4)
+                    ldd       6,s
+                    pshs      d         ; dx (0 + 6)
+                    ldd       22,s      ; sy = tile line + tile row (14 + 8)
+                    addd      18,s      ; (10 + 8)
+                    pshs      d
+                    ldd       26,s
+                    pshs      d         ; sx (16 + 10)
+                    lbsr      VdpLmmm
+                    leas      12,s
+                    ldd       0,s
+                    addd      18,s
+                    std       0,s
+                    ldd       #0
+                    std       16,s
+                    bra       VdpQr3
+VdpQr5              ldd       2,s
+                    addd      12,s
+                    std       2,s
+                    ldd       #0
+                    std       10,s
+                    lbra      VdpQr1
+VdpQr9              leas      20,s
+                    puls      x,y,pc
+
+* VdpQl: VdpLineDraw with the pattern. X = {x1,y1,x2,y2} in pixels.
+* Horizontal and vertical lines are rectangles (VdpQr), others are drawn
+* a pixel at a time (Bresenham). V9.GX and V9.GY are kept.
+*   Stack: 0 x, 2 y, 4 |dx|, 6 |dy|, 8 error, 10 x step, 11 y step,
+*   12 x2, 14 y2; 16 the saved V9.GY, 18 V9.GX.
+VdpQl
+                    ldd       V9.GX,u
+                    pshs      d
+                    ldd       V9.GY,u
+                    pshs      d
+                    leas      -16,s
+                    ldd       0,x
+                    std       0,s
+                    ldd       2,x
+                    std       2,s
+                    ldd       4,x
+                    std       12,s
+                    ldd       6,x
+                    std       14,s
+                    lda       #1
+                    sta       10,s
+                    sta       11,s
+                    ldd       12,s
+                    subd      0,s
+                    bpl       VdpQl1
+                    coma
+                    comb
+                    addd      #1
+                    neg       10,s
+VdpQl1              std       4,s
+                    ldd       14,s
+                    subd      2,s
+                    bpl       VdpQl2
+                    coma
+                    comb
+                    addd      #1
+                    neg       11,s
+VdpQl2              std       6,s
+                    ldd       4,s
+                    beq       VdpQl7    ; vertical
+                    ldd       6,s
+                    beq       VdpQl7    ; horizontal
+                    ldd       4,s
+                    subd      6,s
+                    std       8,s       ; error = dx - dy
+VdpQl3              ldx       0,s       ; the pixel
+                    ldy       2,s
+                    ldd       #1
+                    std       V9.GX,u
+                    std       V9.GY,u
+                    lbsr      VdpQr
+                    ldd       0,s
+                    cmpd      12,s
+                    bne       VdpQl4
+                    ldd       2,s
+                    cmpd      14,s
+                    beq       VdpQl9    ; the last one
+VdpQl4              ldd       8,s       ; e2 = 2 * error
+                    aslb
+                    rola
+                    pshs      d         ; (2 pushed)
+                    addd      8,s       ; e2 + dy > 0: a step in X
+                    ble       VdpQl5
+                    ldd       10,s
+                    subd      8,s
+                    std       10,s
+                    ldb       12,s
+                    sex
+                    addd      2,s
+                    std       2,s
+VdpQl5              puls      d
+                    cmpd      4,s       ; e2 < dx: a step in Y
+                    bge       VdpQl3
+                    ldd       8,s
+                    addd      4,s
+                    std       8,s
+                    ldb       11,s
+                    sex
+                    addd      2,s
+                    std       2,s
+                    bra       VdpQl3
+VdpQl7              ldx       0,s       ; a rectangle from the smaller ends
+                    tst       10,s
+                    bpl       VdpQl8
+                    ldx       12,s
+VdpQl8              ldy       2,s
+                    tst       11,s
+                    bpl       VdpQl8a
+                    ldy       14,s
+VdpQl8a             ldd       4,s
+                    addd      #1
+                    std       V9.GX,u
+                    ldd       6,s
+                    addd      #1
+                    std       V9.GY,u
+                    lbsr      VdpQr
+VdpQl9              leas      16,s
+                    puls      d
+                    std       V9.GY,u
+                    puls      d
+                    std       V9.GX,u
+                    rts
 
 * OpEllFill: filled ellipse ($1B $53 FCircle, $1B $54 FEllipse), the same
 * shape as OpEllipse's outline.
@@ -3191,10 +3514,18 @@ OpGPHead
                     ldd       #0
                     std       V9.GX,u
                     std       V9.Skip,u ; thrown away unless all goes well
+                    clr       46,s      ; 1 = a standard pattern group (203-205)
+                    clr       47,s
                     lda       V9.NX,u
                     lbeq      VdpGhBB
                     cmpa      #200
-                    lbhs      VdpGh99   ; system groups: thrown away
+                    blo       VdpGhG
+                    cmpa      #203      ; stdpats_2/_4/_16 are kept (Pattern),
+                    lblo      VdpGh99   ; the other system groups (fonts,
+                    cmpa      #205      ; pointers) are thrown away
+                    lbhi      VdpGh99
+                    inc       46,s
+VdpGhG
                     ldb       V9.NY,u
                     lbeq      VdpGhBB
                     lda       V9.NW,u   ; sty -> bits per pixel, units per pixel
@@ -3222,6 +3553,10 @@ VdpGh3              stb       22,s
                     lbeq      VdpGhIA
                     cmpd      #$3FFF
                     lbhi      VdpGhIA
+                    lbsr      VdpBpp    ; the bits per pixel the length implies
+                    ldd       16,s
+                    tst       46,s
+                    lbne      VdpGh5    ; pattern groups: 1:1, as the tile is used
                     ldd       16,s      ; width = HSX*units * 6*columns / 640
                     tst       23,s
                     lsr       23,s
@@ -3360,6 +3695,61 @@ VdpGhX              sta       V9.Err,u
                     leas      GL.SIZE,s
                     rts
 
+* VdpBpp: OpGPHead's STY gives the bits per pixel (22,s of the caller) and
+* the units per pixel (23,s). The standard files (stdpats_16 ...) say STY 5
+* for every kind, so when the length HBL does not match that, the bits per
+* pixel are taken from it: 4 (with 320-wide units), 2 or 1. Only checked
+* when a row is under 256 bytes and HSY under 256.
+*   Caller's frame here at +2: HSX 18,s, HSY 20,s, HBL 22,s, bpp 24,s.
+VdpBpp
+                    ldd       20,s      ; HSY
+                    tsta
+                    bne       VdpBp9
+                    lda       24,s      ; the type's own first
+                    bsr       VdpBpT
+                    beq       VdpBp9
+                    lda       #4
+                    bsr       VdpBpT
+                    bne       VdpBp2
+                    ldd       #$0402    ; 4 bits, 320-wide units
+                    bra       VdpBp8
+VdpBp2              lda       #2
+                    bsr       VdpBpT
+                    bne       VdpBp3
+                    lda       #2
+                    ldb       25,s
+                    bra       VdpBp8
+VdpBp3              lda       #1
+                    bsr       VdpBpT
+                    bne       VdpBp9
+                    ldd       #$0101
+VdpBp8              std       24,s
+VdpBp9              rts
+* VdpBpT: A = bits per pixel -> Z set if (HSX*A+7)/8 * HSY = HBL
+*   (here HSX 20,s, HSY 22,s, HBL 24,s)
+VdpBpT
+                    pshs      a         ; HSX 21,s HSY 23,s HBL 25,s
+                    ldd       21,s
+VdpBpT1             lsr       ,s
+                    beq       VdpBpT2
+                    aslb
+                    rola
+                    bra       VdpBpT1
+VdpBpT2             leas      1,s
+                    addd      #7
+                    lsra
+                    rorb
+                    lsra
+                    rorb
+                    lsra
+                    rorb
+                    tsta
+                    bne       VdpBpT9   ; 256 bytes or more: no (Z clear)
+                    lda       23,s
+                    mul
+                    cmpd      24,s
+VdpBpT9             rts
+
 * OpGPData: store the byte (or two, if two more are expected) in
 * VD.NChar/VD.NChr2 in the staging area.
 OpGPData
@@ -3475,6 +3865,22 @@ VdpGc2c             lsra
                     bne       VdpGc2c
 VdpGc3a             leas      2,s
 VdpGc3              anda      33,s      ; the pixel's colour
+                    tst       14,s      ; a pattern group: 1 and 2 bit pixels
+                    beq       VdpGc3c   ; become masks (CoWin ANDs the pattern
+                    ldb       1,s       ; with the colour)
+                    cmpb      #4
+                    beq       VdpGc3c
+                    cmpb      #1
+                    bne       VdpGc3b
+                    tsta
+                    beq       VdpGc3c
+                    lda       #$0F      ; 1 bit: set = all four bits
+                    bra       VdpGc3c
+VdpGc3b             pshs      a         ; 2 bits: v becomes v*5 (3 -> 15)
+                    lsla
+                    lsla
+                    ora       ,s+
+VdpGc3c
                     ldb       19,s      ; target column even or odd?
                     bitb      #1
                     bne       VdpGc4
