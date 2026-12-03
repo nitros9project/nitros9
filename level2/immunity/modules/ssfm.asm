@@ -60,6 +60,8 @@ V9.NY               equ       VD.Palet+12
 V9.NW               equ       VD.Palet+13
 V9.NH               equ       VD.Palet+14
 V9.Err              equ       VD.PlFlg  error code to return with the last byte of a command
+V9.Lop              equ       VD.SType  SSFM=3: LSet, logical operation 0-3 (V9958 IMP, AND, OR, EOR)
+V9.CLop             equ       VD.Palet+15 ... applied to the drawing being done (0 otherwise)
 V9.WX               equ       VD.SBAdd  current window (device window or top overlay):
 V9.WY               equ       VD.SBAdd+1 column, row, width, height
 V9.WW               equ       VD.AGBuf
@@ -343,7 +345,7 @@ V9RevOff
 *   $30 DefColr, $31 Palette, $32 FColor, $33 BColor.
 *   SSFM=3 only: $35 ScaleSw; $40-$4B SetDPtr, RSetDPtr, Point, RPoint, Line, RLine,
 *   LineM, RLineM, Box, RBox, Bar, RBar, $4F FFill, $50 Circle, $51
-*   Ellipse, $52 Arc3P, $53 FCircle, $54 FEllipse (see V9Draw); $29 DfnGPBuf, $2A KilBuf, $2B GPLoad,
+*   Ellipse, $52 Arc3P, $53 FCircle, $54 FEllipse (see V9Draw); $2F LSet; $29 DfnGPBuf, $2A KilBuf, $2B GPLoad,
 *   $2C GetBlk, $2D PutBlk. $4C-$4E are swallowed as before.
 * Private commands (not in the manual; $28, $37, $38, $3B and $3E are
 * unused there), parameters are raw bytes (no +$20 offset):
@@ -398,6 +400,8 @@ V9Esc               lda       <VD.NChar,u
                     lbeq      V9Put     ; putblk
                     cmpa      #$35
                     lbeq      V9Scl     ; scalesw
+                    cmpa      #$2F
+                    lbeq      V9LSet    ; lset
                     cmpa      #$40      ; $40-$52: draw pointer, point, line,
                     blo       V9Ec1     ; box, bar, fill, circle, ellipse, arc
                     cmpa      #$54      ; ($53, $54: filled circle, ellipse)
@@ -803,7 +807,7 @@ V9Dr3               std       <V9.GY,u
                     cmpa      #$48
                     bhs       V9DrRc    ; box or Bar
                     leay      OpLine,pcr ; line or LineM
-                    lbsr      VdpDo     ; (preserves A)
+                    lbsr      V9DoL     ; (preserves A)
                     cmpa      #$46
                     bne       V9DrEnd   ; line: the pointer stays
 V9DrSet             ldd       <V9.GX,u
@@ -813,19 +817,19 @@ V9DrSet             ldd       <V9.GX,u
 V9DrEnd             clrb
                     rts
 V9DrPt              leay      OpPoint,pcr
-                    lbsr      VdpDo
+                    lbsr      V9DoL
                     clrb
                     rts
 V9DrRc              leay      OpRect,pcr ; a = $48 box, $4A bar
-                    lbsr      VdpDo
+                    lbsr      V9DoL
                     clrb
                     rts
 V9DrEl              leay      OpEllipse,pcr
-                    lbsr      VdpDo
+                    lbsr      V9DoL
                     clrb
                     rts
 V9DrFE              leay      OpEllFill,pcr
-                    lbsr      VdpDo
+                    lbsr      V9DoL
                     clrb
                     rts
 
@@ -862,7 +866,7 @@ V9Ar5               ldd       <VD.NChar,u
                     leax      V9Ar6,pcr
                     lbra      GChar
 V9Ar6               leay      OpArc,pcr
-                    lbsr      VdpDo
+                    lbsr      V9DoL
                     lbra      V9SwFin   ; returns E$ICoord if the line was refused
 
 * Get/Put buffers. Parameters two bytes at a time: GRP BFN go to V9.NX and
@@ -878,7 +882,7 @@ V9Df1               ldd       <VD.NChar,u
                     leax      V9Df2,pcr
                     lbra      GChar
 V9Df2               leay      OpDfnGP,pcr
-                    bra       V9GpGo
+                    lbra      V9GpGo
 * $1B $2A GRP BFN: KilBuf (BFN 0: the whole group)
 V9Kil               ldb       #2
                     leax      V9Kl1,pcr
@@ -926,8 +930,30 @@ V9Pt2               ldd       <VD.NChar,u
                     leax      V9Pt3,pcr
                     lbra      GChar
 V9Pt3               leay      OpPutBlk,pcr
+                    lbsr      V9DoL     ; PutBlk follows LSet too
+                    lbra      V9SwFin
 V9GpGo              lbsr      VdpDo
                     lbra      V9SwFin   ; returns the operation's error, if any
+
+* V9DoL: VdpDo for a drawing command, with the LSet logical operation
+* (V9.CLop is 0 for everything else: text, FFill, GetBlk, GPLoad).
+* Preserves A.
+V9DoL               ldb       <V9.Lop,u
+                    stb       <V9.CLop,u
+                    lbsr      VdpDo
+                    clr       <V9.CLop,u
+                    rts
+
+* $1B $2F LOP: LSet, 0 = store, 1 = AND, 2 = OR, 3 = XOR (only the low
+* two bits are used)
+V9LSet              ldb       #1
+                    leax      V9Ls1,pcr
+                    lbra      GChar
+V9Ls1               lda       <VD.NChar,u
+                    anda      #3
+                    sta       <V9.Lop,u
+                    clrb
+                    rts
 
 * $1B $4F: FFill, flood fill from the draw pointer in the foreground colour
 V9FFill             leay      OpFFill,pcr
