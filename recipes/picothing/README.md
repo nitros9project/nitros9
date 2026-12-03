@@ -148,7 +148,7 @@ only. The software is:
   with `rlink`.
 - **Kermit** — OS-9 Kermit 21.5, public-domain file transfer over a serial
   line, from the same `nitros9-apps` checkout: ready to run in `/CMDS`
-  (cross-built with c3), with its source, manual and `Read.Me` in
+  (cross-built with c3), with its source, manual and release notes in
   `/SRC/KERMIT`; `man kermit` shows the manual. On the console, run
   `kermit -r` or `kermit -s file` and drive the transfer from the terminal's
   own Kermit; `kermit -l /n1 ...` uses a DriveWire virtual serial channel
