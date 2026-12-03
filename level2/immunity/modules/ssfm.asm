@@ -343,7 +343,7 @@ V9RevOff
 *   $30 DefColr, $31 Palette, $32 FColor, $33 BColor.
 *   SSFM=3 only: $35 ScaleSw; $40-$4B SetDPtr, RSetDPtr, Point, RPoint, Line, RLine,
 *   LineM, RLineM, Box, RBox, Bar, RBar, $4F FFill, $50 Circle, $51
-*   Ellipse, $52 Arc3P (see V9Draw); $29 DfnGPBuf, $2A KilBuf, $2B GPLoad,
+*   Ellipse, $52 Arc3P, $53 FCircle, $54 FEllipse (see V9Draw); $29 DfnGPBuf, $2A KilBuf, $2B GPLoad,
 *   $2C GetBlk, $2D PutBlk. $4C-$4E are swallowed as before.
 * Private commands (not in the manual; $28, $37, $38, $3B and $3E are
 * unused there), parameters are raw bytes (no +$20 offset):
@@ -400,7 +400,7 @@ V9Esc               lda       <VD.NChar,u
                     lbeq      V9Scl     ; scalesw
                     cmpa      #$40      ; $40-$52: draw pointer, point, line,
                     blo       V9Ec1     ; box, bar, fill, circle, ellipse, arc
-                    cmpa      #$52
+                    cmpa      #$54      ; ($53, $54: filled circle, ellipse)
                     lbls      V9Draw
 V9Ec1
                   ENDC
@@ -747,7 +747,11 @@ V9GpLen             clr       <V9.St,u
 * RLine, RLineM, RBox, RBar) take signed offsets from the draw pointer
 * instead. Only SetDPtr and LineM move the draw pointer (LineM to the end
 * point); Line, Box and Bar leave it where it was.
-V9Draw              cmpa      #$52
+V9Draw              cmpa      #$53
+                    lbeq      V9FCirc   ; filled circle: two parameter bytes
+                    cmpa      #$54
+                    beq       V9DrA     ; filled ellipse: four bytes
+                    cmpa      #$52
                     lbeq      V9Arc     ; arc3p: twelve parameter bytes
                     cmpa      #$50
                     lbeq      V9Circ    ; circle has two parameter bytes
@@ -794,6 +798,8 @@ V9Dr3               std       <V9.GY,u
                     beq       V9DrPt    ; point
                     cmpa      #$50
                     beq       V9DrEl    ; ellipse (radii in V9.GX, V9.GY)
+                    cmpa      #$54
+                    beq       V9DrFE    ; filled ellipse
                     cmpa      #$48
                     bhs       V9DrRc    ; box or Bar
                     leay      OpLine,pcr ; line or LineM
@@ -815,6 +821,10 @@ V9DrRc              leay      OpRect,pcr ; a = $48 box, $4A bar
                     clrb
                     rts
 V9DrEl              leay      OpEllipse,pcr
+                    lbsr      VdpDo
+                    clrb
+                    rts
+V9DrFE              leay      OpEllFill,pcr
                     lbsr      VdpDo
                     clrb
                     rts
@@ -935,6 +945,17 @@ V9Ci1               ldd       <VD.NChar,u
                     rorb                ; cowin draws circles R wide, R/2 high
                     std       <V9.GY,u
                     lbra      V9DrEl
+
+* $1B $53 HBR LBR: filled circle around the draw pointer (R wide, R/2 high)
+V9FCirc             ldb       #2
+                    leax      V9Fc1,pcr
+                    lbra      GChar
+V9Fc1               ldd       <VD.NChar,u
+                    std       <V9.GX,u
+                    asra
+                    rorb
+                    std       <V9.GY,u
+                    lbra      V9DrFE
 
 * $1B $35 BSW: ScaleSw, 00 = off (window pixels), else on (0-639, 0-191)
 V9Scl               ldb       #1

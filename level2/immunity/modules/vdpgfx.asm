@@ -1947,6 +1947,8 @@ VdpEl2              leay      VdpSin,pcr
                     lbsr      VdpMulDiv
                     std       6,s       ; oy = ry*sin
                     clr       9,s
+                    tst       V9.ArcOn,u
+                    lbmi      VdpElF    ; filled: rows instead of sides
 VdpEl3              ldd       18,s      ; the side in this quadrant
                     addd      0,s
                     std       10,s
@@ -2062,7 +2064,7 @@ VdpEl4              ldd       2,s       ; after quadrants 1 and 3: flip Y
 VdpEl5              lda       9,s
                     cmpa      #4
                     lblo      VdpEl3    ; (after 4 flips the signs are back)
-                    ldd       4,s
+VdpEl6              ldd       4,s
                     std       0,s       ; point k becomes the previous one
                     ldd       6,s
                     std       2,s
@@ -2072,6 +2074,79 @@ VdpEl5              lda       9,s
                     lbls      VdpEl2
                     leas      EL.SIZE,s
 VdpEl9              rts
+
+* VdpElF: filled ellipse, the rows between the previous point (0,s 2,s) and
+* point k (4,s 6,s) of the first quadrant: for each row y the half width x
+* is read off that side, and the row from centre-x to centre+x is drawn at
+* centre+y and centre-y. Point k's row is drawn now, the previous point's
+* row was drawn with the side before (k = 1 starts at row 0).
+*   Stack (OpEllipse's): 24 pa (previous ox), 26 qa (ox), 28 pb (previous
+*   oy), 30 qb (oy), 32 y, as VdpIntp wants them; 0 and 2 keep the row's
+*   ends while it is drawn twice (they are reloaded at VdpEl6).
+VdpElF              ldd       0,s
+                    std       24,s
+                    ldd       4,s
+                    std       26,s
+                    ldd       2,s
+                    std       28,s
+                    ldd       6,s
+                    std       30,s
+                    ldb       8,s
+                    cmpb      #1
+                    beq       VdpElF0   ; k = 1: from row 0
+                    ldd       2,s       ; else from the row after the previous point
+                    addd      #1
+                    bra       VdpElF1
+VdpElF0             ldd       #0
+VdpElF1             std       32,s
+VdpElF2             ldd       32,s
+                    cmpd      6,s
+                    lbgt      VdpEl6    ; side done
+                    ldd       30,s
+                    cmpd      28,s
+                    bne       VdpElF3
+                    ldd       24,s      ; flat side: the wider end
+                    bra       VdpElF4
+VdpElF3             leay      24,s
+                    lbsr      VdpIntp   ; half width at row y
+VdpElF4             std       14,s
+                    ldd       18,s
+                    subd      14,s
+                    std       10,s      ; x1
+                    std       0,s
+                    ldd       18,s
+                    addd      14,s
+                    std       14,s      ; x2
+                    std       2,s
+                    ldd       20,s
+                    addd      32,s
+                    std       12,s
+                    std       16,s
+                    leax      10,s
+                    lbsr      VdpLineS  ; the row below the centre
+                    ldd       32,s
+                    beq       VdpElF5   ; row 0 only once
+                    ldd       0,s
+                    std       10,s
+                    ldd       2,s
+                    std       14,s
+                    ldd       20,s
+                    subd      32,s
+                    std       12,s
+                    std       16,s
+                    leax      10,s
+                    lbsr      VdpLineS  ; the row above the centre
+VdpElF5             ldd       32,s
+                    addd      #1
+                    std       32,s
+                    bra       VdpElF2
+
+* OpEllFill: filled ellipse ($1B $53 FCircle, $1B $54 FEllipse), the same
+* shape as OpEllipse's outline.
+OpEllFill
+                    lda       #$80
+                    sta       V9.ArcOn,u
+                    lbra      VdpElGo
 
 * VdpSMul: D * X (signed 16 bits) -> the 32-bit signed product at Y (big
 * endian). Preserves X and Y.
