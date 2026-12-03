@@ -172,7 +172,7 @@ AR_SRC = $(COCOC_SRC)/Source/Archiver/AR
 ED_DIR = $(NITROS9_APPS_DIR)/ed
 ED = $(ED_DIR)/ed
 ED_INPUTS = $(call files,$(ED_DIR)/*.[ch]) $(ED_DIR)/Makefile
-ED_SRC_INPUTS = $(call files,$(ED_DIR)/*.[ch]) $(ED_DIR)/README \
+ED_SRC_INPUTS = $(call files,$(ED_DIR)/*.[ch]) $(ED_DIR)/README.md \
                 $(ED_DIR)/compile $(ED_DIR)/makelib $(ED_DIR)/makeed
 
 $(ED): $(ED_INPUTS)
@@ -216,15 +216,15 @@ RECIPE_DEPS += $(MROFF_CMDS) $(MROFF_INPUTS) $(MROFF_PAGES) \
                $(MROFF_DIR)/mroff/mroff.mdoc
 
 # OS-9 Kermit, from the nitros9-apps checkout, is cross-built with c3 and goes
-# in CMDS.  Its source goes in SRC/KERMIT with its documentation and Read.Me,
-# which asks that they travel together, and its os9.mak as the makefile that
-# builds it on the target against KLibc.  Its manual also goes in TEXT/DOCS as
-# kermit.docs, where man finds it.
+# in CMDS.  Its source goes in SRC/KERMIT with its documentation and release
+# notes, which ask that they travel together, and its os9.mak as the makefile
+# that builds it on the target against KLibc.  Its manual also goes in
+# TEXT/DOCS as kermit.docs, where man finds it.
 KERMIT_DIR = $(NITROS9_APPS_DIR)/kermit
 KERMIT = $(KERMIT_DIR)/kermit
 KERMIT_INPUTS = $(call files,$(KERMIT_DIR)/*.[ch]) $(KERMIT_DIR)/Makefile \
                 $(KERMIT_DIR)/os9.mak $(KERMIT_DIR)/kermit.doc \
-                $(KERMIT_DIR)/Read.Me
+                $(KERMIT_DIR)/ARCHIVE-NOTES.md
 
 $(KERMIT): $(KERMIT_INPUTS)
 	$(MAKE) -C $(KERMIT_DIR) --no-print-directory NITROS9DIR=$(NITROS9DIR) kermit
@@ -253,7 +253,7 @@ UEMACS_SRC = $(NITROS9_APPS_DIR)/uemacs
 # Only the sources and documents: a host build of the checkout leaves objects
 # named .r, which the target's make would take as up to date and then fail to
 # link.
-UEMACS_INPUTS = $(call files,$(UEMACS_SRC)/*.[ch]) $(UEMACS_SRC)/README \
+UEMACS_INPUTS = $(call files,$(UEMACS_SRC)/*.[ch]) $(UEMACS_SRC)/README.md \
                 $(UEMACS_SRC)/uemacs.doc $(UEMACS_SRC)/uemacs.hlp
 
 # The C compiler ships as its own OS-9 disk; dsave its CMDS, LIB, DEFS and
@@ -371,7 +371,7 @@ define RECIPE_INSTALL
 	$(OS9ATTR_EXEC) $(1),CMDS/kermit
 	$(MAKDIR) $(1),SRC/KERMIT
 	@for f in $(call files,$(KERMIT_DIR)/*.[ch]) $(KERMIT_DIR)/kermit.doc \
-		  $(KERMIT_DIR)/Read.Me; do \
+		  $(KERMIT_DIR)/ARCHIVE-NOTES.md; do \
 		$(CPL) "$$f" "$(1),SRC/KERMIT/$$(basename "$$f")" && \
 		$(OS9ATTR_TEXT) "$(1),SRC/KERMIT/$$(basename "$$f")" || exit 1; \
 	done
@@ -400,7 +400,7 @@ define RECIPE_INSTALL
 		$(OS9ATTR_TEXT) "$(1),DEFS/$$(basename "$$h")" || exit 1; \
 	done
 	$(MAKDIR) $(1),SRC/UEMACS
-	@for f in $(call files,$(UEMACS_SRC)/*.[ch]) $(UEMACS_SRC)/README $(UEMACS_SRC)/uemacs.doc \
+	@for f in $(call files,$(UEMACS_SRC)/*.[ch]) $(UEMACS_SRC)/README.md $(UEMACS_SRC)/uemacs.doc \
 		$(UEMACS_SRC)/uemacs.hlp; do \
 		n=$$(basename "$$f"); \
 		case "$$n" in ueansi.c|uecoco.c) continue ;; esac; \
