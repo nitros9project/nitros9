@@ -1327,6 +1327,7 @@ OpPoint
                     sta       12,s
                     clr       13,s
                     lda       #$50      ; pset
+                    ora       V9.CLop,u ; with the LSet operation
                     sta       14,s
                     leax      ,s
                     lbsr      VdpExec
@@ -1732,6 +1733,7 @@ VdpLd5              ldd       #0
                     lbsr      VdpFg
                     sta       12,s
                     lda       #$70      ; line
+                    ora       V9.CLop,u ; with the LSet operation
                     sta       14,s
                     leax      ,s
                     lbsr      VdpExec
@@ -1779,6 +1781,7 @@ VdpLmmv
                     sta       12,s
                     clr       13,s
                     lda       #$80      ; lmmv, logical operation IMP
+                    ora       V9.CLop,u ; or LSet's (Box, Bar)
                     sta       14,s
                     leax      ,s
                     lbsr      VdpExec
@@ -1831,35 +1834,40 @@ VdpRc4              addd      #1
                     leas      5,s
                     cmpa      #$4A
                     lbeq      VdpLmmv   ; bar: one filled rectangle
-                    ldd       V9.GY,u   ; box: four edges
-                    pshs      d
+                    ldd       V9.GY,u   ; box: four edges that do not
+                    pshs      d         ; overlap (so XOR leaves the corners)
                     ldd       V9.GX,u
                     pshs      d         ; 0,s width  2,s height
                     ldd       #1
                     std       V9.GY,u
                     lbsr      VdpLmmv   ; top
                     ldd       2,s
+                    cmpd      #2
+                    blo       VdpRc7    ; one line high: that was all
+                    pshs      y
+                    tfr       y,d
+                    addd      4,s
+                    subd      #1
+                    tfr       d,y
+                    lbsr      VdpLmmv   ; bottom
+                    puls      y
+                    ldd       2,s
+                    subd      #2
+                    beq       VdpRc7    ; two lines high: no sides
                     std       V9.GY,u
+                    leay      1,y
                     ldd       #1
                     std       V9.GX,u
                     lbsr      VdpLmmv   ; left
-                    pshs      x
+                    ldd       0,s
+                    cmpd      #2
+                    blo       VdpRc7    ; one pixel wide: no right side
                     tfr       x,d
-                    addd      2,s
+                    addd      0,s
                     subd      #1
                     tfr       d,x
                     lbsr      VdpLmmv   ; right
-                    puls      x
-                    tfr       y,d
-                    addd      2,s
-                    subd      #1
-                    tfr       d,y
-                    ldd       0,s
-                    std       V9.GX,u
-                    ldd       #1
-                    std       V9.GY,u
-                    lbsr      VdpLmmv   ; bottom
-                    leas      4,s
+VdpRc7              leas      4,s
                     rts
 VdpRc8              leas      4,s
 VdpRc9              leas      1,s
@@ -2835,6 +2843,7 @@ VdpLmmm
                     clr       12,s
                     clr       13,s
                     lda       #$90      ; lmmm, logical operation IMP
+                    ora       V9.CLop,u ; or LSet's (PutBlk)
                     sta       14,s
                     leax      ,s
                     lbsr      VdpExec
