@@ -185,10 +185,10 @@ holds 64 modules, so it has only `/I0`, `/I1`, `/J0` and `/J1`, and the
 DriveWire channels are not in the bootfile as they are on Level 2; `load`
 them from `/DD/Modules`.
 
-The full payload uses about 2 MB of partition 0, so there is ample room to
-add more software. These recipes need the `nitros9-languages` checkout
-beside the NitrOS-9 tree (override `LANGUAGES` for another layout); CI
-provides it, so the mega images are part of the routine CI build.
+The system and payload use about 6.5 MB of partition 0, so there is ample
+room to add more software. These recipes need the `nitros9-languages`
+checkout beside the NitrOS-9 tree (override `LANGUAGES` for another layout);
+CI provides it, so the mega images are part of the routine CI build.
 
 ```sh
 cd l2_mega
