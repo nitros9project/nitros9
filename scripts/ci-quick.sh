@@ -54,7 +54,7 @@ done
 # Native kernel contract probes are also assembled on every push (runtime is
 # part of the heavier module-group suite on both Level Two CPU variants).
 for cpu in 6809 6309; do
-    for program in kerncheck sigcheck sigchild sigscope; do
+    for program in kerncheck sigcheck sigchild sigscope screencheck; do
         target="$scratch/kernel-contract-$cpu/$program"
         make -C recipes/coco3/module_group_mame_test CPU="$cpu" \
             MODDIR="$scratch/kernel-contract-$cpu" "$target"

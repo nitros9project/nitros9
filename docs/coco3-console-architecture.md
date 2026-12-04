@@ -164,3 +164,72 @@ Design implications that follow directly from this architecture:
 - **Screen switching (CLEAR)** still lives in `vtio_picothing`: it tells the
   Video Pico which screen to scan out (a `Select`-style message), exactly as VTIO
   repoints the GIME today.
+
+## Application-screen ownership and release
+
+`SS.AScrn` allocates from three application-screen descriptors shared by a
+VTIO device. The first successful allocation claims that descriptor set for
+its caller. A different PID gets `E$DevBsy` from application-screen operations
+until the owner releases it. This restriction protects allocation, mapping,
+display selection, screen-type changes and freeing; it does not lock ordinary
+`I$Read`, `I$Write`, `I$ReadLn` or `I$WritLn`. A shell and its children can
+continue ordinary terminal I/O. `SS.AScrn` with X=$FFFF remains a non-allocating
+capability query and does not claim ownership.
+
+This is exclusive ownership of a device's application-screen descriptors,
+not mandatory file or terminal locking. Exclusive-open behavior concerns path sharing; it does not by itself associate
+these shared screen descriptors with an owning process.
+**Install the updated IOMan, VTIO and Co3Hires together in the bootfile.**
+An older IOMan does not provide the last-device-path lifetime notification.
+
+`SS.PRel` is the voluntary release operation: for the owning PID it restores
+the device's normal screen and frees all its application screens. It leaves
+another PID's screens alone. Existing last-screen `SS.FScrn` release is retained.
+
+Level Two IOMan now sends `SS.PRel` when a process closes its last local path
+to a sequential device. It scans the remaining local paths by device, so closing
+one duplicate or one of several independently opened paths does not release
+screens prematurely. This runs before IOMan's busy-path shortcut: another
+process may be blocked reading an inherited path when the owner terminates.
+The notification lends the closing PID to `PD.CPR` under interrupt masking,
+then restores the active caller's path state. It does not wait for the reader or
+replace `PD.RGS`. Driver `SS.PRel` handlers must not sleep or wait for I/O;
+drivers which do not support it return `E$UnkSvc`, which IOMan ignores. The existing SCF
+`SS.Relea` notification remains per-path signal cleanup and does not free
+application screens. Keeping these notifications separate prevents a close
+of one independently opened path from releasing another path's screens.
+
+Normal `F$Exit` and forced termination both close the owner's paths, even when
+a parent shell keeps its copies open. Cleanup therefore occurs while the
+closing process's identity is authoritative; it does not infer death from PID
+lookup or risk confusing a reused PID with an old owner. Explicitly closing
+all device paths has the same cleanup behavior. Applications must retain a
+path to a device while using its application screens.
+
+VTIO changes the selected screen to zero and synchronously invokes the normal
+CoWin/CoVDG display path for an active device before returning screen memory.
+Inactive devices need no hardware update. Co3Hires removes the releasing
+process's screen mappings, marks its DAT image changed, frees every physical
+screen allocation, clears all three descriptor bytes, and finally clears the
+owner. Other terminals' screens remain independent.
+
+### Regression coverage
+
+`screencheck` is included in `module_group_mame_test` and in its focused
+`check-kernel` run on both 6809 and native 6309. Nine owner lifetimes exercise
+four forced kills, four normal exits and one normal exit while the parent is
+blocked reading the inherited `/term` path. A helper observes the parent in
+system state and wakes it only after the owner is dead. Every lifetime checks
+that parent writes succeed while a competing allocation gets `E$DevBsy`, both
+screen allocations are reclaimed, the selected screen and all descriptors are
+cleared, ownership is zero, and the video-address shadow no longer selects
+freed screen memory. A subsequent allocation and voluntary release must work
+and leave no screen entries in the releasing process's DAT image. Closing duplicates and independently opened paths must preserve ownership
+while other terminal paths remain; a nonowner's `SS.PRel` must leave the
+screens intact. Repeated forks must actually reuse at least one PID. The existing native memory/path and
+signal contracts remain part of validation. These tests run in MAME; they do
+not establish physical-hardware timing or a full Sierra game playthrough.
+
+A negative control using current main's IOMan with the new driver and test
+fails at the first post-kill reclamation check (`stage 4`). The fixed IOMan
+passes the same fixture.
