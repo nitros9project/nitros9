@@ -1774,20 +1774,23 @@ VdpCl2              leas      4,s
 VdpLmmv
                     tst       V9.PatW,u
                     lbne      VdpQr     ; a pattern: tiles instead
-                    pshs      x,y
+                    lbsr      VdpFg
+* VdpLmmC: the same in colour A (no pattern)
+VdpLmmC
+                    pshs      a,x,y
                     leas      -V9CB,s
                     ldd       #0
                     std       0,s
                     std       2,s
-                    ldd       V9CB,s
+                    ldd       V9CB+1,s
                     std       4,s       ; dx
-                    ldd       V9CB+2,s
+                    ldd       V9CB+3,s
                     std       6,s       ; dy
                     ldd       V9.GX,u
                     std       8,s
                     ldd       V9.GY,u
                     std       10,s
-                    lbsr      VdpFg
+                    lda       V9CB,s
                     sta       12,s
                     clr       13,s
                     lda       #$80      ; lmmv, logical operation IMP
@@ -1796,7 +1799,7 @@ VdpLmmv
                     leax      ,s
                     lbsr      VdpExec
                     leas      V9CB,s
-                    puls      x,y,pc
+                    puls      a,x,y,pc
 
 * OpRect: A = $48 (Box: the outline) or $4A (Bar: filled). The rectangle
 * goes from the draw pointer to V9.GX,GY, both corners included, clipped to
@@ -2163,19 +2166,16 @@ VdpElF5             ldd       32,s
 * Pattern ($1B $2E GRP BFN). While a drawing command runs (see V9DoP in
 * ssfm.asm) the buffer's top left 32x8 pixels at most, ANDed with the
 * foreground colour as CoWin does, are kept at X = 0 of the tile lines
-* (VdpTileY: inside FFill's area, which is not in use then), and V9.PatW,
+* (VdpTileY, page 0 lines 248-255), and V9.PatW,
 * V9.PatH give the tile's size (PatW = 0: no pattern). VdpLmmv, OpPoint and
 * VdpLineDraw then copy from the tile, aligned to the screen's pixel grid.
 ********************************************************************
 
-* VdpTileY: D = the tile's first line (G4 1016, G6 504)
+* VdpTileY: D = the tile's first line: 248 of page 0, under the 192
+* visible lines and the 212 that a clear covers (lines 212-247 hold
+* FFill's run log, see OpFFill)
 VdpTileY
-                    lda       V9.Cols,u
-                    cmpa      #80
-                    beq       VdpTl1
-                    ldd       #1016
-                    rts
-VdpTl1              ldd       #504
+                    ldd       #248
                     rts
 
 * OpPatSel: V9.NX, NY = group, buffer -> the pattern, or E$BadBuf in
@@ -2632,6 +2632,11 @@ VdpAr8              leas      4,s
 * is put on a list kept in VRAM ($1F000-$1FFEF, 1020 entries of 4 bytes).
 * If the list fills up, the remaining seeds are dropped (the fill stops
 * short rather than overwrite anything).
+* With a Pattern or an LSet operation the fill is done twice: pass 1 in
+* plain colour as above (a pattern could leave pixels of the colour being
+* replaced, and the fill would never end), keeping each run in a log;
+* pass 2 draws the logged runs again with the pattern and LSet (for LSet,
+* each run first gets back the colour it had).
 * ===================================================================
 * VdpRdSet: X = pixel x, Y = pixel line (screen) -> VRAM read address of
 * the byte holding that pixel (G4: line*128 + x/2, G6: line*256 + x/2).
@@ -2749,7 +2754,11 @@ FF.NY               equ       16
 FF.TGT              equ       18
 FF.RUN              equ       19
 FF.CUR              equ       20
-FF.SIZE             equ       22
+FF.PW               equ       22        Pattern tile width (0 = none) and
+FF.LOP              equ       23        LSet operation, put aside for pass 2
+FF.LOG              equ       24        next free byte of the run log
+FF.LEND             equ       26        the log's end
+FF.SIZE             equ       28
 OpFFill
                     ldx       V9.DPX,u
                     ldy       V9.DPY,u
@@ -2758,6 +2767,15 @@ OpFFill
                     leas      -FF.SIZE,s
                     stx       FF.X,s
                     sty       FF.Y,s
+                    lda       V9.PatW,u ; pass 1 fills in plain colour
+                    sta       FF.PW,s
+                    lda       V9.CLop,u
+                    sta       FF.LOP,s
+                    clr       V9.PatW,u
+                    clr       V9.CLop,u
+                    lbsr      VdpFLog
+                    std       FF.LOG,s
+                    stx       FF.LEND,s
                     lda       V9.AX,u
                     lbsr      VdpPX
                     std       FF.L,s
@@ -2845,7 +2863,30 @@ VdpFf6              ldd       FF.XR,s   ; paint the run
                     ldx       FF.XL,s
                     ldy       FF.Y,s
                     lbsr      VdpLmmv
-                    ldd       FF.Y,s    ; the row above
+                    lda       FF.PW,s   ; a pattern or LSet: log the run
+                    ora       FF.LOP,s
+                    beq       VdpFf6b
+                    ldd       FF.LOG,s
+                    addd      #6
+                    cmpd      FF.LEND,s
+                    bhi       VdpFf6b   ; log full: this run stays plain
+                    lbsr      VdpWait
+                    ldx       FF.LOG,s
+                    clr       V9.Hi,u
+                    lbsr      VdpSetWr
+                    ldd       FF.Y,s
+                    sta       VDPDAT
+                    stb       VDPDAT
+                    ldd       FF.XL,s
+                    sta       VDPDAT
+                    stb       VDPDAT
+                    ldd       V9.GX,u
+                    sta       VDPDAT
+                    stb       VDPDAT
+                    ldd       FF.LOG,s
+                    addd      #6
+                    std       FF.LOG,s
+VdpFf6b             ldd       FF.Y,s    ; the row above
                     cmpd      FF.T,s
                     bls       VdpFf7
                     subd      #1
@@ -2858,8 +2899,66 @@ VdpFf7              ldd       FF.Y,s    ; the row below
                     std       FF.NY,s
                     lbsr      VdpFScan
                     lbra      VdpFf1
-VdpFf9              leas      FF.SIZE,s
+VdpFf9              lda       FF.PW,s   ; pass 2: the logged runs again,
+                    ora       FF.LOP,s  ; with the pattern and LSet
+                    beq       VdpFz9
+                    lda       FF.PW,s
+                    sta       V9.PatW,u
+                    lda       FF.LOP,s
+                    sta       V9.CLop,u
+                    lbsr      VdpFLog
+                    std       FF.X,s    ; read pointer
+VdpFz1              ldd       FF.X,s
+                    cmpd      FF.LOG,s
+                    bhs       VdpFz9
+                    lbsr      VdpWait
+                    ldx       FF.X,s
+                    clr       V9.Hi,u
+                    lbsr      VdpSetRd
+                    lda       VDPDAT
+                    ldb       VDPDAT
+                    tfr       d,y       ; row
+                    lda       VDPDAT
+                    ldb       VDPDAT
+                    pshs      d         ; left pixel
+                    lda       VDPDAT
+                    ldb       VDPDAT
+                    std       V9.GX,u   ; width
+                    puls      x
+                    ldd       #1
+                    std       V9.GY,u
+                    tst       V9.CLop,u
+                    beq       VdpFz2
+                    lda       V9.PatW,u ; LSet: first the colour that was
+                    ldb       V9.CLop,u ; there, so the logic works on it
+                    pshs      d
+                    clr       V9.PatW,u
+                    clr       V9.CLop,u
+                    lda       FF.TGT+2,s
+                    lbsr      VdpLmmC
+                    puls      d
+                    sta       V9.PatW,u
+                    stb       V9.CLop,u
+VdpFz2              lbsr      VdpLmmv   ; pattern (VdpQr) or colour, with LSet
+                    ldd       FF.X,s
+                    addd      #6
+                    std       FF.X,s
+                    bra       VdpFz1
+VdpFz9              leas      FF.SIZE,s
 VdpFf99             rts
+
+* VdpFLog: D = the run log's first VRAM byte, X = its end (page 0 lines
+* 212-247: G4 $6A00-$7BFF, G6 $D400-$F7FF)
+VdpFLog
+                    lda       V9.Cols,u
+                    cmpa      #80
+                    beq       VdpFl1
+                    ldx       #$7C00
+                    ldd       #$6A00
+                    rts
+VdpFl1              ldx       #$F800
+                    ldd       #$D400
+                    rts
 
 * VdpFScan: scan row FF.NY from FF.XL to FF.XR (OpFFill's frame, 2 higher
 * here) and put the first pixel of every run of the colour to replace on
@@ -3514,7 +3613,7 @@ OpGPHead
                     ldd       #0
                     std       V9.GX,u
                     std       V9.Skip,u ; thrown away unless all goes well
-                    clr       46,s      ; 1 = a standard pattern group (203-205)
+                    clr       46,s      ; 1 = a pattern: groups 203-205, or 32x8
                     clr       47,s
                     lda       V9.NX,u
                     lbeq      VdpGhBB
@@ -3525,7 +3624,15 @@ OpGPHead
                     cmpa      #205      ; pointers) are thrown away
                     lbhi      VdpGh99
                     inc       46,s
-VdpGhG
+VdpGhG              ldd       16,s      ; 32x8 is the pattern size: treated
+                    cmpd      #32       ; as a pattern in any group
+                    bne       VdpGhG1
+                    ldd       18,s
+                    cmpd      #8
+                    bne       VdpGhG1
+                    lda       #1
+                    sta       46,s
+VdpGhG1
                     ldb       V9.NY,u
                     lbeq      VdpGhBB
                     lda       V9.NW,u   ; sty -> bits per pixel, units per pixel

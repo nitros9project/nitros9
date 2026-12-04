@@ -992,7 +992,7 @@ V9Ls1               lda       <VD.NChar,u
 
 * $1B $4F: FFill, flood fill from the draw pointer in the foreground colour
 V9FFill             leay      OpFFill,pcr
-                    lbsr      VdpDo
+                    lbsr      V9DoP     ; Pattern and LSet too
                     clrb
                     rts
 
