@@ -1236,6 +1236,36 @@ VdpScY
                     lbsr      VdpMulDiv
                     puls      x,y,pc
 
+* VdpGSzX / VdpGSzY: D = a GetBlk size in window coordinates -> D = the
+* pixels from V9.GX (V9.GY) to V9.GX+size-1, both ends included, as a Box
+* drawn over the same coordinates covers them (scaling each end, not the
+* size, so nothing is lost to rounding). 0 for a size of 0 (Z set).
+VdpGSzX
+                    subd      #1
+                    bcs       VdpGz0
+                    addd      V9.GX,u
+                    lbsr      VdpMapX
+                    pshs      d
+                    ldd       V9.GX,u
+                    lbsr      VdpMapX
+                    bra       VdpGz1
+VdpGSzY
+                    subd      #1
+                    bcs       VdpGz0
+                    addd      V9.GY,u
+                    lbsr      VdpMapY
+                    pshs      d
+                    ldd       V9.GY,u
+                    lbsr      VdpMapY
+VdpGz1              pshs      d
+                    ldd       2,s
+                    subd      ,s++
+                    addd      #1
+                    leas      2,s
+                    rts
+VdpGz0              ldd       #0
+                    rts
+
 * VdpSgX / VdpSgY: D = a signed distance in window coordinates -> D = the
 * same signed distance in pixels. Negative values are scaled as their
 * magnitude, so a shape keeps its symmetry. Preserve X and Y.
@@ -1275,6 +1305,14 @@ VdpSy2              rts
 VdpMapX
                     lbsr      VdpSgX
                     pshs      d
+                    lda       V9.AW,u   ; the last coordinate may round up to
+                    ldb       #6        ; the area's width: keep it on the
+                    mul                 ; last pixel (639 -> 239, not 240)
+                    subd      #1
+                    cmpd      ,s
+                    bge       VdpMx1
+                    std       ,s
+VdpMx1
                     lda       V9.AX,u
                     lbsr      VdpPX     ; + the area's left pixel
                     addd      ,s++
@@ -1282,6 +1320,14 @@ VdpMapX
 VdpMapY
                     lbsr      VdpSgY
                     pshs      d
+                    lda       V9.AH,u   ; (the same for the last line)
+                    ldb       #8
+                    mul
+                    subd      #1
+                    cmpd      ,s
+                    bge       VdpMy1
+                    std       ,s
+VdpMy1
                     lda       V9.AY,u
                     lbsr      VdpPY     ; + the area's top line
                     addd      ,s++
@@ -3317,14 +3363,14 @@ OpGetBlk
                     ldd       V9.Skip,u
                     cmpd      #$3FFF
                     lbhi      VdpGbIC
-                    lbsr      VdpScX
+                    lbsr      VdpGSzX
                     bne       VdpGb1
                     ldd       #1
 VdpGb1              std       GF.W,s
                     ldd       VD.NChar,u
                     cmpd      #$3FFF
                     lbhi      VdpGbIC
-                    lbsr      VdpScY
+                    lbsr      VdpGSzY
                     bne       VdpGb2
                     ldd       #1
 VdpGb2              std       GF.H,s
