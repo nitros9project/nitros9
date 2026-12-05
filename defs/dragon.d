@@ -240,8 +240,16 @@ T80Mask             EQU       %00000010
 * These defs are not strictly for 'Boot', but are for booting the
 * system.
 *
-* Boot area size on Dragon is only 16 sectors=4K
+* Boot area size on Dragon is only 16 sectors=4K.
+* With DgTrk34 set, stage0_d64 is in the boot area and loads the kernel
+* track from track 34, as on the CoCo, so it can be as big as there.
+* Set DgTrk34 only for rel and krn: on-target tools that write the boot
+* area (os9gen_d64, cobbler_d64) must keep the 4K size.
+                    IFNE      DgTrk34
+Bt.Size             EQU       $1080               Max size of kernel track
+                    ELSE
 Bt.Size             EQU       $1000               Max size of boot file
+                    ENDC
 * Boot area on the Dragon starts on track 0 sector 2, immediately
 * after the blockmap.
 Bt.Track            EQU       0                   Boot track
