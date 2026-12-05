@@ -57,7 +57,7 @@ DB.5                equ       %01100000           five data bits per character
 * baud rate table
                     org       $00
 BR.ExClk            rmb       1                   16x external clock (not supported)
-                    org       $11
+                    org       $01
 BR.00050            rmb       1                   50 baud (not supported)
 BR.00075            rmb       1                   75 baud (not supported)
 BR.00110            rmb       1                   109.92 baud
@@ -130,11 +130,19 @@ RxBufPag            equ       %00001111           input buffer page count
 
 * End of borrowed stuff :)
 
+* ACIA register offsets from V.PORT ($FF04). dragon.d gives the absolute
+* addresses (AciaData = $FF04 ...), which can't be used as an offset.
+R6551Data            equ       DPAciaData-DPAciaData
+R6551Stat            equ       DPAciaStat-DPAciaData
+R6551Cmd             equ       DPAciaCmd-DPAciaData
+R6551Ctrl            equ       DPAciaCtrl-DPAciaData
+
 tylg                set       Drivr+Objct
 atrv                set       ReEnt+rev
 rev                 set       $01
                     mod       eom,name,tylg,atrv,start,size
 
+                    org       V.SCF               allow for SCF manager data area
 RxQueueTailOffset   rmb       1                   ; Tail of Rx queue, Rx inturrupt inserts here
 RxQueueHeadOffset   rmb       1                   ; Head of Rx queue, read call fetches from here
 u001F               rmb       1
@@ -145,10 +153,10 @@ u0023               rmb       1                   ; something to do with XON/XOF
 u0024               rmb       2
 SavedDSRDCD         rmb       1                   ; Saved DSR and DCD ststus
 RxQueue             rmb       80                  ; Rx Queue
-RxQueueLen          equ       *-RxQueue           ; Rx queue length
+RxQueueLen          equ       .-RxQueue           ; Rx queue length
 
 TxQueue             rmb       140                 ; Tx Queue
-TxQueueLen          equ       *-TxQueue           ; Tx Queue length
+TxQueueLen          equ       .-TxQueue           ; Tx Queue length
 
 size                equ       .
 
@@ -185,7 +193,7 @@ IRQPkt
 *
 
 Init                ldx       V.PORT,U            ; 1,U Get port address $FF04
-                    stb       AciaStat,x          ; Write to status reg, this resets ACIA
+                    stb       R6551Stat,x          ; Write to status reg, this resets ACIA
                     ldb       #$02
                     stb       <u0022,u
                     ldd       <IT.PAR,y           ; Get parity & baud rate <$26,y
@@ -197,10 +205,10 @@ Init                ldx       V.PORT,U            ; 1,U Get port address $FF04
                     anda      #$F0
                     sta       V.TYPE,u            ; Save parity bits for later use
                     ldx       V.PORT,u            ; Get port address $FF04
-                    std       AciaCmd,x           ; Setup Command (A), Control (B,Baud rates).
+                    std       R6551Cmd,x           ; Setup Command (A), Control (B,Baud rates).
                     lda       ,x
                     lda       ,x
-                    tst       AciaStat,x          ; Get status
+                    tst       R6551Stat,x          ; Get status
                     lbmi      ErrorExit           ; Error if int occoured
 
                     clra                          ; Init some static storage
@@ -221,7 +229,7 @@ Init                ldx       V.PORT,U            ; 1,U Get port address $FF04
                     ldx       V.PORT,u            ; Get port address $FF04
                     ldb       V.TYPE,u            ; Get device parity settings
                     orb       #Cmd.DTR            ; SET DTR, flag us as ready
-                    stb       AciaCmd,x
+                    stb       R6551Cmd,x
                     clrb                          ; Flag no error
 InitExit
                     rts
@@ -268,7 +276,7 @@ Read                lda       <u0023,u
                     ldb       V.TYPE,u            ; Get prity settings
                     orb       #TIRB.On+Cmd.DTR    ; Enable tranmitter inturrupt & DTR ($05)
                     ldx       V.PORT,u            ; Get port address $FF04
-                    stb       AciaCmd,x           ; Write to ACIA
+                    stb       R6551Cmd,x           ; Write to ACIA
 
 L00A1               tst       <u0024,u
                     bne       ErrorExit
@@ -371,7 +379,7 @@ L010D               orcc      #$50                ; Disable inturrupts
                     lda       V.TYPE,u            ; Get parity bits
                     ora       #TIRB.On+Cmd.DTR    ; Enable tranmitter inturrupt & DTR ($05)
                     ldx       V.PORT,u            ; Get port address $FF04
-                    sta       AciaCmd,x           ; Write to ACIA
+                    sta       R6551Cmd,x           ; Write to ACIA
 
 L012B               andcc     #$AF                ; Enable Inturrupts
 L012D               clrb                          ; Flag no error
@@ -462,7 +470,7 @@ Term                ldx       <D.Proc             ; Get current process descript
 
                     lda       V.TYPE,u            ; Get Parity settings
                     ldx       V.PORT,u            ; Get port address $FF04
-                    sta       AciaCmd,x           ; Set parity in ACIA
+                    sta       R6551Cmd,x           ; Set parity in ACIA
                     andcc     #$AF                ; Enable inturrupts
 
                     ldx       #$0000              ; Remove IRQ handler
@@ -522,7 +530,7 @@ L01C4               leay      <TxQueue,u          ; Point to transmit queue
 
                     clrb                          ; Yes : point it at beginning
 L01D8               stb       <TxQueueHeadOffset,u ; Save it
-                    sta       AciaData,x          ; Transmit byte
+                    sta       R6551Data,x          ; Transmit byte
                     cmpb      <TxQueueTailOffset,u ; Head=Tail therefore Tx queue empty ?
                     bne       L01F0               ; no : skip ahead
 
@@ -532,7 +540,7 @@ L01E2               lda       <u0022,u
 
 L01EA               ldb       V.TYPE,u            ; Get parity settings
                     orb       #Cmd.DTR            ; Enable DTR, ready
-                    stb       AciaCmd,x           ; Write to ACIA
+                    stb       R6551Cmd,x           ; Write to ACIA
 
 L01F0               ldb       #S$Wake             ; Wake up calling process
                     lda       V.WAKE,u            ; Get proc ID to wake
@@ -622,7 +630,7 @@ L025D               lda       <V.XOFF,u
                     ldb       V.TYPE,u            ; Get parity settings
                     orb       #TIRB.On+Cmd.DTR    ; Enable tranmitter inturrupt & DTR ($05)
                     ldx       V.PORT,u            ; Get port address $FF04
-                    stb       AciaCmd,x           ; Write to acia
+                    stb       R6551Cmd,x           ; Write to acia
 
                     lbra      L01F0
 L0283               ldx       V.DEV2,u
@@ -649,7 +657,7 @@ L029C               lda       <u0022,u
 
                     lda       V.TYPE,u            ; Get parity settings
                     ora       #TIRB.On+Cmd.DTR    ; Enable tranmitter inturrupt & DTR ($05)
-                    sta       AciaCmd,x           ; Write to ACIA
+                    sta       R6551Cmd,x           ; Write to ACIA
 L02AC               clrb                          ; Flag no error
                     rts
 
@@ -658,7 +666,7 @@ L02AE               lda       <u0022,u
 
                     ldb       V.TYPE,u            ; Get parity settings
                     orb       #Cmd.DTR            ; Enable DTR
-                    stb       AciaCmd,x           ; Write to ACIA
+                    stb       R6551Cmd,x           ; Write to ACIA
 
 L02B9               ora       #$01
                     sta       <u0022,u
