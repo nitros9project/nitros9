@@ -71,7 +71,7 @@ BOOTMODS ?= ioman \
 	$(BOOTMODS_EXTRA)
 
 CMDS_BASE ?= $(STDCMDS)
-CMDS += $(CMDS_BASE) \
+CMDS += $(CMDS_BASE) dterm \
 	$(CMDS_EXTRA)
 
 all:
