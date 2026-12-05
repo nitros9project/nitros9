@@ -802,6 +802,15 @@ V9Dr3               std       <V9.GY,u
                     lda       <V9.St,u
                     clr       <V9.St,u
                     anda      #$FE
+                    cmpa      #$50      ; (ellipses: radii, not a point)
+                    beq       V9Dr4
+                    cmpa      #$54
+                    beq       V9Dr4
+                    ldx       <V9.GX,u  ; as CoWin: a point outside the
+                    ldy       <V9.GY,u  ; window is refused, nothing drawn
+                    lbsr      V9InWin   ; and the draw pointer unchanged
+                    bcs       V9DrBad
+V9Dr4
                     cmpa      #$40
                     beq       V9DrSet   ; setdptr
                     cmpa      #$42
@@ -822,6 +831,26 @@ V9DrSet             ldd       <V9.GX,u
                     std       <V9.DPY,u
 V9DrEnd             clrb
                     rts
+V9DrBad             ldb       #E$ICoord
+                    orcc      #1
+                    rts
+
+* V9InWin: X,Y = window coordinates -> carry set if outside the window
+* (0 to logical width-1, height-1; negative values are huge here).
+* Preserves D, X, Y.
+V9InWin             pshs      d
+                    lbsr      VdpLW
+                    pshs      d
+                    cmpx      ,s++
+                    bhs       V9Iw9
+                    lbsr      VdpLH
+                    pshs      d
+                    cmpy      ,s++
+                    bhs       V9Iw9
+                    andcc     #$FE
+                    puls      d,pc
+V9Iw9               orcc      #1
+                    puls      d,pc
 V9DrPt              leay      OpPoint,pcr
                     lbsr      V9DoP
                     clrb
