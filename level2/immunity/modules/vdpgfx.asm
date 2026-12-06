@@ -1008,8 +1008,8 @@ VdpHg1              lda       VDPDAT
                     rts
 
 * OpOvSet: open an overlay on V9.NX..NH (relative to the device window;
-* V9.Sv = save switch). The record takes 1 line, plus 8 per row when the
-* area is saved. On failure V9.Err gets an error code and nothing changes.
+* V9.Sv = save switch). The record takes 1 line, plus the lines of the
+* saved area folded into strips (VdpGStr) when it is saved. On failure V9.Err gets an error code and nothing changes.
 OpOvSet             lda       V9.DX,u
                     adda      V9.NX,u
                     sta       V9.NX,u
@@ -1020,9 +1020,14 @@ OpOvSet             lda       V9.DX,u
                     pshs      d         ; lines needed, at ,s
                     tst       V9.Sv,u
                     beq       VdpOv1
-                    lda       V9.NH,u
+                    lda       V9.NH,u   ; 1 + the lines of the folded save
                     ldb       #8
                     mul
+                    tfr       d,x
+                    lda       V9.NW,u
+                    ldb       #6
+                    mul
+                    lbsr      VdpGHs
                     addd      #1
                     std       ,s
 VdpOv1              ldd       V9.OvEnd,u
@@ -1062,33 +1067,34 @@ VdpOv5              ldd       V9.AX,u
                     leas      V9HDR,s
                     tst       V9.Sv,u
                     beq       VdpOv6
-                    leas      -V9CB,s   ; hmmm: screen -> save area
+                    leas      -GS.SIZE,s ; screen -> folded save area
                     lda       V9.NX,u
                     lbsr      VdpPX
-                    std       0,s
+                    std       GS.X,s
                     lda       V9.NY,u
                     lbsr      VdpPY
-                    std       2,s
-                    ldd       #0
-                    std       4,s
+                    std       GS.Y,s
                     ldd       V9.OvEnd,u
                     addd      #1
-                    std       6,s
+                    std       GS.LINE,s
                     lda       V9.NW,u
                     ldb       #6
                     mul
-                    std       8,s
+                    std       GS.W,s
+                    std       GS.WP,s
                     lda       V9.NH,u
                     ldb       #8
                     mul
-                    std       10,s
-                    clr       12,s
-                    clr       13,s
-                    lda       #$D0
-                    sta       14,s
-                    leax      ,s
-                    lbsr      VdpExec
-                    leas      V9CB,s
+                    std       GS.N,s
+                    tfr       d,x
+                    ldd       GS.W,s
+                    lbsr      VdpGHs
+                    std       GS.HS,s
+                    lda       #1
+                    sta       GS.DIR,s
+                    leay      ,s
+                    lbsr      VdpGStr
+                    leas      GS.SIZE,s
 VdpOv6              ldd       V9.OvEnd,u
                     std       V9.OvTop,u
                     addd      ,s++
@@ -1123,33 +1129,33 @@ VdpOe1              leas      -V9HDR,s
                     lda       2,s
                     anda      #1
                     beq       VdpOe3
-                    leas      -V9CB,s   ; hmmm: save area -> screen
-                    ldd       #0
-                    std       0,s
+                    leas      -GS.SIZE,s ; folded save area -> screen
                     ldd       V9.OvTop,u
                     addd      #1
-                    std       2,s
+                    std       GS.LINE,s
                     lda       V9.WX,u
                     lbsr      VdpPX
-                    std       4,s
+                    std       GS.X,s
                     lda       V9.WY,u
                     lbsr      VdpPY
-                    std       6,s
+                    std       GS.Y,s
                     lda       V9.WW,u
                     ldb       #6
                     mul
-                    std       8,s
+                    std       GS.W,s
+                    std       GS.WP,s
                     lda       V9.WH,u
                     ldb       #8
                     mul
-                    std       10,s
-                    clr       12,s
-                    clr       13,s
-                    lda       #$D0
-                    sta       14,s
-                    leax      ,s
-                    lbsr      VdpExec
-                    leas      V9CB,s
+                    std       GS.N,s
+                    tfr       d,x
+                    ldd       GS.W,s
+                    lbsr      VdpGHs
+                    std       GS.HS,s
+                    clr       GS.DIR,s
+                    leay      ,s
+                    lbsr      VdpGStr
+                    leas      GS.SIZE,s
 VdpOe3              ldd       3,s
                     std       V9.AX,u
                     ldd       5,s
@@ -2262,21 +2268,27 @@ VdpQo1              stb       V9.PatH,u
                     bls       VdpQo2
                     ldd       #32
 VdpQo2              stb       0,s
-                    clra                ; copy the tile: LMMM, IMP
+                    leas      -GS.SIZE,s ; copy the tile from the strips (IMP)
+                    ldd       GE.LINE+1+GS.SIZE,s
+                    std       GS.LINE,s
+                    ldd       GE.HS+1+GS.SIZE,s
+                    std       GS.HS,s
+                    ldd       GE.W+1+GS.SIZE,s
+                    lbsr      VdpGWp
+                    std       GS.WP,s
+                    clra
+                    ldb       GS.SIZE,s
+                    std       GS.W,s
                     ldb       V9.PatH,u
-                    pshs      d         ; ny
-                    ldb       2,s
-                    pshs      d         ; nx
+                    std       GS.N,s
+                    ldd       #0
+                    std       GS.X,s
                     lbsr      VdpTileY
-                    pshs      d         ; dy
-                    ldd       #0
-                    pshs      d         ; dx
-                    ldd       GE.LINE+1+8,s
-                    pshs      d         ; sy
-                    ldd       #0
-                    pshs      d         ; sx
-                    lbsr      VdpLmmm
-                    leas      12,s
+                    std       GS.Y,s
+                    clr       GS.DIR,s
+                    leay      ,s
+                    lbsr      VdpGStr
+                    leas      GS.SIZE,s
                     ldd       V9.GX,u   ; AND it with the foreground colour
                     pshs      d
                     ldd       V9.GY,u
@@ -2302,9 +2314,26 @@ VdpQo2              stb       0,s
 VdpQo8              leas      GP.ESZ+1,s
 VdpQo9              rts
 
-* VdpRm: D mod X (X = 1..255). Preserves X and Y.
-*   Stack: 0 bit counter, 1 value
+* VdpRm: D mod X (X = 1..255). Preserves X and Y. A power of two (the
+* usual pattern sizes, 32 and 8) is a mask.
 VdpRm
+                    pshs      d,x
+                    ldd       2,s
+                    subd      #1
+                    pshs      d         ; 0 X-1, 2 value, 4 X
+                    anda      4,s
+                    andb      5,s
+                    pshs      d
+                    ldd       ,s++      ; X AND (X-1) = 0: a power of two
+                    bne       VdpRm0
+                    ldd       2,s
+                    anda      0,s
+                    andb      1,s
+                    leas      4,s
+                    puls      x,pc
+VdpRm0              leas      2,s
+                    puls      d,x
+*   Stack: 0 bit counter, 1 value
                     pshs      d
                     lda       #16
                     pshs      a
@@ -3059,8 +3088,8 @@ VdpFs9              rts
 
 * ===================================================================
 * Get/Put buffers (DfnGPBuf, KilBuf, GetBlk, PutBlk). A buffer is a
-* rectangle of screen pixels at X = 0 of a band of VRAM lines, so GetBlk
-* and PutBlk are LMMM block copies. The list of buffers is 64 entries of
+* rectangle of screen pixels kept folded in a band of VRAM lines (see
+* VdpGStr), so GetBlk and PutBlk are LMMM block copies, one per strip. The list of buffers is 64 entries of
 * GP.ESZ bytes at line 256; entry 0 only holds the lowest line in use by
 * buffers (they are taken from the top of the free space downwards).
 * A killed buffer leaves a hole (group 0, lines kept) that a new buffer
@@ -3076,6 +3105,117 @@ GE.RL               equ       4         lines in the band (0 = unused entry)
 GE.W                equ       6         stored block width (pixels, 0 = empty)
 GE.H                equ       8         stored block height (lines)
 GE.LEN              equ       10        size in bytes (as CoWin counts it)
+GE.HS               equ       12        rows per strip (see VdpGStr)
+
+* Folded storage: a block W pixels wide is kept as strips side by side
+* across the VRAM line, each strip holding HS of its rows: strip j (rows
+* j*HS ..) at X = j * pitch (W rounded up to even), from the band's first
+* line. As many strips as fit in a line (256 pixels in G4, 512 in G6), so
+* a narrow block takes few lines: a 32x8 pattern takes 1 line, not 8.
+* Overlay saves are kept the same way.
+
+* VdpGWp: D = a block's width -> D = its strip pitch (even)
+VdpGWp
+                    addd      #1
+                    andb      #$FE
+                    rts
+
+* VdpGHs: D = width, X = height (pixels, both 1 or more) -> D = rows per
+* strip = height / strips per line, rounded up. Preserves Y.
+*   Stack: 0 pitch, then strips per line; 2 height.
+VdpGHs
+                    pshs      x,y
+                    bsr       VdpGWp
+                    pshs      d
+                    lda       V9.Cols,u
+                    cmpa      #80
+                    beq       VdpHs1
+                    ldd       #256
+                    bra       VdpHs2
+VdpHs1              ldd       #512
+VdpHs2              ldx       #0
+VdpHs3              subd      0,s
+                    bcs       VdpHs4
+                    leax      1,x
+                    bra       VdpHs3
+VdpHs4              stx       0,s       ; strips per line
+                    bne       VdpHs5
+                    ldx       #1
+                    stx       0,s
+VdpHs5              ldd       2,s
+                    addd      0,s
+                    subd      #1
+                    ldx       #0
+VdpHs6              subd      0,s
+                    bcs       VdpHs7
+                    leax      1,x
+                    bra       VdpHs6
+VdpHs7              tfr       x,d
+                    leas      4,s
+                    puls      y,pc
+
+* VdpGStr: copy a folded block between its band and a place on the screen
+* (or anywhere in VRAM), its first rows and columns: Y = a parameter
+* block (GS.*). LMMM, so V9.CLop applies (0 but for PutBlk).
+GS.LINE             equ       0         the band's first line
+GS.HS               equ       2         rows per strip
+GS.WP               equ       4         strip pitch
+GS.W                equ       6         columns to copy
+GS.N                equ       8         rows to copy (from row 0)
+GS.X                equ       10        the place: X
+GS.Y                equ       12        ... Y
+GS.DIR              equ       14        0: band -> place, 1: place -> band
+GS.SIZE             equ       16
+*   Stack: 0 first row of this strip, 2 its X; Y at 4.
+VdpGStr
+                    pshs      y
+                    leas      -4,s
+                    ldd       #0
+                    std       0,s
+                    std       2,s
+VdpGs1              ldy       4,s
+                    ldd       GS.N,y
+                    subd      0,s
+                    lbls      VdpGs9    ; all rows done
+                    cmpd      GS.HS,y
+                    bls       VdpGs2
+                    ldd       GS.HS,y
+VdpGs2              pshs      d         ; ny
+                    ldd       GS.W,y
+                    pshs      d         ; nx
+                    tst       GS.DIR,y
+                    bne       VdpGs3
+                    ldd       GS.Y,y
+                    addd      4,s
+                    pshs      d         ; dy = place y + first row
+                    ldd       GS.X,y
+                    pshs      d         ; dx
+                    ldd       GS.LINE,y
+                    pshs      d         ; sy
+                    ldd       12,s
+                    pshs      d         ; sx = strip x
+                    bra       VdpGs4
+VdpGs3              ldd       GS.LINE,y
+                    pshs      d         ; dy
+                    ldd       8,s
+                    pshs      d         ; dx = strip x
+                    ldd       GS.Y,y
+                    addd      8,s
+                    pshs      d         ; sy = place y + first row
+                    ldd       GS.X,y
+                    pshs      d         ; sx
+VdpGs4              lbsr      VdpLmmm
+                    leas      12,s
+                    ldy       4,s
+                    ldd       0,s
+                    addd      GS.HS,y
+                    std       0,s
+                    ldd       2,s
+                    addd      GS.WP,y
+                    std       2,s
+                    bra       VdpGs1
+VdpGs9              leas      4,s
+                    puls      y,pc
 
 * VdpGTop: D = the line just above the buffer space (G4 992, G6 496)
 VdpGTop
@@ -3353,7 +3493,7 @@ VdpGt3              rts
 * VD.NChar in window coordinates. Frame: 0-15 the entry, 16 x0, 18 y0,
 * 20 width, 22 height (pixels), 24 length (bytes), 26 entry number.
 OpGetBlk
-                    leas      -28,s
+                    leas      -30,s
                     ldx       V9.GX,u
                     ldy       V9.GY,u
                     lbsr      VdpGPos
@@ -3375,6 +3515,10 @@ VdpGb1              std       GF.W,s
                     ldd       #1
 VdpGb2              std       GF.H,s
                     lbsr      VdpGFit
+                    ldd       GF.W,s    ; the lines its strips take
+                    ldx       GF.H,s
+                    lbsr      VdpGHs
+                    std       28,s
                     ldd       GF.W,s    ; length = (width*height+1)/2
                     ldx       GF.H,s
                     leay      0,s
@@ -3402,12 +3546,12 @@ VdpGb3              lsr       0,s
                     ldd       24,s
                     cmpd      GE.LEN,s
                     lbhi      VdpGbBS   ; bigger than the buffer
-                    ldd       GF.H,s
+                    ldd       28,s
                     cmpd      GE.RL,s
                     bls       VdpGb8    ; fits in its band
                     lda       26,s      ; another shape: move it to a new band
                     lbsr      VdpGKill
-                    ldd       GF.H,s
+                    ldd       28,s
                     std       GE.RL,s
                     lda       V9.NX,u
                     sta       GE.GRP,s
@@ -3423,7 +3567,7 @@ VdpGb6a             clr       ,y+
                     sta       GE.GRP,s
                     lda       V9.NY,u
                     sta       GE.BFN,s
-                    ldd       GF.H,s
+                    ldd       28,s
                     std       GE.RL,s
                     ldd       24,s
                     std       GE.LEN,s
@@ -3435,24 +3579,32 @@ VdpGb8              ldd       GF.W,s
                     std       GE.W,s
                     ldd       GF.H,s
                     std       GE.H,s
+                    ldd       28,s
+                    std       GE.HS,s
                     lda       26,s
                     leay      0,s
                     lbsr      VdpGWr
-                    ldd       GF.H,s    ; copy: screen -> buffer band
-                    pshs      d
-                    ldd       GF.W+2,s
-                    pshs      d
-                    ldd       GE.LINE+4,s
-                    pshs      d         ; dy
-                    ldd       #0
-                    pshs      d         ; dx
-                    ldd       GF.Y+8,s
-                    pshs      d         ; sy
-                    ldd       GF.X+10,s
-                    pshs      d         ; sx
-                    lbsr      VdpLmmm
-                    leas      12,s
-                    leas      28,s
+                    leas      -GS.SIZE,s ; copy: screen -> buffer strips
+                    ldd       GE.LINE+GS.SIZE,s
+                    std       GS.LINE,s
+                    ldd       28+GS.SIZE,s
+                    std       GS.HS,s
+                    ldd       GF.W+GS.SIZE,s
+                    std       GS.W,s
+                    lbsr      VdpGWp
+                    std       GS.WP,s
+                    ldd       GF.H+GS.SIZE,s
+                    std       GS.N,s
+                    ldd       GF.X+GS.SIZE,s
+                    std       GS.X,s
+                    ldd       GF.Y+GS.SIZE,s
+                    std       GS.Y,s
+                    lda       #1
+                    sta       GS.DIR,s
+                    leay      ,s
+                    lbsr      VdpGStr
+                    leas      GS.SIZE,s
+                    leas      30,s
                     rts
 VdpGbIC             lda       #E$ICoord
                     bra       VdpGbX
@@ -3462,7 +3614,7 @@ VdpGbBB             lda       #E$BadBuf
                     bra       VdpGbX
 VdpGbE              tfr       b,a
 VdpGbX              sta       V9.Err,u
-                    leas      28,s
+                    leas      30,s
                     rts
 
 * OpPutBlk: GRP BFN in V9.NX/V9.NY, position V9.GX, VD.NChar (window
@@ -3488,20 +3640,26 @@ OpPutBlk
                     ldd       GE.H,s
                     std       GF.H,s
                     lbsr      VdpGFit
-                    ldd       GF.H,s    ; copy: buffer band -> screen
-                    pshs      d
-                    ldd       GF.W+2,s
-                    pshs      d
-                    ldd       GF.Y+4,s
-                    pshs      d         ; dy
-                    ldd       GF.X+6,s
-                    pshs      d         ; dx
-                    ldd       GE.LINE+8,s
-                    pshs      d         ; sy
-                    ldd       #0
-                    pshs      d         ; sx
-                    lbsr      VdpLmmm
-                    leas      12,s
+                    leas      -GS.SIZE,s ; copy: buffer strips -> screen
+                    ldd       GE.LINE+GS.SIZE,s
+                    std       GS.LINE,s
+                    ldd       GE.HS+GS.SIZE,s
+                    std       GS.HS,s
+                    ldd       GE.W+GS.SIZE,s
+                    lbsr      VdpGWp
+                    std       GS.WP,s
+                    ldd       GF.W+GS.SIZE,s
+                    std       GS.W,s
+                    ldd       GF.H+GS.SIZE,s
+                    std       GS.N,s
+                    ldd       GF.X+GS.SIZE,s
+                    std       GS.X,s
+                    ldd       GF.Y+GS.SIZE,s
+                    std       GS.Y,s
+                    clr       GS.DIR,s
+                    leay      ,s
+                    lbsr      VdpGStr
+                    leas      GS.SIZE,s
 VdpPb9              leas      24,s
                     rts
 VdpPbIC             lda       #E$ICoord
@@ -3762,8 +3920,12 @@ VdpGh7a             clr       ,y+
                     lda       V9.NY,u
                     sta       GE.BFN,s
                     ldd       18,s
-                    std       GE.RL,s
                     std       GE.H,s
+                    ldd       24,s      ; folded: the lines its strips take
+                    ldx       18,s
+                    lbsr      VdpGHs
+                    std       GE.RL,s
+                    std       GE.HS,s
                     ldd       24,s
                     std       GE.W,s
                     ldd       20,s
@@ -3939,8 +4101,9 @@ VdpGd1              ldd       V9.GX,u
 *   Frame: 0-15 the staging header, 16 row, 18 target column, 20 source
 *   column, 22 accumulator, 24 source row offset, 26 packed byte,
 *   27 source Hi, 28 source row address, 30 target Hi, 31 target row
-*   address, 33 pixel mask.
-GC.SIZE             equ       34
+*   address, 33 pixel mask, 34 rows per strip, 36 strip pitch, 38 row in
+*   the strip, 40 the strip's X.
+GC.SIZE             equ       42
 OpGPConv
                     ldd       V9.Skip,u
                     lbeq      VdpGc99   ; nothing staged
@@ -3958,7 +4121,16 @@ VdpGc0              lsla
                     bne       VdpGc0
                     deca
                     sta       33,s
+                    ldd       10,s      ; the buffer's strips
+                    ldx       4,s
+                    lbsr      VdpGHs
+                    std       34,s
+                    ldd       10,s
+                    lbsr      VdpGWp
+                    std       36,s
                     ldd       #0
+                    std       38,s
+                    std       40,s
                     std       16,s      ; row 0
                     ldd       #16
                     std       24,s      ; first source row after the header
@@ -3970,7 +4142,7 @@ VdpGc1              ldd       V9.Skip,u ; this row's source address
                     sta       27,s
                     stx       28,s
                     ldd       8,s       ; this row's target address
-                    addd      16,s
+                    addd      38,s      ; (the row in its strip)
                     lbsr      VdpLineAddr
                     lda       V9.Hi,u
                     sta       30,s
@@ -4080,7 +4252,16 @@ VdpGc7
                     nop
                     orcc      #$50
                   ENDC
-                    ldd       24,s      ; next row
+                    ldd       38,s      ; next row: in this strip or the next
+                    addd      #1
+                    cmpd      34,s
+                    blo       VdpGc8
+                    ldd       40,s
+                    addd      36,s
+                    std       40,s
+                    ldd       #0
+VdpGc8              std       38,s
+                    ldd       24,s
                     addd      12,s
                     std       24,s
                     ldd       16,s
@@ -4099,6 +4280,7 @@ VdpGcPut
                     lda       33,s      ; target Hi (30 + 3)
                     sta       V9.Hi,u
                     ldd       21,s      ; target column (18 + 3)
+                    addd      43,s      ; + the strip's X (40 + 3)
                     lsra
                     rorb
                     lbsr      VdpAOff
