@@ -472,12 +472,38 @@ VdpA0               clra
 *   Stack: 0-3 table, 4 lines left, 5 work, 6-7 line step.
 ********************************************************************
 VdpGlyph
+                    leas      -9,s      ; 0-7 a glyph read from VRAM, 8 the code
+                    sta       8,s
+                    lda       V9.FnH,u
+                    ora       V9.FnL,u
+                    beq       VdpGl1    ; the built-in font
+                    lda       8,s
+                    bmi       VdpGl1    ; (a font has codes $00-$7F)
+                    lbsr      VdpWait
+                    lda       V9.FnH,u
+                    ldb       V9.FnL,u
+                    lbsr      VdpLineAddr
+                    lda       8,s
+                    ldb       #8
+                    mul
+                    lbsr      VdpAOff
+                    lbsr      VdpSetRd
+                    clr       V9.Hi,u
+                    leay      0,s
+                    ldb       #8
+VdpGl0              lda       VDPDAT
+                    sta       ,y+
+                    decb
+                    bne       VdpGl0
+                    leay      0,s
+                    bra       VdpGl2
+VdpGl1              lda       8,s
                     lbsr      VdpAscii
                     ldb       #8
                     mul
                     leay      VdpFont,pcr
                     leay      d,y       ; y = the glyph's 8 bytes
-                    leas      -8,s
+VdpGl2              leas      -8,s
                     lda       V9.R7,u
                     tst       V9.Alt,u
                     beq       VdpGy1
@@ -577,7 +603,7 @@ VdpGy7              lbsr      VdpSetWr
                     tfr       d,x       ; next line
                     dec       4,s
                     bne       VdpGy7
-                    leas      8,s
+                    leas      17,s
                     rts
 
 ********************************************************************
@@ -2256,6 +2282,9 @@ OpPatOn
                     leas      -(GP.ESZ+1),s
                     leay      1,s
                     lbsr      VdpGRd
+                    ldd       GE.HS+1,s
+                    cmpd      #$FFFF
+                    lbeq      VdpQo8    ; a font
                     ldd       GE.H+1,s
                     lbeq      VdpQo8
                     cmpd      #8
@@ -3398,6 +3427,14 @@ VdpGKill
                     leas      -GP.ESZ,s
                     leay      ,s
                     lbsr      VdpGRd
+                    ldd       GE.LINE,s ; the selected font: back to the
+                    cmpa      V9.FnH,u  ; built-in one
+                    bne       VdpGk1
+                    cmpb      V9.FnL,u
+                    bne       VdpGk1
+                    clr       V9.FnH,u
+                    clr       V9.FnL,u
+VdpGk1
                     clr       GE.GRP,s
                     clr       GE.BFN,s
                     lbsr      VdpGWr
@@ -3627,6 +3664,9 @@ OpPutBlk
                     bcs       VdpPbBB
                     leay      0,s
                     lbsr      VdpGRd
+                    ldd       GE.HS,s
+                    cmpd      #$FFFF
+                    beq       VdpPb9    ; a font: no picture
                     ldd       GE.W,s
                     beq       VdpPb9    ; nothing stored in it yet
                     ldx       V9.GX,u
@@ -3777,8 +3817,9 @@ VdpKbBB             lda       #E$BadBuf
 *   first line, 10 its width in pixels, 12 bytes per source row
 * While the data streams in: V9.Skip = the staging area's first line (0 =
 * the data is being thrown away), V9.GX = bytes stored, V9.GY = bytes
-* still to come. Groups 200 and up (fonts, pointers, patterns: not used by
-* this console) are thrown away without an error.
+* still to come. Group 200 (fonts) is kept as raw bytes for Font, groups
+* 203-205 (the standard patterns) for Pattern; the other system groups
+* (pointers: not used by this console) are thrown away without an error.
 * ===================================================================
 * VdpDoNC: as VdpDo, without hiding and showing the cursor (for steps
 * that do not touch the screen)
@@ -3817,15 +3858,19 @@ OpGPHead
                     ldd       #0
                     std       V9.GX,u
                     std       V9.Skip,u ; thrown away unless all goes well
-                    clr       46,s      ; 1 = a pattern: groups 203-205, or 32x8
-                    clr       47,s
+                    clr       46,s      ; 1 = a pattern: groups 203-205, or 32x8;
+                    clr       47,s      ; 2 = a font: group 200
                     lda       V9.NX,u
                     lbeq      VdpGhBB
                     cmpa      #200
                     blo       VdpGhG
-                    cmpa      #203      ; stdpats_2/_4/_16 are kept (Pattern),
-                    lblo      VdpGh99   ; the other system groups (fonts,
-                    cmpa      #205      ; pointers) are thrown away
+                    bne       VdpGhP
+                    lda       #2        ; fonts: the bytes kept as they come
+                    sta       46,s
+                    bra       VdpGhG1
+VdpGhP              cmpa      #203      ; stdpats_2/_4/_16 are kept (Pattern),
+                    lblo      VdpGh99   ; the other system groups (pointers)
+                    cmpa      #205      ; are thrown away
                     lbhi      VdpGh99
                     inc       46,s
 VdpGhG              ldd       16,s      ; 32x8 is the pattern size: treated
@@ -3926,7 +3971,15 @@ VdpGh7a             clr       ,y+
                     lbsr      VdpGHs
                     std       GE.RL,s
                     std       GE.HS,s
-                    ldd       24,s
+                    lda       46,s
+                    cmpa      #2
+                    bne       VdpGh7b
+                    ldd       20,s      ; a font: its bytes, one after the other
+                    lbsr      VdpBLn
+                    std       GE.RL,s
+                    ldd       #$FFFF    ; (HS $FFFF marks a font)
+                    std       GE.HS,s
+VdpGh7b             ldd       24,s
                     std       GE.W,s
                     ldd       20,s
                     std       GE.LEN,s
@@ -4114,6 +4167,9 @@ OpGPConv
                     leay      0,s
                     ldb       #16
                     lbsr      VdpHdrGet
+                    lda       14,s
+                    cmpa      #2
+                    lbeq      VdpGcF    ; a font: copied as it is
                     lda       #1        ; pixel mask = 2^bpp - 1
                     ldb       1,s
 VdpGc0              lsla
@@ -4269,8 +4325,102 @@ VdpGc8              std       38,s
                     std       16,s
                     cmpd      4,s
                     lblo      VdpGc1
-                    leas      GC.SIZE,s
+VdpGcEnd            leas      GC.SIZE,s
 VdpGc99             rts
+
+* VdpGcF: a font's HBL bytes (6,s) from the staging area to its band
+* (line 8,s), one by one. 16 counts, 26 holds the byte.
+VdpGcF              ldd       #0
+                    std       16,s
+VdpGcF1             ldd       16,s
+                    cmpd      6,s
+                    lbhs      VdpGcEnd
+                    ldd       V9.Skip,u
+                    lbsr      VdpLineAddr
+                    ldd       16,s
+                    addd      #16       ; after the staging header
+                    lbsr      VdpAOff
+                    lbsr      VdpSetRd
+                    clr       V9.Hi,u
+                    lda       VDPDAT
+                    sta       26,s
+                    ldd       8,s
+                    lbsr      VdpLineAddr
+                    ldd       16,s
+                    lbsr      VdpAOff
+                    lbsr      VdpSetWr
+                    clr       V9.Hi,u
+                    lda       26,s
+                    sta       VDPDAT
+                    ldd       16,s
+                    addd      #1
+                    std       16,s
+                  IFEQ    SLOTSW
+                    andb      #63       ; let interrupts in every 64 bytes
+                    bne       VdpGcF1
+                    tfr       cc,a
+                    anda      #$AF
+                    ora       V9.SvCC,u
+                    tfr       a,cc
+                    nop
+                    orcc      #$50
+                  ENDC
+                    bra       VdpGcF1
+
+* VdpBLn: D = bytes -> D = the VRAM lines that hold them
+VdpBLn
+                    pshs      d
+                    lda       V9.Cols,u
+                    cmpa      #80
+                    puls      d
+                    beq       VdpBl1
+                    addd      #127
+                    bcc       VdpBl0
+                    ldd       #$FFFF
+VdpBl0              lsra
+                    rorb
+                    lsra
+                    rorb
+                    lsra
+                    rorb
+                    lsra
+                    rorb
+                    lsra
+                    rorb
+                    lsra
+                    rorb
+                    lsra
+                    rorb
+                    rts
+VdpBl1              addd      #255
+                    bcc       VdpBl2
+                    ldd       #$FFFF
+VdpBl2              tfr       a,b
+                    clra
+                    rts
+
+* OpFntSel: V9.NX, NY = group, buffer of a font -> it is selected for
+* the text, or E$BadBuf in V9.Err
+OpFntSel
+                    lda       V9.NX,u
+                    ldb       V9.NY,u
+                    lbsr      VdpGFind
+                    bcs       VdpFn9
+                    leas      -GP.ESZ,s
+                    leay      ,s
+                    lbsr      VdpGRd
+                    ldd       GE.HS,s
+                    cmpd      #$FFFF
+                    bne       VdpFn8    ; not a font
+                    ldd       GE.LINE,s
+                    sta       V9.FnH,u
+                    stb       V9.FnL,u
+                    leas      GP.ESZ,s
+                    rts
+VdpFn8              leas      GP.ESZ,s
+VdpFn9              lda       #E$BadBuf
+                    sta       V9.Err,u
+                    rts
 
 * VdpGcPut: A = a byte of two pixels for target column 18,s of the
 * caller (2 higher here): written at the row address + column / 2.

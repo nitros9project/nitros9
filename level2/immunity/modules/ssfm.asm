@@ -66,6 +66,8 @@ V9.PatG             equ       VD.CFlg1  SSFM=3: Pattern group (0 = none) and buf
 V9.PatB             equ       VD.DGBuf
 V9.PatW             equ       VD.HR2+2  the pattern tile's width while drawing (0 = none)
 V9.PatH             equ       VD.HR3+2  ... and height
+V9.FnH              equ       VD.FFMsk  SSFM=3: the selected font's first line, high
+V9.FnL              equ       VD.CrsAL  ... and low byte (0 = the built-in font)
 V9.WX               equ       VD.SBAdd  current window (device window or top overlay):
 V9.WY               equ       VD.SBAdd+1 column, row, width, height
 V9.WW               equ       VD.AGBuf
@@ -349,7 +351,7 @@ V9RevOff
 *   $30 DefColr, $31 Palette, $32 FColor, $33 BColor.
 *   SSFM=3 only: $35 ScaleSw; $40-$4B SetDPtr, RSetDPtr, Point, RPoint, Line, RLine,
 *   LineM, RLineM, Box, RBox, Bar, RBar, $4F FFill, $50 Circle, $51
-*   Ellipse, $52 Arc3P, $53 FCircle, $54 FEllipse (see V9Draw); $2E Pattern, $2F LSet; $29 DfnGPBuf, $2A KilBuf, $2B GPLoad,
+*   Ellipse, $52 Arc3P, $53 FCircle, $54 FEllipse (see V9Draw); $2E Pattern, $2F LSet; $3A Font; $29 DfnGPBuf, $2A KilBuf, $2B GPLoad,
 *   $2C GetBlk, $2D PutBlk. $4C-$4E are swallowed as before.
 * Private commands (not in the manual; $28, $37, $38, $3B and $3E are
 * unused there), parameters are raw bytes (no +$20 offset):
@@ -408,6 +410,8 @@ V9Esc               lda       <VD.NChar,u
                     lbeq      V9LSet    ; lset
                     cmpa      #$2E
                     lbeq      V9Pat     ; pattern
+                    cmpa      #$3A
+                    lbeq      V9Font    ; font
                     cmpa      #$40      ; $40-$52: draw pointer, point, line,
                     blo       V9Ec1     ; box, bar, fill, circle, ellipse, arc
                     cmpa      #$54      ; ($53, $54: filled circle, ellipse)
@@ -1005,6 +1009,23 @@ V9Pq1               ldd       <VD.NChar,u
                     clrb
                     rts
 V9Pq2               leay      OpPatSel,pcr
+                    lbsr      VdpDoNC
+                    lbra      V9SwFin
+
+* $1B $3A GRP BFN: Font, a font GPLoaded into group 200 (GRP 0: back to
+* the built-in font). E$BadBuf if there is no such font.
+V9Font              ldb       #2
+                    leax      V9Fo1,pcr
+                    lbra      GChar
+V9Fo1               ldd       <VD.NChar,u
+                    std       <V9.NX,u
+                    tsta
+                    bne       V9Fo2
+                    clr       <V9.FnH,u
+                    clr       <V9.FnL,u
+                    clrb
+                    rts
+V9Fo2               leay      OpFntSel,pcr
                     lbsr      VdpDoNC
                     lbra      V9SwFin
 
