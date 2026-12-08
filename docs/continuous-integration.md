@@ -12,6 +12,8 @@ Automatic checks use one Ubuntu runner, with a ten-minute timeout:
 - Run the small Python regression tests.
 - Assemble the actual recipe system modules for CoCo Level 1/6809 and
   CoCo 3 Level 2/6809 and 6309; verify their OS-9 CRCs.
+- Assemble the Wildbits Level 2 kernel for the Jr2 and K2 and require every
+  instruction after a task switch to be in the `$FD00` constant page.
 - Build and validate the Corsham ROM when that recipe is present, including
   its fixed size and hardware-vector placement.
 

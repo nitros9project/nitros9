@@ -19,6 +19,7 @@ done < <(git ls-files 'recipes/**/makefile')
 
 python3 -m unittest discover -s scripts -p 'test_*.py'
 python3 scripts/test-rfm-fixture.py
+python3 scripts/test-wildbits-kernel-layout.py
 if [ -d tests ]; then
     python3 -m unittest discover -s tests -p 'test_*.py'
 fi
