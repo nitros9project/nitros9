@@ -1266,6 +1266,11 @@ KrnSysProcDesc      ldx       <D.SysPrc ; load X from <D.SysPrc
                     fill      0,$0DF1-* ; align its 6809 common-page routines
                   ENDC            ; finish i-MMU-nity padding
 
+* Wildbits: keep the task-switch returns below in the $FD00 constant page.
+                  IFNE    wildbits ; begin conditional assembly for wildbits
+                    fill      255,$0ED7-* ; pad to the required layout
+                  ENDC
+
 * The default routine for D.SysIRQ.
 S.SysIRQ
                     lda       <D.SSTskN ; get the current task number
