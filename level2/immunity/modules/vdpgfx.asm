@@ -2405,8 +2405,9 @@ VdpGs0i             sta       VDPDAT
                     lbsr      VdpSprA   ; attributes: pattern 0, then the end
                     leax      2,x       ; mark (Y = 216) on sprite 1
                     lbsr      VdpSetWr
-                    clr       VDPDAT
-                    clr       VDPDAT
+                    clra                ; (not CLR: it would read the port
+                    sta       VDPDAT    ; first and skip a byte)
+                    sta       VDPDAT
                     lda       #216
                     sta       VDPDAT
                     lda       #V9R8&$FD ; sprites on
