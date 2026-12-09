@@ -3068,7 +3068,8 @@ FF.PW               equ       22        Pattern tile width (0 = none) and
 FF.LOP              equ       23        LSet operation, put aside for pass 2
 FF.LOG              equ       24        next free byte of the run log
 FF.LEND             equ       26        the log's end
-FF.SIZE             equ       28
+FF.TG2              equ       28        the colour to replace, in both nibbles
+FF.SIZE             equ       30
 OpFFill
                     ldx       V9.DPX,u
                     ldy       V9.DPY,u
@@ -3108,6 +3109,12 @@ OpFFill
                     ldy       FF.Y,s
                     lbsr      VdpPix
                     sta       FF.TGT,s
+                    lsla                ; and doubled, to test 2 pixels at once
+                    lsla
+                    lsla
+                    lsla
+                    ora       FF.TGT,s
+                    sta       FF.TG2,s
                     lbsr      VdpFg
                     cmpa      FF.TGT,s
                     lbeq      VdpFf9    ; already the fill colour: nothing to do
@@ -3148,7 +3155,20 @@ VdpFf4              ldb       FF.X+1,s
                     bne       VdpFf4o
                     lda       VDPDAT
                     sta       FF.CUR,s
-                    lsra
+                    cmpa      FF.TG2,s  ; both pixels of the colour, and both
+                    bne       VdpFf4h   ; inside: take them together
+                    ldd       FF.X,s
+                    addd      #1
+                    cmpd      FF.R,s
+                    bhi       VdpFf4i
+                    std       FF.XR,s
+                    cmpd      FF.R,s
+                    lbhs      VdpFf6
+                    addd      #1
+                    std       FF.X,s
+                    bra       VdpFf4
+VdpFf4i             lda       FF.CUR,s
+VdpFf4h             lsra
                     lsra
                     lsra
                     lsra
@@ -3276,50 +3296,84 @@ VdpFl1              ldx       #$F000
 * VRAM address) reading starts again at the next unread byte.
 VdpFScan
                     clr       FF.RUN+2,s
-                    ldd       FF.XL+2,s
-                    std       FF.X+2,s
-                    tfr       d,x
+                    ldx       FF.XL+2,s ; X = pixel, Y = the row throughout
                     ldy       FF.NY+2,s
                     lbsr      VdpRdSet
-                    ldb       FF.X+3,s
+                    tfr       x,d
                     bitb      #1
-                    beq       VdpFs2
-                    lda       VDPDAT    ; odd start: its byte now
-                    sta       FF.CUR+2,s
-VdpFs2              ldb       FF.X+3,s
-                    bitb      #1
-                    bne       VdpFs2o
+                    beq       VdpFs1
+                    lda       VDPDAT    ; odd start: its low pixel alone
+                    anda      #$0F
+                    bsr       VdpFsPix
+                    leax      1,x
+VdpFs1              cmpx      FF.XR+2,s ; X even here: a byte, two pixels
+                    bhi       VdpFs9
                     lda       VDPDAT
                     sta       FF.CUR+2,s
-                    lsra
-                    lsra
-                    lsra
-                    lsra
-                    bra       VdpFs2g
-VdpFs2o             lda       FF.CUR+2,s
-                    anda      #$0F
-VdpFs2g             cmpa      FF.TGT+2,s
-                    bne       VdpFs4
-                    tst       FF.RUN+2,s
-                    bne       VdpFs5    ; inside a run already
-                    inc       FF.RUN+2,s
-                    ldx       FF.X+2,s
-                    ldy       FF.NY+2,s
+                    cmpx      FF.XR+2,s
+                    beq       VdpFsL    ; only its high pixel is in the span
+                    cmpa      FF.TG2+2,s
+                    bne       VdpFs3
+                    tst       FF.RUN+2,s ; both of the colour
+                    bne       VdpFs2
+                    inc       FF.RUN+2,s ; a run starts: its seed
                     lbsr      VdpFPush
-                    ldd       FF.X+2,s  ; read again from the next unread byte:
-                    orb       #1        ; pixel (x OR 1) + 1
+                    leax      2,x
+                    lbsr      VdpRdSet  ; (the push moved the VRAM address)
+                    bra       VdpFs1
+VdpFs2              leax      2,x
+                    bra       VdpFs1
+VdpFs3              lsra                ; neither of the colour: no run
+                    lsra
+                    lsra
+                    lsra
+                    cmpa      FF.TGT+2,s
+                    beq       VdpFs4
+                    lda       FF.CUR+2,s
+                    anda      #$0F
+                    cmpa      FF.TGT+2,s
+                    beq       VdpFs4
+                    clr       FF.RUN+2,s
+                    leax      2,x
+                    bra       VdpFs1
+VdpFs4              lda       FF.CUR+2,s ; one of each: pixel by pixel
+                    lsra
+                    lsra
+                    lsra
+                    lsra
+                    bsr       VdpFsPix
+                    leax      1,x
+                    lda       FF.CUR+2,s
+                    anda      #$0F
+                    bsr       VdpFsPix
+                    leax      1,x
+                    bra       VdpFs1
+VdpFsL              lsra
+                    lsra
+                    lsra
+                    lsra
+                    bsr       VdpFsPix
+VdpFs9              rts
+
+* VdpFsPix: A = the colour of pixel X on row Y (VdpFScan's frame, 4 higher
+* here): a seed where a run starts; after a push the VRAM address is set
+* again to the next byte not read yet. Preserves X, Y.
+VdpFsPix
+                    cmpa      FF.TGT+4,s
+                    bne       VdpFsP8
+                    tst       FF.RUN+4,s
+                    bne       VdpFsP9
+                    inc       FF.RUN+4,s
+                    lbsr      VdpFPush
+                    pshs      x
+                    tfr       x,d
+                    orb       #1
                     addd      #1
                     tfr       d,x
                     lbsr      VdpRdSet
-                    bra       VdpFs5
-VdpFs4              clr       FF.RUN+2,s
-VdpFs5              ldd       FF.X+2,s
-                    cmpd      FF.XR+2,s
-                    bhs       VdpFs9
-                    addd      #1
-                    std       FF.X+2,s
-                    bra       VdpFs2
-VdpFs9              rts
+                    puls      x,pc
+VdpFsP8             clr       FF.RUN+4,s
+VdpFsP9             rts
 
 * ===================================================================
 * Get/Put buffers (DfnGPBuf, KilBuf, GetBlk, PutBlk). A buffer is a
