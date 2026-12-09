@@ -184,6 +184,9 @@ VdpReg              sta       VDPCMD
 * VdpSetWr / VdpSetRd: X = VRAM address, V9.Hi = 4 for the upper 64K.
 * Clobber A,B.
 VdpSetWr
+                  IFNE    V9FAST
+                    lbsr      VdpWait   ; at 1.78 MHz the CPU can reach the VRAM
+                  ENDC                  ; while a command still runs: wait first
                     tfr       x,d
                     pshs      d
                     lsra
@@ -204,6 +207,9 @@ VdpSetWr
                     rts
 
 VdpSetRd
+                  IFNE    V9FAST
+                    lbsr      VdpWait   ; at 1.78 MHz the CPU can reach the VRAM
+                  ENDC                  ; while a command still runs: wait first
                     tfr       x,d
                     pshs      d
                     lsra
