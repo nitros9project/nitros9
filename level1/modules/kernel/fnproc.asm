@@ -141,7 +141,11 @@ FNprocUsrsSysCall   ldu       <D.UsrSvc ; get current User's system call service
                     ldy       P$SP,x    ; get stack pointer
                     lbsr      KrnWeGngBack ; re-map the DAT image, if necessary
                     ldb       <D.Quick  ; get quick return flag
+                  IFNE    coco3
+                    lbra      KrnJoin2  ; cross padding before the constant page
+                  ELSE
                     bra       KrnJoin2  ; go switch GIME over to new process & run
+                  ENDC
 
 * Process a signal (process had no signal trap)
 FNprocJoin2         equ       *         ; define assembler symbol

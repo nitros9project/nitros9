@@ -1235,9 +1235,9 @@ KrnActivateProcess  bsr       FAprocTarget ; activate next process
 
                     use       fnproc.asm ; include source file fnproc.asm
 
-* The following routines must appear no earlier than $E00 for the CoCo 3
-* (or $D00 for the Wildbits) when assembled, as they have to always be in the
-* constant RAM page ($FE00-$FEFF for CoCo 3, $FD00-$FDFF for the Wildbits).
+* Code executing after a task-map switch must remain in the constant RAM
+* page ($FE00-$FEFF for CoCo 3, $FD00-$FDFF for Wildbits). S.SysIRQ starts
+* in task 0; the CoCo padding below fixes its switch at the page boundary.
 
 * The default routine for D.SysIRQ.
 S.SysIRQ
@@ -1254,7 +1254,13 @@ S.SysIRQ
                     lda       #1        ; get task 1
                     ora       <D.TINIT  ; merge the task bit into the shadow version
                     sta       <D.TINIT  ; update the shadow register
-                    sta       >DAT.Task ; save to the DAT as well
+* Once task 1 is selected, only the constant page remains mapped here.
+* Pad before the switch, while task 0 still maps the kernel. A negative
+* fill length rejects a kernel that has outgrown the available space.
+                  IFNE    coco3
+                    fill      $12,$0E00-*
+                  ENDC
+IRQTaskSwitch       sta       >DAT.Task ; save to the DAT as well
                   ENDC
                     bra       DoneIRQ   ; check for error and exit
 
@@ -1460,6 +1466,16 @@ CrashDump           fill      255,KrnTail-*  ; pad up to the tail (computed at a
                   ENDC
 *]]] Wildbits PORT
 
+* Fix the vector tail independently of the preceding code size.
+                  IFNE    coco3
+                  IFNE    H6309
+CoCoTail            equ       $0E86
+                  ELSE
+CoCoTail            equ       $0E81
+                  ENDC
+                    fill      $12,CoCoTail-*
+                  ENDC
+
 * Execute FIRQ vector (called from $FEF4)
 FIRQVCT             ldx       #D.FIRQ   ; get the DP offset of the vector
                     bra       KrnFasterClrXxxx ; go execute it
@@ -1594,6 +1610,17 @@ eom                 equ       *         ; define assembler symbol eom
                   ENDC
 
 SWIStack
+                  IFNE    coco3
+                  IFNE    H6309
+                  IFNE    SWIStack-$0EDD
+                    error     CoCo 3 6309 register stack must be at $FEDD
+                  ENDC
+                  ELSE
+                  IFNE    SWIStack-$0EDF
+                    error     CoCo 3 6809 register stack must be at $FEDF
+                  ENDC
+                  ENDC
+                  ENDC
                     fcc       /REGISTER STACK/    same # bytes as R$Size for 6809
                   IFNE    H6309   ; begin conditional assembly for H6309
                     fcc       /63/                if 6309, add two more spaces
@@ -1605,6 +1632,11 @@ SWIStack
 * kernel loads into memory.  All interrupts come through the 6809 vectors at
 * $FFF0-$FFFE and get directed to here. From here, the BRA takes CPU control
 * to the various handlers in the kernel.
+                  IFNE    coco3
+                  IFNE    *-$0EEE
+                    error     CoCo 3 interrupt vectors must begin at $FEEE
+                  ENDC
+                  ENDC
                     bra       SWI3VCT   ; sWI3 vector comes here
                     nop       ;         no operation placeholder
                     bra       SWI2VCT   ; sWI2 vector comes here
