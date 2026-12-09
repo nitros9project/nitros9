@@ -93,7 +93,12 @@ SSFM_SLOTSW ?= 0
 SSFM_SLOT ?= 0
 SSFM_DEBUG ?= 0
 ifneq ($(SSFM),0)
-AFLAGS_SSFM = -DSSFM=$(SSFM) -DV9COLS=$(SSFM_COLS) -DMPI=$(SSFM_MPI) -DSLOTSW=$(SSFM_SLOTSW) -DV9SLOT=$(SSFM_SLOT) -DSSFMDBG=$(SSFM_DEBUG)
+# SSFM_FAST=1 (SSFM=3): the CPU runs at 1.78 MHz while the V9958 console
+# works (drawing, fills, GPLoad), back to 0.89 MHz when it returns. The
+# VDG screen is garbled meanwhile. Leave it 0 if the machine runs at double
+# speed all the time (it would be slowed down after each command).
+SSFM_FAST ?= 0
+AFLAGS_SSFM = -DSSFM=$(SSFM) -DV9COLS=$(SSFM_COLS) -DMPI=$(SSFM_MPI) -DSLOTSW=$(SSFM_SLOTSW) -DV9SLOT=$(SSFM_SLOT) -DSSFMDBG=$(SSFM_DEBUG) -DV9FAST=$(SSFM_FAST)
 ifeq ($(SSFM),2)
 SSFMDEV =
 AFLAGS_VDG += -DUSEV9=$(SSFM_COLS)
