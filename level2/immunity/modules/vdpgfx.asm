@@ -3962,7 +3962,7 @@ OpPutBlk
                     lda       V9.NX,u
                     ldb       V9.NY,u
                     lbsr      VdpGFind
-                    bcs       VdpPbBB
+                    lbcs      VdpPbBB
                     leay      0,s
                     lbsr      VdpGRd
                     ldd       GE.HS,s
@@ -3980,8 +3980,19 @@ OpPutBlk
                     std       GF.W,s
                     ldd       GE.H,s
                     std       GF.H,s
-                    lbsr      VdpGFit
-                    leas      -GS.SIZE,s ; copy: buffer strips -> screen
+                    lbsr      VdpLnPx   ; a style 9 picture (as wide as a VRAM
+                    cmpd      GE.W,s    ; line) takes the whole screen width:
+                    bne       VdpPbF    ; from X = 0, down from Y, cut only by
+                    ldd       #0        ; the bottom of the screen
+                    std       GF.X,s
+                    ldd       #192
+                    subd      GF.Y,s
+                    cmpd      GE.H,s
+                    bhs       VdpPbC
+                    std       GF.H,s
+                    bra       VdpPbC
+VdpPbF              lbsr      VdpGFit
+VdpPbC              leas      -GS.SIZE,s ; copy: buffer strips -> screen
                     ldd       GE.LINE+GS.SIZE,s
                     std       GS.LINE,s
                     ldd       GE.HS+GS.SIZE,s
