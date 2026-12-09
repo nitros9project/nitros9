@@ -715,6 +715,7 @@ VdpInitPage
                     std       V9.DPY,u
                     clr       V9.NoScl,u ; scaling on, as on the CoCo 3
                     lbsr      VdpGInit  ; no Get/Put buffers
+                    lbsr      VdpGcIni  ; graphics cursor: top left, not shown
                     lbsr      VdpClrAll
                     lbsr      OpCls
                     lbsr      VdpCurShow
@@ -2399,25 +2400,31 @@ VdpGs0h             lda       ,x+
 VdpGs0i             sta       VDPDAT
                     decb
                     bne       VdpGs0i
-                    ldx       #0        ; at the window's top left
-                    ldy       #0
-                    lbsr      VdpGcPos
-                    lbsr      VdpSprA   ; attributes: pattern 0, then the end
-                    leax      2,x       ; mark (Y = 216) on sprite 1
-                    lbsr      VdpSetWr
-                    clra                ; (not CLR: it would read the port
-                    sta       VDPDAT    ; first and skip a byte)
-                    sta       VDPDAT
-                    lda       #216
-                    sta       VDPDAT
-                    lda       #V9R8&$FD ; sprites on
-                    ldb       #8
+                    lda       #V9R8&$FD ; sprites on (where it was: a new shape
+                    ldb       #8        ; keeps the cursor's place, as on CoWin)
                     lbsr      VdpReg
                     leas      35+GP.ESZ,s
                     rts
 VdpGcB1             leas      35+GP.ESZ,s
 VdpGcBB             lda       #E$BadBuf
                     sta       V9.Err,u
+                    rts
+
+* VdpGcIni: sprite 0 at the window's top left with pattern 0, and the
+* end mark (Y = 216) on sprite 1, so nothing else shows when GCSet
+* turns the sprites on
+VdpGcIni
+                    ldx       #0
+                    ldy       #0
+                    lbsr      VdpGcPos
+                    lbsr      VdpSprA
+                    leax      2,x
+                    lbsr      VdpSetWr
+                    clra                ; (not CLR: it would read the port
+                    sta       VDPDAT    ; first and skip a byte)
+                    sta       VDPDAT
+                    lda       #216
+                    sta       VDPDAT
                     rts
 
 * OpPutGC: the graphics cursor to window point V9.GX, V9.GY (already
