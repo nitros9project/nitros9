@@ -392,6 +392,9 @@ SS.FSig             RMB       1                   New signal for temp locked fil
 SS.Rename           EQU       $2D
 * Next directory entry: X=buffer, Y=RD.NameSize or RD.Size (readdir.d).
 SS.ReadDir          EQU       $2E       ; define constant or offset
+* Nonblocking release of the calling process's sequential-device resources.
+* IOMan also issues this notification on the last local path to the device.
+SS.PRel             EQU       $2F
 SS.DSize            EQU       SS.ScSiz            Return disk size (RBF GetStat)
 SS.VarSect          EQU       SS.DStat            Variable Sector Size (RBF GetStat)
 

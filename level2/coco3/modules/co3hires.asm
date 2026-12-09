@@ -8,6 +8,9 @@
 * Moved SS.AScrn, SS.DScrn, SS.PScrn, SS.FScrn, and the CoVDG form
 * of SS.ScInf into a subroutine module shared by CoWin and CoVDG.
 
+*   3      2026/12/01  Boisy G. Pitre
+* Remove caller mappings and complete descriptors during lifetime cleanup.
+
                     nam       co3hires
                     ttl       CoCo 3 application screen services
 
@@ -19,7 +22,7 @@
 tylg                set       Sbrtn+Objct
 atrv                set       ReEnt+rev
 rev                 set       $00
-edition             set       2
+edition             set       3
 
                     mod       eom,name,tylg,atrv,entry,0
 
@@ -46,8 +49,15 @@ Term                pshs      y,x,d                           preserve the calle
                     leay      >HRS.HiRes,u                    point to the first screen descriptor
                     ldb       #3                              visit all three descriptors
                     pshs      b                               keep the descriptor count on the stack
-TermLoop            tfr       y,x                             pass the current descriptor to FreeBlks
+TermLoop            lda       HRS.NBlk,y
+                    ldb       ,y
+                    beq       TermFree
+                    lbsr      UnmapBlocks                     remove caller mappings before physical release
+TermFree            tfr       y,x                             pass the current descriptor to FreeBlks
                     lbsr      FreeBlks                        release its high-RAM allocation, if any
+                    clr       ,y
+                    clr       1,y
+                    clr       2,y                             clear the complete released descriptor
                     leay      3,y                             advance to the next descriptor
                     dec       ,s                              count this descriptor
                     bne       TermLoop
@@ -376,6 +386,10 @@ UnmapBlocks         pshs      y,x,a
 UnmapLoop           std       ,x++
                     dec       ,s
                     bne       UnmapLoop
+                    ldx       <D.Proc
+                    lda       P$State,x
+                    ora       #ImgChg                         reload hardware DAT before returning to user mode
+                    sta       P$State,x
 UnmapExit           puls      pc,y,x,a
 
 * Locate A contiguous physical blocks ending at B in the current DAT image.
