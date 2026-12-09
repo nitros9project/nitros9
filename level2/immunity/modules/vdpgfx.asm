@@ -119,6 +119,9 @@ VdpOpen
                     lda       #V9SLOT
                     sta       MPICFG
                   ENDC
+                  IFNE    V9FAST
+                    sta       $FFD9     ; SAM: 1.78 MHz while we work (the
+                  ENDC                  ; VDG picture is garbled meanwhile)
 VdpO1               inc       V9.VNest,u
                     lda       ,s
                     ora       #$50
@@ -129,6 +132,9 @@ VdpClose
                     pshs      a,cc
                     dec       V9.VNest,u
                     lbne      VdpC1
+                  IFNE    V9FAST
+                    sta       $FFD8     ; SAM: back to 0.89 MHz
+                  ENDC
                   IFNE    V9STRD
                     lda       VDPCMD
                   ENDC
@@ -718,7 +724,10 @@ VdpSelPage
 
 * G4: 256x192x16. Pairs of (value, register|$80).
 VdpG4Tab            fcb       $06,$80   R#0  M4 M3
-                    fcb       $40,$81   R#1  display on
+                    fcb       $42,$81   R#1  display on, 16x16 sprites
+                    fcb       $EF,$85   R#5  sprite colours $7400, attributes $7600
+                    fcb       $00,$8B   R#11
+                    fcb       $0F,$86   R#6  sprite patterns $7800
                     fcb       $1F,$82   R#2  page 0
                     fcb       V9R8,$88  R#8
                     fcb       V9R9,$89  R#9
@@ -732,7 +741,10 @@ V9GLEN              equ       *-VdpG4Tab
 
 * G6: 512x192x16 (same length as the G4 table)
 VdpG6Tab            fcb       $0A,$80   R#0  M5 M3
-                    fcb       $40,$81
+                    fcb       $42,$81
+                    fcb       $F7,$85   R#5  sprite colours $F800, attributes $FA00
+                    fcb       $01,$8B   R#11
+                    fcb       $1E,$86   R#6  sprite patterns $F000
                     fcb       $1F,$82
                     fcb       V9R8,$88
                     fcb       V9R9,$89
@@ -2250,10 +2262,188 @@ VdpElF5             ldd       32,s
 ********************************************************************
 
 * VdpTileY: D = the tile's first line: 248 of page 0, under the 192
-* visible lines and the 212 that a clear covers (lines 212-247 hold
-* FFill's run log, see OpFFill)
+* visible lines and the 212 that a clear covers. Page 0 below line 212
+* holds FFill's run log, then the sprite tables (as MSX SCREEN 5 / 7).
 VdpTileY
                     ldd       #248
+                    rts
+
+* VdpTileX: D = the tile's X: 0 in G4, 256 in G6 (where X 0-31 of line
+* 248 is the sprite colour table)
+VdpTileX
+                    lda       V9.Cols,u
+                    cmpa      #80
+                    beq       VdpTx1
+                    ldd       #0
+                    rts
+VdpTx1              ldd       #256
+                    rts
+
+********************************************************************
+* Graphics cursor (GCSet $1B $39, PutGC $1B $4E): sprite 0, 16x16, in
+* the foreground colour, its shape from a pointer buffer (raw 1 bit
+* rows, as stdptrs GPLoads them into group 202). In G6 sprites have
+* half the horizontal resolution (each sprite dot is 2 pixels).
+********************************************************************
+
+* VdpSprA: X = the sprite attribute table (V9.Hi = 0); D = the colour
+* table, the pattern table is at VdpSprP
+VdpSprA
+                    clr       V9.Hi,u
+                    lda       V9.Cols,u
+                    cmpa      #80
+                    beq       VdpSa1
+                    ldx       #$7600
+                    ldd       #$7400
+                    rts
+VdpSa1              ldx       #$FA00
+                    ldd       #$F800
+                    rts
+VdpSprP
+                    clr       V9.Hi,u
+                    lda       V9.Cols,u
+                    cmpa      #80
+                    beq       VdpSp1
+                    ldx       #$7800
+                    rts
+VdpSp1              ldx       #$F000
+                    rts
+
+* OpGCSet: V9.NX, NY = group, buffer of the shape; group 0 = no cursor.
+* E$BadBuf if there is no such pointer.
+*   Stack: 0-31 the sprite's pattern, 32 bytes per row, 33 rows, 34 row,
+*   35 the buffer's list entry
+OpGCSet
+                    lda       V9.NX,u
+                    bne       VdpGs0a
+                    lda       #V9R8     ; no cursor: sprites off
+                    ldb       #8
+                    lbra      VdpReg
+VdpGs0a             ldb       V9.NY,u
+                    lbsr      VdpGFind
+                    lbcs      VdpGcBB
+                    leas      -(35+GP.ESZ),s
+                    leay      35,s
+                    lbsr      VdpGRd
+                    ldd       GE.HS+35,s
+                    cmpd      #$FFFF
+                    lbne      VdpGcB1   ; not a pointer (raw) buffer
+                    leax      0,s       ; an empty pattern
+                    ldb       #32
+VdpGs0b             clr       ,x+
+                    decb
+                    bne       VdpGs0b
+                    ldd       GE.W+35,s ; bytes per row
+                    addd      #7
+                    lsra
+                    rorb
+                    lsra
+                    rorb
+                    lsra
+                    rorb
+                    stb       32,s
+                    ldd       GE.H+35,s ; rows, 16 at most
+                    tsta
+                    bne       VdpGs0c
+                    cmpb      #16
+                    bls       VdpGs0d
+VdpGs0c             ldb       #16
+VdpGs0d             stb       33,s
+                    clr       34,s
+VdpGs0e             ldb       34,s      ; each row: its first two bytes
+                    cmpb      33,s
+                    bhs       VdpGs0g
+                    lda       32,s
+                    mul
+                    pshs      d
+                    lbsr      VdpWait
+                    ldd       GE.LINE+35+2,s
+                    lbsr      VdpLineAddr
+                    puls      d
+                    lbsr      VdpAOff
+                    lbsr      VdpSetRd
+                    clr       V9.Hi,u
+                    ldb       34,s
+                    leax      0,s
+                    lda       VDPDAT
+                    sta       b,x       ; left half: patterns 0, 1
+                    lda       32,s
+                    cmpa      #2
+                    blo       VdpGs0f
+                    lda       VDPDAT
+                    addb      #16
+                    sta       b,x       ; right half: patterns 2, 3
+VdpGs0f             inc       34,s
+                    bra       VdpGs0e
+VdpGs0g             lbsr      VdpWait   ; the pattern -> patterns 0-3
+                    lbsr      VdpSprP
+                    lbsr      VdpSetWr
+                    leax      0,s
+                    ldb       #32
+VdpGs0h             lda       ,x+
+                    sta       VDPDAT
+                    decb
+                    bne       VdpGs0h
+                    lbsr      VdpSprA   ; colours: 16 lines of the foreground
+                    tfr       d,x
+                    lbsr      VdpSetWr
+                    lbsr      VdpFg
+                    anda      #$0F
+                    ldb       #16
+VdpGs0i             sta       VDPDAT
+                    decb
+                    bne       VdpGs0i
+                    ldx       #0        ; at the window's top left
+                    ldy       #0
+                    lbsr      VdpGcPos
+                    lbsr      VdpSprA   ; attributes: pattern 0, then the end
+                    leax      2,x       ; mark (Y = 216) on sprite 1
+                    lbsr      VdpSetWr
+                    clr       VDPDAT
+                    clr       VDPDAT
+                    lda       #216
+                    sta       VDPDAT
+                    lda       #V9R8&$FD ; sprites on
+                    ldb       #8
+                    lbsr      VdpReg
+                    leas      35+GP.ESZ,s
+                    rts
+VdpGcB1             leas      35+GP.ESZ,s
+VdpGcBB             lda       #E$BadBuf
+                    sta       V9.Err,u
+                    rts
+
+* OpPutGC: the graphics cursor to window point V9.GX, V9.GY (already
+* checked to be inside the window)
+OpPutGC
+                    ldx       V9.GX,u
+                    ldy       V9.GY,u
+* VdpGcPos: sprite 0 to window point X, Y
+*   Stack: 0 pixel X, 2 pixel Y
+VdpGcPos
+                    pshs      x,y
+                    ldd       0,s
+                    lbsr      VdpMapX
+                    std       0,s
+                    ldd       2,s
+                    lbsr      VdpMapY
+                    decb                ; a sprite shows one line below its Y
+                    stb       2,s
+                    lbsr      VdpWait
+                    lbsr      VdpSprA
+                    lbsr      VdpSetWr
+                    lda       2,s
+                    sta       VDPDAT    ; Y
+                    ldd       0,s
+                    pshs      d
+                    ldb       V9.Cols,u
+                    cmpb      #80
+                    puls      d
+                    bne       VdpGp1
+                    lsra                ; G6: sprite X counts 2 pixels
+                    rorb
+VdpGp1              stb       VDPDAT    ; X
+                    leas      4,s
                     rts
 
 * OpPatSel: V9.NX, NY = group, buffer -> the pattern, or E$BadBuf in
@@ -2310,7 +2500,7 @@ VdpQo2              stb       0,s
                     std       GS.W,s
                     ldb       V9.PatH,u
                     std       GS.N,s
-                    ldd       #0
+                    lbsr      VdpTileX
                     std       GS.X,s
                     lbsr      VdpTileY
                     std       GS.Y,s
@@ -2329,7 +2519,8 @@ VdpQo2              stb       0,s
                     std       V9.GY,u
                     lbsr      VdpTileY
                     tfr       d,y
-                    ldx       #0
+                    lbsr      VdpTileX
+                    tfr       d,x
                     lda       #1        ; LMMV with AND
                     sta       V9.CLop,u
                     lbsr      VdpLmmv
@@ -2454,8 +2645,9 @@ VdpQr4              ldd       12,s
                     ldd       22,s      ; sy = tile line + tile row (14 + 8)
                     addd      18,s      ; (10 + 8)
                     pshs      d
-                    ldd       26,s
-                    pshs      d         ; sx (16 + 10)
+                    lbsr      VdpTileX
+                    addd      26,s
+                    pshs      d         ; sx = tile X + column (16 + 10)
                     lbsr      VdpLmmm
                     leas      12,s
                     ldd       0,s
@@ -3051,16 +3243,16 @@ VdpFz2              lbsr      VdpLmmv   ; pattern (VdpQr) or colour, with LSet
 VdpFz9              leas      FF.SIZE,s
 VdpFf99             rts
 
-* VdpFLog: D = the run log's first VRAM byte, X = its end (page 0 lines
-* 212-247: G4 $6A00-$7BFF, G6 $D400-$F7FF)
+* VdpFLog: D = the run log's first VRAM byte, X = its end (page 0, from
+* line 212 to the sprite tables: G4 $6A00-$73FF, G6 $D400-$EFFF)
 VdpFLog
                     lda       V9.Cols,u
                     cmpa      #80
                     beq       VdpFl1
-                    ldx       #$7C00
+                    ldx       #$7400
                     ldd       #$6A00
                     rts
-VdpFl1              ldx       #$F800
+VdpFl1              ldx       #$F000
                     ldd       #$D400
                     rts
 
@@ -3817,9 +4009,9 @@ VdpKbBB             lda       #E$BadBuf
 *   first line, 10 its width in pixels, 12 bytes per source row
 * While the data streams in: V9.Skip = the staging area's first line (0 =
 * the data is being thrown away), V9.GX = bytes stored, V9.GY = bytes
-* still to come. Group 200 (fonts) is kept as raw bytes for Font, groups
-* 203-205 (the standard patterns) for Pattern; the other system groups
-* (pointers: not used by this console) are thrown away without an error.
+* still to come. Groups 200 (fonts) and 202 (pointers) are kept as raw
+* bytes for Font and GCSet, groups 203-205 (the standard patterns) for
+* Pattern; the other system groups are thrown away without an error.
 * ===================================================================
 * VdpDoNC: as VdpDo, without hiding and showing the cursor (for steps
 * that do not touch the screen)
@@ -3864,13 +4056,15 @@ OpGPHead
                     lbeq      VdpGhBB
                     cmpa      #200
                     blo       VdpGhG
+                    beq       VdpGhR
+                    cmpa      #202
                     bne       VdpGhP
-                    lda       #2        ; fonts: the bytes kept as they come
-                    sta       46,s
+VdpGhR              lda       #2        ; fonts (200) and pointers (202): the
+                    sta       46,s      ; bytes kept as they come
                     bra       VdpGhG1
 VdpGhP              cmpa      #203      ; stdpats_2/_4/_16 are kept (Pattern),
-                    lblo      VdpGh99   ; the other system groups (pointers)
-                    cmpa      #205      ; are thrown away
+                    lblo      VdpGh99   ; other system groups are thrown away
+                    cmpa      #205
                     lbhi      VdpGh99
                     inc       46,s
 VdpGhG              ldd       16,s      ; 32x8 is the pattern size: treated

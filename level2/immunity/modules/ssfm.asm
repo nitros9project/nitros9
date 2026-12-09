@@ -351,7 +351,7 @@ V9RevOff
 *   $30 DefColr, $31 Palette, $32 FColor, $33 BColor.
 *   SSFM=3 only: $35 ScaleSw; $40-$4B SetDPtr, RSetDPtr, Point, RPoint, Line, RLine,
 *   LineM, RLineM, Box, RBox, Bar, RBar, $4F FFill, $50 Circle, $51
-*   Ellipse, $52 Arc3P, $53 FCircle, $54 FEllipse (see V9Draw); $2E Pattern, $2F LSet; $3A Font; $29 DfnGPBuf, $2A KilBuf, $2B GPLoad,
+*   Ellipse, $52 Arc3P, $53 FCircle, $54 FEllipse (see V9Draw); $2E Pattern, $2F LSet; $3A Font; $39 GCSet, $4E PutGC; $29 DfnGPBuf, $2A KilBuf, $2B GPLoad,
 *   $2C GetBlk, $2D PutBlk. $4C-$4E are swallowed as before.
 * Private commands (not in the manual; $28, $37, $38, $3B and $3E are
 * unused there), parameters are raw bytes (no +$20 offset):
@@ -412,6 +412,8 @@ V9Esc               lda       <VD.NChar,u
                     lbeq      V9Pat     ; pattern
                     cmpa      #$3A
                     lbeq      V9Font    ; font
+                    cmpa      #$39
+                    lbeq      V9GCSet   ; gcset
                     cmpa      #$40      ; $40-$52: draw pointer, point, line,
                     blo       V9Ec1     ; box, bar, fill, circle, ellipse, arc
                     cmpa      #$54      ; ($53, $54: filled circle, ellipse)
@@ -761,7 +763,9 @@ V9GpLen             clr       <V9.St,u
 * RLine, RLineM, RBox, RBar) take signed offsets from the draw pointer
 * instead. Only SetDPtr and LineM move the draw pointer (LineM to the end
 * point); Line, Box and Bar leave it where it was.
-V9Draw              cmpa      #$53
+V9Draw              cmpa      #$4E
+                    lbeq      V9PutGC   ; putgc: four parameter bytes
+                    cmpa      #$53
                     lbeq      V9FCirc   ; filled circle: two parameter bytes
                     cmpa      #$54
                     beq       V9DrA     ; filled ellipse: four bytes
@@ -1028,6 +1032,38 @@ V9Fo1               ldd       <VD.NChar,u
 V9Fo2               leay      OpFntSel,pcr
                     lbsr      VdpDoNC
                     lbra      V9SwFin
+
+* $1B $39 GRP BFN: GCSet, the graphics cursor's shape (GRP 0: none)
+V9GCSet             ldb       #2
+                    leax      V9Gs1,pcr
+                    lbra      GChar
+V9Gs1               ldd       <VD.NChar,u
+                    std       <V9.NX,u
+                    leay      OpGCSet,pcr
+                    lbsr      VdpDoNC
+                    lbra      V9SwFin
+
+* $1B $4E HBX LBX HBY LBY: PutGC, the graphics cursor to a window point
+* (E$ICoord outside the window, as for the drawing commands)
+V9PutGC             ldb       #2
+                    leax      V9Pc1,pcr
+                    lbra      GChar
+V9Pc1               ldd       <VD.NChar,u
+                    std       <V9.GX,u
+                    ldb       #2
+                    leax      V9Pc2,pcr
+                    lbra      GChar
+V9Pc2               ldd       <VD.NChar,u
+                    std       <V9.GY,u
+                    clr       <V9.St,u
+                    ldx       <V9.GX,u
+                    ldy       <V9.GY,u
+                    lbsr      V9InWin
+                    lbcs      V9DrBad
+                    leay      OpPutGC,pcr
+                    lbsr      VdpDoNC
+                    clrb
+                    rts
 
 * $1B $2F LOP: LSet, 0 = store, 1 = AND, 2 = OR, 3 = XOR (only the low
 * two bits are used)
