@@ -1129,13 +1129,19 @@ V9DefCol
                     clrb
                     rts
 
-* $1B $31 PRN CTN: palette register PRN := CoCo 3 colour CTN
+* $1B $31 PRN CTN: palette register PRN := CoCo 3 colour CTN.
+* SSFM=3 also takes $1B $31 $80+PRN RB 0G: the V9958's own colour (3 bits
+* each of red, blue; green), as an MSX palette gives it.
 V9Palette
                     ldb       #2
                     leax      V9DoPal,pcr
                     lbra      GChar
 
 V9DoPal             ldd       <VD.NChar,u
+                  IFEQ    SSFM-3
+                    tsta                ; PRN $80-$8F (SSFM=3's own): CTN and
+                    bmi       V9PalR    ; one more byte are the V9958's own RB, 0G
+                  ENDC
                     lbsr      VdpOpen
                     lbsr      VdpSetPal
                   IFNE    V9FG0
@@ -1148,6 +1154,25 @@ V9Dp9
                     lbsr      VdpClose
                     clrb
                     rts
+                  IFEQ    SSFM-3
+V9PalR              std       <V9.NX,u  ; PRN, RB
+                    ldb       #1
+                    leax      V9PalR1,pcr
+                    lbra      GChar
+V9PalR1             lbsr      VdpOpen
+                    lda       <V9.NX,u
+                    anda      #$0F
+                    sta       VDPCMD
+                    lda       #$90
+                    sta       VDPCMD    ; r#16 = palette register
+                    lda       <V9.NY,u
+                    sta       VDPPAL    ; RB
+                    lda       <VD.NChar,u
+                    sta       VDPPAL    ; 0G
+                    lbsr      VdpClose
+                    clrb
+                    rts
+                  ENDC
 
 * $1B $32 PRN: foreground colour, $1B $33 PRN: background colour. They
 * are per screen (R#7); the border ($1B $34) follows the background, so

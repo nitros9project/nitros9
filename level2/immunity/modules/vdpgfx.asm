@@ -4197,11 +4197,47 @@ VdpGhG1
                     cmpa      #6
                     beq       VdpGh2
                     ldb       #4
+                    cmpa      #9
+                    beq       VdpGhN
                     cmpa      #8
                     lbne      VdpGhWT   ; not a graphics type
 VdpGh2              lda       #2        ; 320-wide types: 2 units per pixel
                     bra       VdpGh3
 VdpGh1              lda       #1        ; 640-wide types
+                    bra       VdpGh3
+VdpGhN              lda       #3        ; 9 (SSFM=3's own): this screen's own
+                    sta       46,s      ; pixels, as many as a VRAM line holds
+                    lbsr      VdpLnPx   ; (256 G4, 512 G6), 4 bits, rows of
+                    cmpd      16,s      ; HSX/2 bytes; stored as they come
+                    lbne      VdpGhIA
+                    ldd       18,s
+                    tsta
+                    lbne      VdpGhIA
+                    lda       V9.Cols,u ; HBL = HSY * bytes per line
+                    cmpa      #80
+                    ldd       18,s
+                    beq       VdpGhN6
+                    lslb
+                    rola
+                    lslb
+                    rola
+                    lslb
+                    rola
+                    lslb
+                    rola
+                    lslb
+                    rola
+                    lslb
+                    rola
+                    lslb
+                    rola
+                    bra       VdpGhN7
+VdpGhN6             tfr       b,a
+                    clrb
+VdpGhN7             cmpd      20,s
+                    lbne      VdpGhIA
+                    ldd       #$0401    ; 4 bits, 1:1
+                    exg       a,b
 VdpGh3              stb       22,s
                     sta       23,s
                     ldd       16,s      ; sizes up to $3FFF
@@ -4290,7 +4326,15 @@ VdpGh7b             ldd       24,s
                     lbsr      VdpGNew
                     lbcs      VdpGhE
                     sta       28,s
-                    ldd       20,s      ; staging lines = (16 + HBL) / bytes per line, up
+                    lda       46,s
+                    cmpa      #3
+                    bne       VdpGhStg
+                    ldd       GE.LINE,s ; style 9: the data goes straight into
+                    std       V9.Skip,u ; its band (OpGPData adds 16 for the
+                    ldd       #-16      ; staging header: start 16 lower)
+                    std       V9.GX,u
+                    lbra      VdpGh99
+VdpGhStg            ldd       20,s      ; staging lines = (16 + HBL) / bytes per line, up
                     addd      #16
                     pshs      d
                     lda       V9.Cols,u
@@ -4461,6 +4505,9 @@ VdpGd1              ldd       V9.GX,u
 *   the strip, 40 the strip's X.
 GC.SIZE             equ       42
 OpGPConv
+                    lda       V9.NW,u   ; style 9: already in place
+                    cmpa      #9
+                    lbeq      VdpGc99
                     ldd       V9.Skip,u
                     lbeq      VdpGc99   ; nothing staged
                     leas      -GC.SIZE,s
@@ -4655,6 +4702,16 @@ VdpGcF1             ldd       16,s
                     bne       VdpGcF1
                     lbsr      VdpBreath
                     bra       VdpGcF1
+
+* VdpLnPx: D = the pixels in a VRAM line (G4 256, G6 512)
+VdpLnPx
+                    lda       V9.Cols,u
+                    cmpa      #80
+                    beq       VdpLp1
+                    ldd       #256
+                    rts
+VdpLp1              ldd       #512
+                    rts
 
 * VdpBLn: D = bytes -> D = the VRAM lines that hold them
 VdpBLn
