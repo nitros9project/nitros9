@@ -2427,11 +2427,35 @@ VdpGcIni
                     sta       VDPDAT
                     rts
 
-* OpPutGC: the graphics cursor to window point V9.GX, V9.GY (already
-* checked to be inside the window)
+* OpPutGC: the graphics cursor to V9.GX, V9.GY. As on CoWin these are
+* the window's own pixels whatever ScaleSw says (320 or 640 wide, as the
+* CoCo 3 types 8 and 7, by 192), and a point past the edge wraps round.
 OpPutGC
-                    ldx       V9.GX,u
-                    ldy       V9.GY,u
+                    lda       V9.NoScl,u
+                    pshs      a
+                    lda       #1
+                    sta       V9.NoScl,u
+                    lbsr      VdpLW
+                    pshs      d
+                    ldd       V9.GX,u
+VdpPg2              cmpd      ,s        ; X past the right edge: wraps
+                    blo       VdpPg3
+                    subd      ,s
+                    bra       VdpPg2
+VdpPg3              tfr       d,x
+                    lbsr      VdpLH
+                    std       ,s
+                    ldd       V9.GY,u
+VdpPg4              cmpd      ,s
+                    blo       VdpPg5
+                    subd      ,s
+                    bra       VdpPg4
+VdpPg5              tfr       d,y
+                    leas      2,s
+                    bsr       VdpGcPos
+                    puls      a
+                    sta       V9.NoScl,u
+                    rts
 * VdpGcPos: sprite 0 to window point X, Y
 *   Stack: 0 pixel X, 2 pixel Y
 VdpGcPos
