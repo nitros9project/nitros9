@@ -277,16 +277,31 @@ VdpW1               lda       #2
                     puls      a
                     bita      #1
                     beq       VdpW9
-                  IFEQ    SLOTSW
+                    bsr       VdpBreath ; let pending interrupts in
+                    bra       VdpW1
+VdpW9               puls      cc,a,pc
+
+* VdpBreath: inside VdpOpen, let pending interrupts in for a moment, so
+* the clock and the other drivers keep going during long work. With slot
+* switching the MPI goes back to the slot it had (the one the system
+* expects) meanwhile. Preserves all registers.
+VdpBreath
+                    pshs      a
+                  IFNE    SLOTSW
+                    lda       V9.SvSlot,u
+                    sta       MPICFG
+                  ENDC
                     tfr       cc,a
                     anda      #$AF
                     ora       V9.SvCC,u
-                    tfr       a,cc      ; let pending interrupts in
+                    tfr       a,cc
                     nop
                     orcc      #$50
+                  IFNE    SLOTSW
+                    lda       #V9SLOT
+                    sta       MPICFG
                   ENDC
-                    bra       VdpW1
-VdpW9               puls      cc,a,pc
+                    puls      a,pc
 
 * VdpExec: X = command block, V9CB bytes:
 *   +0 SX  +2 SY  +4 DX  +6 DY  +8 NX  +10 NY   (16 bits, big endian)
@@ -3145,7 +3160,8 @@ OpFFill
                     ldd       #$F000
                     std       V9.FSP,u  ; empty list
                     lbsr      VdpFPush
-VdpFf1              lbsr      VdpFPop   ; next seed
+VdpFf1              lbsr      VdpBreath ; (interrupts in, once per run)
+                    lbsr      VdpFPop   ; next seed
                     lbcs      VdpFf9    ; none left: done
                     lbsr      VdpPix
                     cmpa      FF.TGT,s
@@ -3262,7 +3278,8 @@ VdpFf9              lda       FF.PW,s   ; pass 2: the logged runs again,
                     sta       V9.CLop,u
                     lbsr      VdpFLog
                     std       FF.X,s    ; read pointer
-VdpFz1              ldd       FF.X,s
+VdpFz1              lbsr      VdpBreath
+                    ldd       FF.X,s
                     cmpd      FF.LOG,s
                     bhs       VdpFz9
                     lbsr      VdpWait
@@ -4586,14 +4603,7 @@ VdpGc6              ldd       18,s      ; next target column
                     lda       26,s
                     lbsr      VdpGcPut
 VdpGc7
-                  IFEQ    SLOTSW
-                    tfr       cc,a      ; let interrupts in between rows
-                    anda      #$AF
-                    ora       V9.SvCC,u
-                    tfr       a,cc
-                    nop
-                    orcc      #$50
-                  ENDC
+                    lbsr      VdpBreath ; let interrupts in between rows
                     ldd       38,s      ; next row: in this strip or the next
                     addd      #1
                     cmpd      34,s
@@ -4641,16 +4651,9 @@ VdpGcF1             ldd       16,s
                     ldd       16,s
                     addd      #1
                     std       16,s
-                  IFEQ    SLOTSW
                     andb      #63       ; let interrupts in every 64 bytes
                     bne       VdpGcF1
-                    tfr       cc,a
-                    anda      #$AF
-                    ora       V9.SvCC,u
-                    tfr       a,cc
-                    nop
-                    orcc      #$50
-                  ENDC
+                    lbsr      VdpBreath
                     bra       VdpGcF1
 
 * VdpBLn: D = bytes -> D = the VRAM lines that hold them
