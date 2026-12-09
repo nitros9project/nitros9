@@ -292,6 +292,30 @@ $(MODDIR)/n4_scdwv.dd: scdwvdesc.asm | $(MODDIR)
 $(MODDIR)/n5_scdwv.dd: scdwvdesc.asm | $(MODDIR)
 	$(AS) $(AFLAGS) $< $(ASOUT)$@ -DAddr=5
 
+
+# Virtual windows use SCF addresses 17–23; keep /TERM on the local display.
+$(MODDIR)/z1_scdwv.dd: scdwvdesc.asm | $(MODDIR)
+	$(AS) $(AFLAGS) $< $(ASOUT)$@ -DAddr=17
+
+$(MODDIR)/z2_scdwv.dd: scdwvdesc.asm | $(MODDIR)
+	$(AS) $(AFLAGS) $< $(ASOUT)$@ -DAddr=18
+
+$(MODDIR)/z3_scdwv.dd: scdwvdesc.asm | $(MODDIR)
+	$(AS) $(AFLAGS) $< $(ASOUT)$@ -DAddr=19
+
+$(MODDIR)/z4_scdwv.dd: scdwvdesc.asm | $(MODDIR)
+	$(AS) $(AFLAGS) $< $(ASOUT)$@ -DAddr=20
+
+$(MODDIR)/z5_scdwv.dd: scdwvdesc.asm | $(MODDIR)
+	$(AS) $(AFLAGS) $< $(ASOUT)$@ -DAddr=21
+
+$(MODDIR)/z6_scdwv.dd: scdwvdesc.asm | $(MODDIR)
+	$(AS) $(AFLAGS) $< $(ASOUT)$@ -DAddr=22
+
+$(MODDIR)/z7_scdwv.dd: scdwvdesc.asm | $(MODDIR)
+	$(AS) $(AFLAGS) $< $(ASOUT)$@ -DAddr=23
+
+
 clean:
 	$(RM) *.list *.map bootfile $(KERNELFILE) *.dsk buildinfo startup.mame $(CLEAN_EXTRA)
 	-rm -rf $(OBJDIR) $(LIBDIR) $(MODDIR) $(CLEAN_DIRS)
