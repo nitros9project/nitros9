@@ -1044,7 +1044,7 @@ V9Gs1               ldd       <VD.NChar,u
                     lbra      V9SwFin
 
 * $1B $4E HBX LBX HBY LBY: PutGC, the graphics cursor to a window point
-* (E$ICoord outside the window, as for the drawing commands)
+* (in the window's own pixels, wrapping round past an edge: see OpPutGC)
 V9PutGC             ldb       #2
                     leax      V9Pc1,pcr
                     lbra      GChar
@@ -1056,10 +1056,6 @@ V9Pc1               ldd       <VD.NChar,u
 V9Pc2               ldd       <VD.NChar,u
                     std       <V9.GY,u
                     clr       <V9.St,u
-                    ldx       <V9.GX,u
-                    ldy       <V9.GY,u
-                    lbsr      V9InWin
-                    lbcs      V9DrBad
                     leay      OpPutGC,pcr
                     lbsr      VdpDoNC
                     clrb
