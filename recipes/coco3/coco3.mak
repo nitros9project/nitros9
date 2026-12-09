@@ -59,7 +59,7 @@ AFLAGS += -I.
 AFLAGS += -I$(LANGUAGES)/basic09
 AFLAGS += -I$(L2PD)/defs
 AFLAGS += -I$(L2MD)/kernel -I$(L2PMD)
-AFLAGS += -I$(L1MD)/kernel -I$(L1MD)
+AFLAGS += -I$(L1MD)/kernel -I$(L1MD) -I$(L1CD)
 AFLAGS += $(AFLAGS_EXTRA)
 LFLAGS += -L $(LIBDIR) $(COCO3_LFLAG) -lnet -lalib
 LFLAGS += $(LFLAGS_EXTRA)
@@ -98,7 +98,7 @@ BOOTMODS ?= krnp2 ioman init \
 	$(CLOCK) \
 	$(BOOTMODS_EXTRA)
 
-$(addprefix $(MODDIR)/,vtio.dr co3hires.sb cowin.io covdg.io covdg_small.io): $(DEFSDIR)/cocovtio.d
+$(addprefix $(MODDIR)/,vtio.dr co3hires.sb cowin.io covdg.io): $(DEFSDIR)/cocovtio.d
 
 SHELLMODS = shellplus date deiniz echo iniz link load save unlink
 UTILPAK1 = attr build copy del deldir dir display list makdir mdir merge mfree procs rename tmode
@@ -109,13 +109,18 @@ LFLAGS += -lfuji
 CMDS_EXTRA += $(FUJINET_CMDS)
 endif
 
-CMDS_BASE ?= $(STDCMDS) grfdrv shell utilpak1
+CMDS_BASE ?= $(STDCMDS) grfdrv shell utilpak1 pmap dmem smap mmap
 CMDS += $(CMDS_BASE) hirestest \
 	$(CMDS_EXTRA)
 BASIC09_SAMPLES ?=
 RECIPE_DEPS ?=
 
-all: libs $(DSKIMAGE)
+RECIPE_OUTPUTS ?= $(DSKIMAGE)
+# The libraries come first: modules link against them, and under make -j
+# nothing else orders the two.
+all:
+	$(MAKE) libs
+	$(MAKE) $(RECIPE_OUTPUTS)
 
 LIB_NAMES = $(NOS9_LIB) libnet.a libalib.a $(COCO3_LIB)
 ifeq ($(FUJINET),1)
@@ -157,8 +162,10 @@ ifneq ($(strip $(BASIC09_SAMPLES)),)
 endif
 	$(OS9COPY) $(MODDIR)/sysgo_dd $@,sysgo
 	$(OS9ATTR_EXEC) $@,sysgo
+ifneq ($(strip $(STARTUP)),)
 	$(CPL) $(STARTUP) $@,startup
 	$(OS9ATTR_TEXT) $@,startup
+endif
 	$(call RECIPE_INSTALL,$@)
 
 # /TERM window descriptors — column count and colors controlled by TERM_COLS and TERM_ALTCOLOR
@@ -185,6 +192,12 @@ $(MODDIR)/xmode: xmode.asm | $(MODDIR)
 $(MODDIR)/tmode: xmode.asm | $(MODDIR)
 	$(AS) $(AFLAGS) $< $(ASOUT)$@ -DTMODE=1
 
+$(MODDIR)/basic09: $(LANGUAGES)/basic09/basic09_$(CPU) | $(MODDIR)
+	$(CP) $< $@
+
+$(LANGUAGES)/basic09/basic09_$(CPU):
+	$(MAKE) -C $(LANGUAGES)/basic09 basic09_$(CPU)
+
 $(MODDIR)/runb: $(LANGUAGES)/basic09/runb_$(CPU) | $(MODDIR)
 	$(CP) $< $@
 
@@ -194,8 +207,10 @@ $(LANGUAGES)/basic09/runb_$(CPU):
 $(MODDIR)/shell: $(addprefix $(MODDIR)/,$(SHELLMODS)) | $(MODDIR)
 	$(MERGE) $(addprefix $(MODDIR)/,$(SHELLMODS)) >$@
 
-$(MODDIR)/utilpak1: $(addprefix $(MODDIR)/,$(UTILPAK1)) | $(MODDIR)
-	$(MERGE) $(addprefix $(MODDIR)/,$(UTILPAK1)) >$@
+$(MODDIR)/utilpak1: $(addprefix $(MODDIR)/,$(UTILPAK1)) $(NITROS9DIR)/scripts/check-utilpak-size.py | $(MODDIR)
+	$(MERGE) $(addprefix $(MODDIR)/,$(UTILPAK1)) >$@.tmp
+	python3 $(NITROS9DIR)/scripts/check-utilpak-size.py $@.tmp
+	$(MOVE) $@.tmp $@
 
 # CoCo 3 kernel/booter variants
 $(MODDIR)/boot_1773_6ms: boot_1773.asm | $(MODDIR)
@@ -290,7 +305,7 @@ $(MODDIR)/n5_scdwv.dd: scdwvdesc.asm | $(MODDIR)
 	$(AS) $(AFLAGS) $< $(ASOUT)$@ -DAddr=5
 
 clean:
-	$(RM) *.list *.map bootfile $(KERNELFILE) *.dsk buildinfo $(CLEAN_EXTRA)
+	$(RM) *.list *.map bootfile $(KERNELFILE) *.dsk buildinfo startup.mame $(CLEAN_EXTRA)
 	-rm -rf $(OBJDIR) $(LIBDIR) $(MODDIR) $(CLEAN_DIRS)
 
 FORCE:

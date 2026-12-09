@@ -2,13 +2,13 @@
 ;;;
 ;;; Convert a null-terminated string to uppercase.
 ;;;
-;;; Other modules needed: TO_LOWER
+;;; Dependencies: TO_UPPER
 ;;;
-;;; Entry:  X = The string to convert to uppercase.
+;;; Entry:   X = The string to convert to uppercase.
 ;;;
-;;; Exit:   X = The converted string.
+;;; Exit:    X = The converted string.
 ;;;
-;;; All registers are preserved.
+;;; Preserves: all registers.
 
                     section   .text
 

@@ -2,12 +2,12 @@
 ;;;
 ;;; Set the current system time.
 ;;;
-;;; Entry:  X = The address of the current time.
+;;; Entry:   X = The address of the current time.
 ;;;
 ;;; Exit:   The system's time is updated.
 ;;;
-;;; Error:  B = A non-zero error code.
-;;;        CC = Carry flag set to indicate error.
+;;; Error:   B = A non-zero error code.
+;;;         CC = Carry flag set to indicate error.
 ;;;
 ;;; F$STime sets the current system date and time. The packet format is:
 ;;;     - Year (one byte from 0-255 representing 1900-2155)

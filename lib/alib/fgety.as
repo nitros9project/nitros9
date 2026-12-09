@@ -2,12 +2,12 @@
 ;;;
 ;;; Read a single word.
 ;;;
-;;; Entry:  A = The path to read the string from.
+;;; Entry:   A = The path to read the word from.
 ;;;
-;;; Exit:   Y = The read value.
+;;; Exit:    Y = The read value.
 ;;;
-;;; Error:  B = A non-zero error code.
-;;;        CC = Carry flag set to indicate error.
+;;; Error:   B = A non-zero error code.
+;;;         CC = Carry flag set to indicate error.
 
                     section   .text
 

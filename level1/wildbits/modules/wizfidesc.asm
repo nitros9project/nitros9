@@ -42,7 +42,11 @@ Base                set       $FF20
                     fcb       C$BSP               backspace echo character
                     fcb       C$BELL              line overflow character (bell)
                     fcb       PARNONE             parity
-                    fcb       STOP1+WORD8+DeviceMode       stop bits/word size/baud rate
+* 2026-10-06 cores: this byte is the WizFi rate code, written to $FF20 bits 4-0 at every open (SS.ComSt):
+* WizFi.Baud115200 (10) matches the module's factory default. The packet-device flag is NOT here - the driver
+* takes it from bit 3 of the port address above (DeviceMode); the old copy in bit 3 of this byte would now
+* change the rate.
+                    fcb       WizFi.Baud115200    baud byte = WizFi rate code (xmode bau=, hex)
                     fdb       name                copy of descriptor name address
                     fcb       $00                 acia xon char (not used, maybe future assignment?)
                     fcb       $00                 acia xoff char (not used, maybe future assignment?)

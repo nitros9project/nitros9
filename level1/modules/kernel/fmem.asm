@@ -2,19 +2,23 @@
 ;;;
 ;;; Change the process' data area size.
 ;;;
-;;; Entry:  D = The size to expand the memory area to (0 = return the current size).
+;;; Entry:   D = The size to expand the memory area to (0 = return the current
+;;;              size).
 ;;;
-;;; Exit:   Y = The address of the new memory area's upper bound.
-;;;         D = The size of the new memory area, in bytes.
-;;;        CC = Carry flag clear to indicate success.
+;;; Exit:    Y = The address of the new memory area's upper bound.
+;;;          D = The size of the new memory area, in bytes.
+;;;         CC = Carry flag clear to indicate success.
 ;;;
-;;; Error:  B = A non-zero error code.
-;;;        CC = Carry flag set to indicate error.
+;;; Error:   B = A non-zero error code.
+;;;         CC = Carry flag set to indicate error.
 ;;;
-;;; F$Mem expands or contracts the process’ data memory area to the specified size. If you specify zero as the new size,
-;;; the current size and upper boundaries of data memory is returned.
-;;; F$Mem rounds the size up to the next page boundary. Allocating additional memory continues upward from the previous
-;;; highest address. Deallocating unneeded memory continues downward from that address.
+;;; F$Mem expands or contracts the process’ data memory area to the specified
+;;; size. If you specify zero as the new size, the current size and upper
+;;; boundaries of data memory is returned. F$Mem rounds the size up to the next
+;;; page boundary. Allocating additional memory continues upward from the
+;;; previous highest address. Deallocating unneeded memory continues downward
+;;; from that
+;;; address.
 
                   IFEQ    Level-1 ; begin conditional assembly for Level-1
 

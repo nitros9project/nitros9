@@ -2,15 +2,15 @@
 ;;;
 ;;; Jump to a subroutine from a one character command table.
 ;;;
-;;; Entry:  A = One character command.
-;;;         X = The start of the jump table.
+;;; Entry:   A = One character command.
+;;;          X = The start of the jump table.
 ;;;
-;;; Exit:  CC = Carry set if entry isn't found.
+;;; Exit:   CC = Carry set if entry isn't found.
 ;;;
 ;;; Each table entry is composed of three bytes:
 ;;;     - Byte 0: The command character.
-;;;     - Byte 1: The upper 8 bits of the address of the routine.
-;;;     - Byte 1: The lower 8 bits of the address of the routine.
+;;;     - Bytes 1-2: A signed 16-bit offset to the routine, relative
+;;;       to the address of this offset word.
 ;;;
 ;;; Mark the end of the table with a null byte.
 ;;;

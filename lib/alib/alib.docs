@@ -33,7 +33,7 @@ DATESTR: Convert a date to a string. This can be used
          modify/create dates from files. The date must
          be 6 bytes -- null pad file dates.
 
-OTHER MODULES NEEDED: BIN_ASC
+OTHER MODULES NEEDED: BIN_DEC
 
 ENTRY: X=binary date
        Y=buffer for ascii
@@ -608,7 +608,7 @@ EXIT: A = remainder
 
 DEC_BIN: DECIMAL to BINARY conversion routine
 
-OTHER MODULES NEEDED: DECTAB$, IS_TERMIN
+OTHER MODULES NEEDED: DECTAB$, IS_DIGIT, IS_TERMIN
 
 ENTRY: X = start of asci decimal string terminated by
            a space, comma, CR or null.
@@ -634,7 +634,7 @@ EXIT: all registers (except cc) preserved
 .nl=7
 \t66\
 
-ASC_BIN: ASCII String to binary byte conversion
+ASC_BIN: String of base-2 digits to binary word conversion
 
 OTHER MODULES NEEDED: IS_TERMIN
 
@@ -649,12 +649,12 @@ EXIT: D = value
 .nl=7
 \t66\
 
-BIN_ASC: Binary word to ASCII string conversion
+BIN_ASC: Binary word to a string of 16 base-2 digits
 
 OTHER MODULES NEEDED: none
 
 ENTRY: D = binary value
-       X = buffer for 16 bit number
+       X = 17 byte buffer for the digits and a null
 
 EXIT: all registers (except cc) preserved
 
@@ -693,7 +693,7 @@ EXIT all registers (except CC) preserved.
 .nl=7
 \t66\
 
-HEX2BIN: Convert hex byte to 2 hex digits
+BIN2HEX: Convert a byte to 2 hex digits
 
 OTHER MODULES REQUIRED: none
 

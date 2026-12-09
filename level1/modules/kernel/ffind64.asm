@@ -2,16 +2,17 @@
 ;;;
 ;;; Return the address of a 64 byte memory block.
 ;;;
-;;; Entry:  A = The block number.
-;;;         X = The base address of the page table.
+;;; Entry:   A = The block number.
+;;;          X = The base address of the page table.
 ;;;
-;;; Exit:   Y = The address of the found block.
-;;;        CC = Carry flag clear to indicate success.
+;;; Exit:    Y = The address of the found block.
+;;;         CC = Carry flag clear to indicate success.
 ;;;
-;;; Error:  B = A non-zero error code.
-;;;        CC = Carry flag set to indicate error.
+;;; Error:   B = A non-zero error code.
+;;;         CC = Carry flag set to indicate error.
 ;;;
-;;; F$Find64 locates a 64 byte block, such as a path or process descriptor, when
+;;; F$Find64 locates a 64 byte block, such as a path or process descriptor,
+;;; when
 ;;; given their block number. The block number can be any positive integer.
 
 FFind64             lda       R$A,u     ; get the caller's block number

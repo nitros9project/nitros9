@@ -1,14 +1,16 @@
 ;;; ASC_BIN
 ;;;
-;;; ASCII string to binary byte conversion.
+;;; String of base-2 digits ("0" and "1") to binary word conversion.
 ;;;
-;;; OTHER MODULES NEEDED: IS_TERMIN
+;;; Dependencies: IS_TERMIN
 ;;;
-;;; Entry:  X = Start of string of binary digits (001101) terminated by space, comma, CR or null.
+;;; Entry:   X = Start of a string of 1 to 16 base-2 digits (001101) terminated
+;;;              by space, comma, CR or null.
 ;;;
-;;; Exit:   D = The binary value.
-;;;         Y = The terminator or error position.
-;;;        CC = Carry set if error (string too long, not binary digits).
+;;; Exit:    D = The binary value.
+;;;          Y = The terminator or error position.
+;;;         CC = Carry set if error (string too long or empty, not base-2
+;;;              digits).
 
                     section   .text
 
@@ -23,7 +25,7 @@ ascbn1
                     subb      #$30                strip off ASCII
                     bmi       error               less than "0"..
                     cmpb      #1
-                    bhi       error               geater than "1"
+                    bhi       error               greater than "1"
                     rorb                          get bit into carry
                     rol       1,S                 into LSB
                     rol       ,S                  into MSB

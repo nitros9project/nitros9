@@ -2,13 +2,13 @@
 ;;;
 ;;; Convert a character to lowercase.
 ;;;
-;;; Other modules needed: IS_UPPER
+;;; Dependencies: IS_UPPER
 ;;;
-;;; Entry:  B = The character to convert to lowercase
+;;; Entry:   B = The character to convert to lowercase
 ;;;
-;;; Exit:   B = The lowercase version of the character.
+;;; Exit:    B = The lowercase version of the character.
 ;;;
-;;; All registers are preserved.
+;;; All registers except B are preserved, including CC.
 
                     section   .text
 

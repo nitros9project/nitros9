@@ -2,12 +2,14 @@
 ;;;
 ;;; Parse a sign bit terminated string.
 ;;;
-;;; Entry:  X = The address of the sign bit termianted string.
-;;;         Y = The buffer for the null-terminated string.
+;;; Dependencies: STRHCPY, STRHLEN
 ;;;
-;;; Exit:   D = The string size (not including the null character).
+;;; Entry:   X = The address of the sign bit terminated string.
+;;;          Y = The buffer for the null-terminated string.
 ;;;
-;;; All registers except CC are preserved.
+;;; Exit:    D = The string size (not including the null character).
+;;;
+;;; Preserves: all registers except D and CC.
 
                     section   .text
 

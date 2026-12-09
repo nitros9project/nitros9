@@ -90,7 +90,15 @@ MName               fcs       /Krn/
                     fcc       /www.nitros9.org /
                     fcc       /www.nitros9.org /
                   ELSE
+                  IFNE    immunity ; begin conditional assembly for immunity
+* The i-MMU-nity changes below are net 1 byte larger than the code they
+* replace (-8 for the block reservation, +5 for the slot 1 text screen
+* block, +4 for marking it in use), so pad by 1 less to keep the tail of
+* krn at the same address.
+                    fcc       /www.nit/
+                  ELSE
                     fcc       /www.nitr/
+                  ENDC
                   ENDC
                   ENDC
 
@@ -226,19 +234,40 @@ cr2@                bra       cr2@      loop forever
 
 * The Kernel entry point.
 entry               equ       *         ; define assembler symbol entry
+                  IFNE    BtPreld ; begin conditional assembly for BtPreld
+* The loader preloaded the bootfile and passed its start in X and its
+* size in Y; keep them above the system block that is about to be cleared.
+                    stx       $2000     ; stash pointer to bootfile in memory
+                    sty       $2002     ; stash size of bootfile
+                  ENDC
 * Initialize the system block (the lowest 8KB of memory).
 *[[[ Wildbits PORT
                   IFNE    wildbits ; begin conditional assembly for wildbits
 * Wildbits-specific initialization to get the Wildbits to a sane state.
                     orcc      #IntMasks ; mask interrupts
-                    stx       $2000     ; stash pointer to bootfile in memory
-                    sty       $2002     ; stash size of bootfile
                     ldd       #$FF00    ; A = $FF, B = $00
                     tfr       b,dp      ; transfer 0 to direct page
+* Scrub the FPGA interrupt controller - ALL four groups.  The controller
+* registers survive everything short of a hardware reset (wbreset, the
+* reset button, a power cycle), so a software reboot (bootos9, feu
+* re-entry, crash restart) arrives here with the previous session's
+* unmasked bits and stale pending latches intact - and an inherited
+* unmasked source with no handler installed re-fires forever (the
+* wizi-then-reboot interrupt storm).  Kernel cold start is the ONLY
+* safe place for absolute stores: it runs before any driver installs.
+* Anything later (clock Init runs at the first F$STime, after vtio and
+* mousedrv are live) must touch only its own bits, per-bit RMW.
+* Masks first, then pendings: an edge landing mid-sequence latches
+* harmlessly behind the mask.  Drivers clear + unmask their own bits
+* at their own Init.
                     sta       INT_MASK_0 ; A = $FF; mask all set 0 interrupts
                     sta       INT_MASK_1 ; A = $FF; mask all set 1 interrupts
+                    sta       INT_MASK_2 ; A = $FF; mask all set 2 interrupts
+                    sta       INT_MASK_3 ; A = $FF; mask all set 3 interrupts
                     sta       INT_PENDING_0 ; A = $FF; clear any pending set 0 interrupts
                     sta       INT_PENDING_1 ; A = $FF; clear any pending set 1 interrupts
+                    sta       INT_PENDING_2 ; A = $FF; clear any pending set 2 interrupts
+                    sta       INT_PENDING_3 ; A = $FF; clear any pending set 3 interrupts
 * Set up DAT registers. Here, B = 0
                     ldx       #DAT.Regs ; point X to the DAT registers
 loop@               stb       ,x+       ; write 8K bank to DAT to bank register
@@ -385,14 +414,12 @@ l@                  std       ,x++      ; now clear memory 16 bits at a time
 * In following line, CRC=ON if it is STA <D.CRC, CRC=OFF if it is a STB <D.CRC
                     stb       <D.CRC    ; set the CRC checking flag to off
 
-*[[[ Wildbits PORT
-                  IFNE    wildbits ; begin conditional assembly for wildbits
+                  IFNE    BtPreld ; begin conditional assembly for BtPreld
                     ldx       $2000     ; get pointer to bootfile in memory stashed earlier
                     stx       <D.BtPtr  ; save it in globals
                     ldx       $2002     ; get bootfile size stashed earlier
                     stx       <D.BtSz   ; save it in globals
                   ENDC
-*]]] Wildbits PORT
 
 * Initialize the interrupt vector tables, and move pointer data down to page 0.
 *[[[ Wildbits PORT
@@ -500,23 +527,36 @@ l@                  stu       ,x++      ; set all IRQ vectors to go to vectors f
 ********************************************************************
 * The DAT image is a data structure that indicates which
 * Dynamic Address Translator (DAT) mapping registers are in use.
-*[[[ Wildbits PORT
-* Dat.BlCt-ROMCount-RAMCount = 8 - 1 = 7
-                  IFNE    wildbits ; begin conditional assembly for wildbits
+* A preloaded bootfile whose kernel block is ordinary RAM gets all 7
+* remaining slots free (see below): Dat.BlCt-ROMCount-RAMCount = 8 - 1 = 7
+                  IFNE    BtPreld-KrnFixW ; begin conditional assembly for BtPreld-KrnFixW
                     lda       #$07      ; initialize all rest of the blocks to be free
                   ELSE
 *]]] Wildbits PORT
+*[[[ i-MMU-nity PORT
+* Slot 1 ($2000-$3FFF) of the system map permanently holds Bt.Block, a
+* motherboard block the VDG can display: covdg keeps its text screens there
+* (the boot screen is its $200-$3FF). Pages $20-$3F are reserved below.
+                  IFNE    immunity ; begin conditional assembly for immunity
+                    ldu       #Bt.Block ; the VDG text screen block
+                    stu       ,x++      ; in slot 1
+                    lda       #$05      ; initialize the other 5 blocks to be free
+                  ELSE
+*]]] i-MMU-nity PORT
 * Dat.BlCt-ROMCount-RAMCount = 8 - 1 - 1 = 6
                     lda       #$06      ; initialize the rest of the blocks to be free
+                  ENDC
                   ENDC
                     ldu       #DAT.Free ; load the free marker
 l@                  stu       ,x++      ; store it
                     deca                ; bump up the counter
                     bne       l@        ; loop if not done
 
-* Wildbits: we call F$SRqMem later on the entire bootfile which includes krn starting
-* at Bt.Start. So we DON'T mark the kernel block as allocated in our DAT image.
-                  IFEQ    wildbits ; begin conditional assembly for wildbits
+* A preloaded bootfile includes krn, so where the kernel block is ordinary
+* RAM, F$SRqMem allocates it later with the rest of the bootfile and we
+* DON'T mark it in our DAT image.  A fixed kernel window (KrnFixW) is never
+* allocated, so it is always marked.
+                  IFEQ    BtPreld-KrnFixW ; begin conditional assembly for BtPreld-KrnFixW
                     ldu       #KrnBlk   ; get the block where the kernel resides
                     stu       ,x        ; and save it in the last 8K slot
                   ENDC
@@ -557,7 +597,15 @@ pt_clr@             sta       ,x+       clear this slot
 
 * Update the system memory map to reserve the area used for global memory.
                     ldx       <D.SysMem ; get the system memory map pointer
+*[[[ i-MMU-nity PORT
+* Also reserve pages $20-$3F (system slot 1, the VDG text screen block) so
+* F$SRqMem never hands them out; covdg manages them.
+                  IFNE    immunity ; begin conditional assembly for immunity
+                    ldb       #$40      ; globals ($00-$1F) plus text screens ($20-$3F)
+                  ELSE
+*]]] i-MMU-nity PORT
                     ldb       <D.CCStk  ; get the MSB of the top of kernel memory
+                  ENDC
 * X indexes the system memory map.
 * B represents the number of 256-byte pages available.
 * Walk through the map, changing the corresponding elements from 0
@@ -567,57 +615,56 @@ KrnMarkUsed         inc       ,x+       ; mark it as used
                     decb                ; done?
                     bne       KrnMarkUsed ; no, go back till done
 
-                  IFNE    picothing ; begin conditional assembly for picothing
-* Mark kernel block pages ($E0-$FF) as in-use so FSRqMem doesn't allocate them.
-* On CoCo3, block 7 is ROM/IO and handled by hardware. On picothing, block 7
-* is real RAM holding the kernel and must be reserved in D.SysMem.
-                    leax      $E0-$20,x point to page $E0 in system memory map
-                    ldb       #32       32 pages in block 7
-pt@                 inc       ,x+       mark page as used
-                    decb
-                    bne       pt@
+*[[[ Wildbits PORT
+* Reserve MMU slot 2 ($4000-$5FFF, pages $40-$5F) in the system page map.
+* The wildbits device drivers use slot 2 as their temporary map window for
+* VKY, flash and RAM-disk blocks (IRQs masked, slot saved and restored
+* around each window). F$SRqMem allocates system pages from the top of the
+* map DOWNWARD, so under enough load (about 17 pages in use) it grew the
+* system map into this slot and process descriptors - whose second page is
+* the process's SYSTEM STACK - landed inside the window. A driver's pushes
+* and pulls while a VKY or flash block was mapped then hit that block instead
+* of the stack: the slot was restored with junk, live descriptors vanished
+* and the CPU wandered (the 2026-08/09 "one character on screen, then
+* freeze" crash under load and the lost /f0,/f1 (E$Sect 241) incidents, both
+* machines, any speed - proven by RAM dumps over the debug port on
+* 2026-09-02). Marking these 32 pages used keeps the kernel out of slot 2
+* for good, at the cost of 8K of system RAM; the system DAT image entry for
+* slot 2 stays free, so the drivers' window never aliases live kernel
+* memory. 12 bytes, paid from the CrashDump fill.
+                  IFNE    wildbits ; begin conditional assembly for wildbits
+                    ldx       <D.SysMem ; get the system memory map pointer
+                    leax      $40,x     ; page $40 = first page of slot 2
+                    ldb       #$20      ; 32 pages = the whole slot
+KrnRsvSlot2         inc       ,x+       ; mark it as used
+                    decb                ; done?
+                    bne       KrnRsvSlot2 ; no, keep going
+                  ENDC
+*]]] Wildbits PORT
+
+                  IFNE    KrnFixW ; begin conditional assembly for KrnFixW
+* Mark the fixed kernel window's pages ($E0-$FF) as in use so F$SRqMem never
+* allocates them: the window is one physical page (KrnBlk), shared by every
+* task, and holds the kernel.
+                    leax      $E0-$20,x ; point to page $E0 in the system memory map
+                    ldb       #32       ; 32 pages in the window
+KrnRsvWin           inc       ,x+       ; mark this page as used
+                    decb                ; done?
+                    bne       KrnRsvWin ; no, keep going
                   ENDC
 
-*[[[ Wildbits PORT
-                  IFNE    wildbits ; begin conditional assembly for wildbits
-* We already know we have 512K of RAM, so we won't go through a memory
-* sizing check.
+                  IFNE    RAMBlks ; begin conditional assembly for RAMBlks
+* The RAM size is fixed, so skip the memory sizing check.
                     ldx       <D.BlkMap ; get the pointer to 8KB block map
-                    ldd       #$0140    ; A = 1, B = $40 (512K of RAM)
-                    sta       ,x        ; mark block 0 as allocated
-                    inca                ; D = $240 (512K)
-                    std       <D.BlkMap+2 ; save the newly computed memory block map end pointer
-* For the Wildbits port, the entire bootfile is loaded into RAM by FEU, so we call
-* F$SRqMem to allocate the memory we need (F$Boot would normally do this, but we
-* don't use F$Boot on Wildbits).
-* Because FEU loads the bootfile into 8KB blocks starting DOWN from 7, we need
-* to temporarly fake out the DAT block map to show lower blocks as allocated
-* so that F$SRqMem (and F$AllImg) allocate the correct 8K blocks that contain
-* the loaded bootfile.
-                    ldb       <D.BtPtr  ; get the pointer to the bootfile
-                    lsrb                ; B = B / 2
-                    lsrb                ; B = B / 4
-                    lsrb                ; B = B / 8
-                    lsrb                ; B = B / 16
-                    lsrb                ; B = B / 32
-                    decb                ; decrement B
-                    pshs      b         ; save on the stack
-                    lda       #RAMInUse ; get the "RAM in use flag"
-l@                  sta       b,x       ; store the flag in the appropriate offset
-                    decb                ; decrement the counter
-                    bne       l@        ; branch if more
-                    ldd       <D.BtSz   ; get the bootfile size
-                    os9       F$SRqMem  ; allocate the needed amount of memory
-
-                    clra                ; set the "block free" flag
-                    puls      b         ; recover the offset we saved earlier on the stack
-l@                  sta       b,x       ; store the flag in the appropriate offset
-                    decb                ; decrement the counter
-                    bne       l@        ; branch if more
-                    ldx       <D.BtPtr  ; get start address of the bootfile in memory
-                    ldd       <D.BtSz   ; get MSB of bootfile size
+                    lda       #$01      ; get the "allocated" flag
+                    sta       ,x        ; mark block 0 (global memory) as allocated
+                  IFNE    KrnFixW ; begin conditional assembly for KrnFixW
+                    sta       KrnBlk,x  ; and the fixed kernel block
+                  ENDC
+                    ldd       <D.BlkMap ; get the start of the block map
+                    addd      #RAMBlks  ; one entry per 8KB block
+                    std       <D.BlkMap+2 ; save the memory block map end pointer
                   ELSE
-*]]] Wildbits PORT
 ********************************************************************
 * Determine how many 8KB blocks of physical memory are available and
 * update the memory block map end pointer (D.BlkMap+2) accordingly.
@@ -655,17 +702,6 @@ KrnBlock            aslb                ; B <= 1 (hi bit goes into carry, 0 goes
                   ENDC
                     std       <D.BlkMap+2 ; save the newly computed memory block map end pointer
 
-                  IFNE    picothing ; begin conditional assembly for picothing
-* Restore DAT slot 5 after memory sizing loop.  The ghost test exits
-* with B=0 (page 0) mapped into slot 5, creating an alias:
-* virtual $A000-$BFFF -> physical page 0.  D.SysDAT etc. live in
-* page 0, so any later access through slot 5 would corrupt them.
-                    pshs      b         save B (must be 0 for L0170)
-                    ldb       #5
-                    stb       >DAT.Regs+5 restore slot 5 to identity map (page 5)
-                    puls      b         restore B=0
-                  ENDC
-
 ********************************************************************
 * Initial reservation of blocks in the memory block map. Code above
 * reserved one block (block 0) for global memory and one block
@@ -677,6 +713,19 @@ KrnBlock            aslb                ; B <= 1 (hi bit goes into carry, 0 goes
 * $0240 = 512KB  ( 64 8KB blocks)
 * $0280 = 1024KB (128 8KB blocks)
 * $0300 = 2048KB (256 8KB blocks)
+*[[[ i-MMU-nity PORT
+* The i-MMU-nity has at least 512K, so there are no missing blocks to mark.
+* Instead reserve MMU blocks $38-$3E, the CoCo 1/2 motherboard RAM and the
+* only RAM the SAM/VDG can display ($3F holds krn). NotRAM, not RAMinUse, so
+* F$AllRAM/F$AlHRAM skip them and F$DelRAM can't free them; covdg claims a
+* screen block by setting RAMinUse on it. $3E stays reserved as the block
+* DAT.Free maps unused slots to. Bt.Block ($3B) is then marked RAMinUse
+* below. X=D.BlkMap here.
+                  IFNE    immunity ; begin conditional assembly for immunity
+                    leax      $38,x     ; first motherboard block
+                    ldd       #NotRAM*256+7 ; reserve 7 blocks, $38-$3E
+                  ELSE
+*]]] i-MMU-nity PORT
                     bitb      #%00110000 ; is the block above 128K-256K?
                     beq       Mc09KrnStart ; yes, no need to mark block map
                     tstb                ; is it 2 meg?
@@ -686,27 +735,77 @@ KrnBlock            aslb                ; B <= 1 (hi bit goes into carry, 0 goes
                     leax      -1,x      ; skip good blocks that are RAM
                     lda       #NotRAM   ; load the "Not RAM" flag
                     subb      #$3F      ; calculate the number of blocks to mark as not RAM
+                  ENDC
 l@                  sta       ,x+       ; mark them all
                     decb                ; are we done?
                     bne       l@        ; not yet
+*[[[ i-MMU-nity PORT
+* Bt.Block is system RAM in use: slot 1 of the system map always holds it.
+* Marked NotRAM, F$AllImg would fail with E$MemFul whenever F$SRqMem asks
+* it for slots 0-1, which it does when a request straddles two slots that
+* are both already mapped.
+                  IFNE    immunity ; begin conditional assembly for immunity
+                    lda       #RAMinUse ; get the RAM in use flag
+                    sta       Bt.Block-$3F,x ; mark Bt.Block (X=D.BlkMap+$3F here)
+                  ENDC
+*]]] i-MMU-nity PORT
+
+                  ENDC
 
 * ASSUME: however we got here, B=0
 Mc09KrnStart
-                    ldx       #Bt.Start ; start address of the boot track in memory
-                  IFNE    picothing ; begin conditional assembly for picothing
-                    lda       #22       scan $E800-$FE00 (modules extend past $FA00)
+
+                  IFNE    BtPreld ; begin conditional assembly for BtPreld
+* The loader preloaded the bootfile, so allocate the memory it occupies
+* (F$Boot would normally do this, but there is no F$Boot here).  It was
+* loaded into 8KB blocks ending at the top of the system map, so fake the
+* block map to show the lower blocks as allocated, which makes F$SRqMem
+* (and F$AllImg) allocate exactly the blocks that hold the bootfile.  The
+* bootfile must not start in block 1, or the count below would wrap.
+* ASSUME: X points to the block map
+                    ldb       <D.BtPtr  ; get the pointer to the bootfile
+                    lsrb                ; B = B / 2
+                    lsrb                ; B = B / 4
+                    lsrb                ; B = B / 8
+                    lsrb                ; B = B / 16
+                    lsrb                ; B = B / 32
+                    decb                ; decrement B
+                    pshs      b         ; save on the stack
+                    lda       #RAMInUse ; get the "RAM in use flag"
+l@                  sta       b,x       ; store the flag in the appropriate offset
+                    decb                ; decrement the counter
+                    bne       l@        ; branch if more
+                  IFNE    KrnFixW ; begin conditional assembly for KrnFixW
+* The fixed kernel window is never allocated: take only the part below it.
+                    ldd       #$E000    ; the start of the window
+                    subd      <D.BtPtr  ; less the start of the bootfile
                   ELSE
-                    lda       #18       ; size of the boot track is $1800
+                    ldd       <D.BtSz   ; get the bootfile size
                   ENDC
+                    os9       F$SRqMem  ; allocate the needed amount of memory
+
+                    clra                ; set the "block free" flag
+                    puls      b         ; recover the offset we saved earlier on the stack
+l@                  sta       b,x       ; store the flag in the appropriate offset
+                    decb                ; decrement the counter
+                    bne       l@        ; branch if more
+* Validate every module in the bootfile, krn included.
+                    ldx       <D.BtPtr  ; get start address of the bootfile in memory
+                    ldd       <D.BtSz   ; get the bootfile size
+                  ELSE
+                    ldx       #Bt.Start ; start address of the boot track in memory
+                    lda       #18       ; size of the boot track is $1800
                   ENDC
 
 * Verify the modules in the boot area and update/build a module index.
                     lbsr      I.VBlock  ; perform module validation
                     bsr       KrnSystemMemoryMap ; then mark the system map
 
-                  IFEQ    wildbits ; begin conditional assembly for wildbits
+                  IFEQ    BtPreld ; begin conditional assembly for BtPreld
 * BGP - Load bootfile and link to init. We no longer try to link to init first and then
 * call F$Boot. This saves bytes.
+* boot_fat32.asm uses $0800 scratch while S is still below $0800.
+* Keep this call before adopting D.SysStk ($0900); its stack page is not free later.
                     os9       F$Boot    ; load bootfile here +BGP+
                     bcs       KrnBadCantCrsh ; error, go crash +BGP+
                   ENDC
@@ -752,7 +851,7 @@ KrnBadCantCrsh      jmp       <D.Crash  ; obviously can't do it, crash machine
 
 * Update the system memory map to reserve the area the kernel uses.
 KrnSystemMemoryMap  ldx       <D.SysMem ; get the system memory map pointer
-                  IFNE    wildbits ; begin conditional assembly for wildbits
+                  IFNE    BtPreld ; begin conditional assembly for BtPreld
                     lda       #NotRAM   ; get the "not RAM" flag
                     ldb       <D.BtPtr  ; and the boot pointer MSB
                   ELSE
@@ -966,47 +1065,30 @@ l@                  lda       ,u+       ; get the source byte
 *
 * Entry: U = The pointer to the register stack in the process descriptor.
 CpUsrStkTo          pshs      cc,x,y,u  ; preserve registers
-                    ldb       P$Task,x  ; get the task #
-                    ldx       P$SP,x    ; and the stack pointer
-                    lbsr      FMoveLater ; calculate the block offset (only affects A&X)
-                    leax      -$6000,x  ; adjust the pointer to where the memory map will be
-                    bra       KrnBlockNumberWhere ; go copy it
+                    lda       P$Task,x  ; copy from the process's task
+                    ldb       <D.SysTsk ; to the system task
+                    ldx       P$SP,x    ; from the process's stack
+                    bra       CpRegStk  ; go copy it
 
 * Copy the register stack from system to user.
 *
 * Entry: U = The pointer to the register stack in the process descriptor.
 CpSysStkTo          pshs      cc,x,y,u  ; preserve registers
-                    ldb       P$Task,x  ; get the task # of destination
-                    ldx       P$SP,x    ; and the stack pointer
-                    lbsr      FMoveLater ; calculate the block offset (only affects A&X)
-                    leax      -$6000,x  ; adjust the pointer to where the memory map will be
-                    exg       x,y       ; swap pointers & copy
+                    lda       <D.SysTsk ; copy from the system task
+                    ldb       P$Task,x  ; to the process's task
+                    ldx       P$SP,x    ; get the process's stack
+                    exg       x,u       ; and copy from the register stack to it
 
-* Copy a register stack.
+* Copy a register stack.  F$Move maps both sides through their own DAT
+* images, so this works wherever the process descriptor is, even in the
+* $A000-$DFFF window that F$Move uses.
 *
-* Entry: X = The source register stack.
-*        Y = The destination register stack.
-*        A = The offset into the DAT image of stack.
-*        B = The task number.
-KrnBlockNumberWhere leau      a,u       ; point to the block number where stack is
-                    lda       1,u       ; get the first block
-                    ldb       3,u       ; get a second just in case of overlap
-                    orcc      #IntMasks ; shutdown interrupts while we do this
-                    std       >DAT.Regs+5 ; map in the blocks
-                  IFNE    H6309   ; begin conditional assembly for H6309
-                    ldw       #R$Size   ; get the size of register stack
-                    tfm       x+,y+     ; copy it
-                  ELSE
-                    ldb       #R$Size/2 ; get the size of the register stack
-l@                  ldu       ,x++      ; get the source bytes
-                    stu       ,y++      ; and save them in the destination
-                    decb                ; decrement the counter
-                    bne       l@        ; branch if not done
-                  ENDC
-                    ldx       <D.SysDAT ; get the system DAT pointer
-                    lda       $0B,x     ; get the first block we took out
-                    ldb       $0D,x     ; and the second
-                    std       >DAT.Regs+5 ; and restore the DAT
+* Entry: A = The source task number.
+*        B = The destination task number.
+*        X = The source register stack.
+*        U = The destination register stack.
+CpRegStk            ldy       #R$Size   ; get the size of the register stack
+                    lbsr      FMoveTarget ; copy it
                     puls      cc,x,y,u,pc ; restore & return
 
 * Process software interrupts from system state.
@@ -1159,6 +1241,36 @@ KrnActivateProcess  bsr       FAprocTarget ; activate next process
 * (or $D00 for the Wildbits) when assembled, as they have to always be in the
 * constant RAM page ($FE00-$FEFF for CoCo 3, $FD00-$FDFF for the Wildbits).
 
+* Offsets within the kernel module, mapped to $FE00..$FEFF by the CoCo GIME.
+CoCoCommonPage      equ       $0E00     fixed common-page start
+CoCoVectorTail6809  equ       $0E81     6809 tail leaves vectors ending at $FF00
+CoCoVectorTail6309  equ       $0E86     shorter 6309 task return permits a later tail
+CoCoVectorEnd       equ       $0F00     end of fixed interrupt vectors
+* CoCo task-return preparation runs before switching maps. Keep this prefix
+* outside the constant page, leaving room for every post-switch instruction.
+                  IFNE    coco3+coco3fpga ; conditional assembly
+KrnFrcSysTask       clra                ; clear accumulator A and carry
+KrnSysProcDesc      ldx       <D.SysPrc ; load X from <D.SysPrc
+                    lbsr      TstImg    ; call helper TstImg
+                    orcc      #IntMasks ; set selected CC bits with #IntMasks
+                    sta       <D.SSTskN ; save A in <D.SSTskN
+                    beq       Fst2      ; branch when equal or zero Fst2
+                    ora       <D.TINIT  ; merge A with <D.TINIT
+                    sta       <D.TINIT  ; save A in <D.TINIT
+                    lbra      KrnRestoreTask ; continue unconditionally KrnRestoreTask
+                    fill      255,CoCoCommonPage-* ; pad to the required layout
+                  ENDC            ; conditional assembly
+
+* The i-MMU-nity return path retains its separate fixed-page layout.
+                  IFNE    immunity ; preserve the Dragon port's layout
+                    fill      0,$0DF1-* ; align its 6809 common-page routines
+                  ENDC            ; finish i-MMU-nity padding
+
+* Wildbits: keep the task-switch returns below in the $FD00 constant page.
+                  IFNE    wildbits ; begin conditional assembly for wildbits
+                    fill      255,$0ED7-* ; pad to the required layout
+                  ENDC
+
 * The default routine for D.SysIRQ.
 S.SysIRQ
                     lda       <D.SSTskN ; get the current task number
@@ -1174,7 +1286,7 @@ S.SysIRQ
                     lda       #1        ; get task 1
                     ora       <D.TINIT  ; merge the task bit into the shadow version
                     sta       <D.TINIT  ; update the shadow register
-                    sta       >DAT.Task ; save to the DAT as well
+IRQTaskSwitch       sta       >DAT.Task ; save to the DAT as well
                   ENDC
                     bra       DoneIRQ   ; check for error and exit
 
@@ -1190,6 +1302,7 @@ DoneIRQ             bcc       KrnReturn ; no error on IRQ, so exit
 KrnReturn           rti                 ; return
 
 * Return from a system call.
+                  IFEQ    coco3+coco3fpga   ; conditional assembly
 KrnFrcSysTask       clra                ; force system task # to 0 (system)
 KrnSysProcDesc      ldx       <D.SysPrc ; get the system process descriptor pointer
                     lbsr      TstImg    ; check the image, and F$SetTsk (preserves A)
@@ -1203,7 +1316,8 @@ KrnSysProcDesc      ldx       <D.SysPrc ; get the system process descriptor poin
                     ora       <D.TINIT  ; merge task bit into the shadow register
                     sta       <D.TINIT  ; update the shadow register
                   ENDC
-                    sta       >DAT.Task ; save to the DAT as well
+                  ENDC            ; conditional assembly
+KrnRestoreTask      sta       >DAT.Task ; save to the DAT as well
 Fst2                leas      ,u        ; put stack ptr into U
                     rti                 ; return
 
@@ -1369,9 +1483,27 @@ KrnReturn2          rts                 ; return
 
 *[[[ Wildbits PORT
                   IFNE    wildbits ; begin conditional assembly for wildbits
-CrashDump           fill      255,32
+* KrnTail: the offset where the constant-page tail (FIRQVCT and everything
+* after it, which must live in the $FDxx page the hardware keeps mapped) has
+* to start. The padding below is computed by lwasm from it, so code added or
+* removed above needs no hand-maintained fill count any more; if the code
+* ever overruns the tail the count goes negative and the assembly FAILS
+* ("Invalid fill length") instead of silently moving the tail.
+KrnTail             equ       $0F7F
+CrashDump           fill      255,KrnTail-*  ; pad up to the tail (computed at assembly time)
                   ENDC
 *]]] Wildbits PORT
+
+* CoCo vectors at $FEEE-$FEFF are fixed by REL/ROM. Keep the common-page
+* tail anchored when instructions above it shrink or grow. Negative fill
+* fails assembly if the kernel overruns the available space.
+                  IFNE    coco3+coco3fpga   ; conditional assembly
+                  IFNE    H6309   ; conditional assembly
+                    fill      255,CoCoVectorTail6309-* ; pad to the required layout
+                  ELSE            ; conditional assembly
+                    fill      255,CoCoVectorTail6809-* ; pad to the required layout
+                  ENDC            ; conditional assembly
+                  ENDC            ; conditional assembly
 
 * Execute FIRQ vector (called from $FEF4)
 FIRQVCT             ldx       #D.FIRQ   ; get the DP offset of the vector
@@ -1507,6 +1639,17 @@ eom                 equ       *         ; define assembler symbol eom
                   ENDC
 
 SWIStack
+                  IFNE    coco3+immunity
+                  IFNE    H6309
+                  IFNE    SWIStack-$0EDD
+                    error     CoCo 3 6309 register stack must be at $FEDD
+                  ENDC
+                  ELSE
+                  IFNE    SWIStack-$0EDF
+                    error     CoCo 3 6809 register stack must be at $FEDF
+                  ENDC
+                  ENDC
+                  ENDC
                     fcc       /REGISTER STACK/    same # bytes as R$Size for 6809
                   IFNE    H6309   ; begin conditional assembly for H6309
                     fcc       /63/                if 6309, add two more spaces
@@ -1518,6 +1661,11 @@ SWIStack
 * kernel loads into memory.  All interrupts come through the 6809 vectors at
 * $FFF0-$FFFE and get directed to here. From here, the BRA takes CPU control
 * to the various handlers in the kernel.
+* FILL lengths resolve after instruction sizing. A negative squared delta
+* rejects either layout drift without a pass-one conditional on '*'.
+                  IFNE    coco3+coco3fpga+immunity ; select ports with fixed interrupt vectors
+                    fill      0,-((*-$0EEE)*(*-$0EEE)) ; require vectors at $FEEE
+                  ENDC            ; finish CoCo vector-start check
                     bra       SWI3VCT   ; sWI3 vector comes here
                     nop       ;         no operation placeholder
                     bra       SWI2VCT   ; sWI2 vector comes here
@@ -1531,4 +1679,7 @@ SWIStack
                     bra       NMIVCT    ; nMI vector comes here
                     nop       ;         no operation placeholder
 
+                  IFNE    coco3+coco3fpga+immunity ; check the fixed vector-page end
+                    fill      0,-((*-CoCoVectorEnd)*(*-CoCoVectorEnd)) ; require end at $FF00
+                  ENDC            ; conditional assembly
                     end

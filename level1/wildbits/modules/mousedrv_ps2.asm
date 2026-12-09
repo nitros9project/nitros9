@@ -9,6 +9,25 @@
 *  1       2024/08/26 John Federico
 * Started.
 *
+*  4       2026/10/12 John Federico
+* State in GrfMem (gr.MsDrv) instead of the first terminal's static: F$IRQ
+* gets U = gr.MsDrv, so the buttons and the auto-hide timer are one copy
+* every terminal reads, the IRQ entry is the driver's own (IOMan removes
+* by U, and the keyboard was registered with the same static), and closing
+* the first terminal no longer frees memory the IRQ still uses.  Term
+* removes the IRQ, masks it and hides the pointer.
+*
+*  5       2026/10/17 John Federico
+* The wheel: the IntelliMouse knock (rates 200, 100, 80) and ID 3 switch a
+* wheel mouse to 4-byte packets; the 4th byte goes to MD.Wheel
+* (SS.MsWheel).  A first byte without bit 3 is dropped (resync).  Sample rate 100.
+* Only a packet that moves or changes a button shows the pointer and
+* restarts auto-hide.  The pointer image moves to grfdrv256 (GF.InitDisp),
+* one MsMove routine clamps X and Y, SetCh fills the channel from a table,
+* and the state moves to $1080 (gr.MsDrv).  SS.MsCfg MC.Off: a terminal
+* set to always off is not shown on movement.  732 -> 614 bytes, wheel
+* included.
+*
 
                     use       defsfile
                     use       wildbits_vtio.d
@@ -16,10 +35,8 @@
 tylg                set       Systm+Objct
 atrv                set       ReEnt+rev
 rev                 set       $00
-edition             set       3
+edition             set       5
 
-MAPSLOT             equ       MMU_SLOT_2
-MAPADDR             equ       (MAPSLOT-MMU_SLOT_0)*$2000
 
                     mod       eom,name,tylg,atrv,start,size
 
@@ -33,6 +50,8 @@ name                fcs       /mousedrv/
 * - Init                  
 * - Term
 * - AltISR (called by VTIO at the 60Hz interval)  
+* vtio calls Init and Term with U = its device static; the driver uses
+* gr.MsDrv (wildbits_vtio.d) instead, and so does its IRQ.
 start               lbra      Init
                     lbra      Term
                     lbra      AltISR
@@ -50,11 +69,16 @@ AltISR              rts
 *    CC = carry set on error
 *    B  = error code
 *
-Init                
+Init                pshs      u                   vtio's static: not ours
+                    ldu       #gr.MsDrv           the driver's block (MD.*)
+                    bsr       MsInit
+                    puls      u,pc                CC and B from MsInit
+
+MsInit
 * Wildbitgs/Jr PS/2 mouse  initialization                    
 * Initialize the registers and send the right codes to the mouse
 * $FF - Mouse Reset (should return self test successful $AA and id $00)
-* $F3 - sample rate (10,20,40,80,100,200) - use 40 times/sec for Wildbits
+* $F3 - sample rate (10,20,40,60,80,100,200) - use 100 times/sec for Wildbits
 *       sample rate defined in MS_SRATE in wildbits.d
 * $E8 - Set Resolution $00=1/mm.$01=2/mm.$03=4/mm,$04=8/mm
 * $E6 - Scaling 1:1 ($E7=2:1 scaling)
@@ -62,7 +86,7 @@ Init
 * Mouse responds to every command with $FA acknowledge byte
 * SendMCode handles receipt of $FA byte
 *
-* IRQ routine writes X,Y to mouse pointer registers, buttons stored in V.MSButtons
+* IRQ routine writes X,Y to mouse pointer registers, buttons stored in MD.Buttons
 * MS_MEN is the mouse enable Bit1 Mode:1-hardware,0-setxy Bit0:1-show cursor,0-hide cursor
 *
 * PS/2 Registers are $FE50. Mouse relevant registers are: (defined in wildbits.d)
@@ -80,24 +104,49 @@ Init
 * |MS_YH      | Y15 | Y14 | Y13 | Y12 | Y11 | Y10 | Y9  | Y8  | $FEA4
 * |MS_YL      | Y7  | Y6  | Y5  | Y4  | Y3  | Y2  | Y1  | Y0  | $FEA5
 * 
-                    clr       V.MSButtons,u       clear buttons
+                    clr       MD.Buttons,u       clear buttons
+                    clr       MD.Wheel,u         no wheel steps yet
 
 * Mode 0 and disable mouse cursor in case there is no mouse connected       
                     lda       #$00
                     sta       MS_MEN              mode=0,en=0
 * Check if mouse exists on port 1 or port 2
-  	   	    lbsr      SetChMS	          check if mouse is on mouse channel
+                    leax      ChMouse,pcr         check if mouse is on mouse channel
+                    lbsr      SetCh
 		    lbsr      MouseExists	  
 		    bcc	      MouseInit		  no error=found mouse, init mouse
 		    lda	      INT_MASK_0	  load the interrupt mask
 		    anda      #INT_PS2_KBD	  and it with the ps/2 kbd bit
-		    beq	      nomouse		  if it is zero, interrupt in use for kbd
-		    lbsr      SetChKBD		  else check if mouse on kbd channel
+		    lbeq      nomouse		  if it is zero, interrupt in use for kbd
+                    leax      ChKbd,pcr           else check if mouse on kbd channel
+                    lbsr      SetCh
 		    lbsr      MouseExists
-		    bcs	      nomouse             if not there end else if found init mouse
-MouseInit           lda       #$F3                set sample rate code
+		    lbcs      nomouse             if not there end else if found init mouse
+* Wheel: the IntelliMouse knock - sample rates 200, 100, 80 - asks for the
+* wheel; a mouse that has one then identifies as 3 and sends 4-byte packets,
+* the 4th byte the wheel movement (signed).  Any other ID: 3-byte packets.
+* The sample rate is set for real below, after the knock.
+MouseInit           lda       #3
+                    sta       MD.PktLen,u
+                    leax      WheelKnock,pcr
+                    ldb       #6                  three F3 commands, each with its rate
+knock@              lda       ,x+
+                    lbsr      SendMCode           (keeps A and X; B only on failure)
+                    bcs       nowheel@
+                    decb
+                    bne       knock@
+                    lda       #$F2                identify
                     lbsr      SendMCode
-                    lda       #MS_SRATE           MS_SRATE defined as 40 in wildbits.d
+                    bcs       nowheel@
+                    lbsr      ReadMPS2            A = the ID
+                    bcs       nowheel@
+                    cmpa      #3                  IntelliMouse: has a wheel
+                    bne       nowheel@
+                    lda       #4
+                    sta       MD.PktLen,u
+nowheel@            lda       #$F3                set sample rate code
+                    lbsr      SendMCode
+                    lda       #MS_SRATE           MS_SRATE defined as 100 in wildbits.d
                     lbsr      SendMCode
                     lda       #$E8                set resolution
                     lbsr      SendMCode
@@ -105,10 +154,12 @@ MouseInit           lda       #$F3                set sample rate code
                     lbsr      SendMCode
                     lda       #$E6                set scaling at 1:1
                     lbsr      SendMCode
+                    lda       #MS.SpdDef          which is speed 5 (SS.MsCfg high byte)
+                    sta       >gr.MsSpeed
 *Set up mouse handler, this gets skipped if no mouse is detected                    
-                    leax      MSHandler,pcr       get the PS/2 mouse handler routine
-                    stx       V.MouseVect,u       and store it as the current handler address
-		    lda	      V.MCLR,u            load the right packet depending on whether
+                    lda       #1
+                    sta       MD.Found,u          a mouse: vtio may show the pointer (SS.MsCfg)
+		    lda	      MD.MCLR,u            load the right packet depending on whether
 		    cmpa      #MCLR               the mouse is on mouse or kbd channel
 		    beq	      mousepacket
                     leax      IRQKPckt,pcr        point to the IRQ packet
@@ -118,22 +169,21 @@ cont@               ldd       #INT_PENDING_0      get the pending interrupt pend
                     leay      IRQMSvc,pcr         and the service routine
                     os9       F$IRQ               install the interrupt handler
                     bcs       ErrExit             branch if we have an issue
-		    ldb	      V.INT_PS2_MOUSE,u
+		    ldb	      MD.IntBit,u
 		    comb
 		    pshs      b
                     lda       INT_MASK_0          else get the interrupt mask byte
 		    anda      ,s
 store@              sta       INT_MASK_0          and save it back
 		    leas      1,s
-                    lbsr      MakeMSPointer       add pointer graphics for mouse
-		    clr	      V.MSByteCnt,u	  clear mouse packet byte counter
-* Enable mouse cursor and legacy mode               
-                    lda       #$01
-                    sta       MS_MEN              show mouse and enable XY mode             
+* The pointer's image and its first showing are grfdrv256's (GF.InitDisp):
+* grfdrv is not loaded yet, and until the image is drawn the pointer stays
+* hidden.
+		    clr	      MD.ByteCnt,u	  clear mouse packet byte counter
 * Enable mouse stream
                     lda       #$F4                enable mouse stream
                     lbsr      SendMCode
-		    lda       V.MCLR,u            clear fifo mouse buffer
+		    lda       MD.MCLR,u            clear fifo mouse buffer
                     sta       PS2_CTRL
                     clr       PS2_CTRL
 nomouse             andcc     #$FE                clear the carry flag
@@ -141,6 +191,9 @@ ex@                 rts                           return to the caller
                     
 ErrExit             orcc      #Carry              set the carry flag
                     rts                           return to the caller
+
+* the IntelliMouse knock: set sample rate 200, 100, 80
+WheelKnock          fcb       $F3,200,$F3,100,$F3,80
 
 ***********************************************************************************
 * The F$IRQ packet for the mouse channel.
@@ -169,12 +222,19 @@ Pkt.KMask           fcb       INT_PS2_KBD         the mask byte
 Term
 * Mouse termination
 *                    
-                   
+                    pshs      u                   vtio's static: not ours
+                    ldu       #gr.MsDrv           F$IRQ removes the entry registered with this U
+                    tst       MD.Found,u
+                    beq       noirq@              no mouse: nothing was installed
+                    lda       INT_MASK_0          mask the mouse's interrupt again
+                    ora       MD.IntBit,u
+                    sta       INT_MASK_0
+                    clr       MS_MEN              hide the pointer
+                    clr       MD.Found,u
                     ldx       #$0000              we want to remove the IRQ table entry
                     leay      IRQMSvc,pcr         point to the interrupt service routine
                     os9       F$IRQ               call to remove it
-                    ldx       >D.OrgAlt           get the original alternate IRQ vector
-                    stx       <D.AltIRQ           save it back to the D.AltIRQ address
+noirq@              puls      u                   (vtio's Term puts D.AltIRQ back)
                     clrb                          clear the carry
                     rts                           return to the caller
 
@@ -186,7 +246,7 @@ Term
 * then clear the control register
 SendMPS2            clr       PS2_CTRL            clear control register
                     sta       PS2_OUT             send the byte out to the mouse
-                    lda       V.M_WR,u             load the "write" bit
+                    lda       MD.M_WR,u             load the "write" bit
                     sta       PS2_CTRL            send it to the control register
                     clr       PS2_CTRL            then clear the bit in the control register
                     rts
@@ -203,9 +263,9 @@ timerstart          ldx       #$3000              wait up to $1000 cycles to rea
 timeloop@           leax      -1,x                decrement counter
                     beq       time1out@           timout at 0, give up - no data to read
                     lda       PS2_STAT            read ps/2 status register detect empty fifo
-                    anda      V.MEMP,u          
+                    anda      MD.MEMP,u          
                     bne       timeloop@           branch to timeloop if fifo empty
-                    lda       [V.MS_IN,u]         load a byte from the mouse
+                    lda       [MD.MS_IN,u]         load a byte from the mouse
                     andcc     #$FE                clear carry bit
                     bra       exit@
 timeout@            comb                          set carry bit
@@ -245,7 +305,7 @@ exit@               puls      a,x,pc
 * Mouse Exists?
 * Check to see if mouse exists, return error if no mouse found 
 * Clear Mouse FIFO
-MouseExists         lda       V.MCLR,u           clear FIFO
+MouseExists         lda       MD.MCLR,u           clear FIFO
                     sta       PS2_CTRL
                     clr       PS2_CTRL
 * Initialize Mouse                  
@@ -264,183 +324,151 @@ mFound		    rts
 		    
 
 ***********************************************************************************
-* Set Mouse to be on the Mouse Channel
-* Want to set the channel to PS/2 channel 2 
-SetChMS	            ldd	      #MS_IN
-		    std	      V.MS_IN,u
-		    lda	      #MEMP
-		    sta	      V.MEMP,u
-		    lda	      #M_WR
-		    sta	      V.M_WR,u
-		    lda	      #MCLR
-		    sta	      V.MCLR,u
-		    lda	      #INT_PS2_MOUSE
-		    sta	      V.INT_PS2_MOUSE,u
-		    rts
-
-***********************************************************************************
-* Set Mouse to be on the Mouse Channel
-* Want to set the channel to PS/2 channel 2 
-SetChKBD            ldd	      #KBD_IN
-		    std	      V.MS_IN,u
-		    lda	      #KEMP
-		    sta	      V.MEMP,u
-		    lda	      #K_WR
-		    sta	      V.M_WR,u
-		    lda	      #KCLR
-		    sta	      V.MCLR,u
-		    lda	      #INT_PS2_KBD
-		    sta	      V.INT_PS2_MOUSE,u
-		    rts
-
-		    
+* SetCh - point the driver at a PS/2 channel: copy its 6 bytes from the
+* table at X into MD.MEMP, MD.MS_IN, MD.M_WR, MD.MCLR and MD.IntBit (in
+* that order in wildbits_vtio.d).  ChMouse is channel 2, ChKbd channel 1.
+                    ifne      MD.IntBit-MD.MEMP-5
+                    error     SetCh: MD.MEMP..MD.IntBit are not 6 bytes in a row
+                    endc
+SetCh               leay      MD.MEMP,u
+                    ldb       #6
+sc@                 lda       ,x+
+                    sta       ,y+
+                    decb
+                    bne       sc@
+                    rts
+ChMouse             fcb       MEMP
+                    fdb       MS_IN
+                    fcb       M_WR,MCLR,INT_PS2_MOUSE
+ChKbd               fcb       KEMP
+                    fdb       KBD_IN
+                    fcb       K_WR,KCLR,INT_PS2_KBD
 
 ***********************************************************************************
 * IRQ Mouse Service
 * Mouse should be reading fifo in series of 3 bytes = 1 packet
 * Mouse is on 640x480 grid. Limit coordinates to grid.
 * Read in current XY values and adjust for offsets, then write XY back
-* Button information is stored in V.MSButtons 4=middle,2=right,1=left (bits 2,1,0)
-* V.MSButtons defined in wildbits_vtio.d
+* Button information is stored in MD.Buttons 4=middle,2=right,1=left (bits 2,1,0)
+* MD.Buttons defined in wildbits_vtio.d
 * Use getstat to get X,Y and Buttons in a program
 * There is an auto-hide timer that has corresponding code in ALTISR in vtio.asm
-* Auto-hide timer var is V.MSTimer and is incremented in 1/60 sec increments
+* Auto-hide timer var is MD.Timer and is incremented in 1/60 sec increments
 * Auto-hides when timer var wraps around to 0 in vtio.asm
 * NOTE: Interrupt can trigger before there is a byte in the FIFO to read
 *       ALWAYS CHECK if there is a byte to read first
 IRQMSvc             pshs      a,b
-                    lda       V.INT_PS2_MOUSE,u      get the PS/2 mouse interrupt flag
+                    lda       MD.IntBit,u      get the PS/2 mouse interrupt flag
                     sta       INT_PENDING_0       clear the interrupt
-* Enable mouse cursor if it has been auto-hid               
-                    lda       #$01
-                    sta       MS_MEN              show mouse and enable legacy mode
-                    clr       V.MSTimer,u         reset the auto-hide timer (wildbits_vtio.d)
+* The pointer is shown and the auto-hide timer restarted in procpacket, only
+* for a packet that moves or changes a button: an interrupt or a packet
+* with neither (some mice send them) must not keep the pointer up.
 getmpacket          ldb       PS2_STAT            read ps/2 status register detect empty fifo
-                    andb      V.MEMP,u            check byte ready in fifo
+                    andb      MD.MEMP,u            check byte ready in fifo
                     lbne      IRQMExit            exit if empty
-		    inc	      V.MSByteCnt,u
-                    lda       [V.MS_IN,u]         load byte#0 - buttons, + or -, overflow
-		    ldb	      V.MSByteCnt,u	  load the byte counter
+		    inc	      MD.ByteCnt,u
+                    lda       [MD.MS_IN,u]         load byte#0 - buttons, + or -, overflow
+		    ldb	      MD.ByteCnt,u	  load the byte counter
 		    cmpb      #2		  compare to see which byte we are reading in
 		    blo	      byte0@
 		    beq	      byte1@
-byte2		    sta	      V.MSByte2,u
+		    cmpb      #3
+		    bhi       byte3@              the 4th byte: the wheel
+byte2		    sta	      MD.Byte2,u
+		    cmpb      MD.PktLen,u         a wheel mouse has one more byte to come
+		    blo       getmpacket
 		    bra	      procpacket
-byte0@  	    sta	      V.MSByte0,u
+byte3@              adda      MD.Wheel,u          add the step to the count
+		    bvc       wheel@
+		    lda       #$7F                past the end: hold at +127 ...
+		    tst       MD.Wheel,u
+		    bpl       wheel@
+		    lda       #$80                ... or -128
+wheel@              sta       MD.Wheel,u
+		    bra       procpacket
+* A packet's first byte (buttons and signs) always has bit 3 set.  A first
+* byte without it means the stream slipped - a byte lost or one extra - so
+* drop it and wait for one that starts a packet; counting blindly would read
+* movement as buttons for good.  (rc25's framer applies the same rule, but
+* only to 3-byte packets, so it cannot serve a wheel mouse.)
+byte0@              bita      #%00001000
+		    beq       resync@
+		    sta	      MD.Byte0,u
 		    bra	      getmpacket
-byte1@              sta	      V.MSByte1,u
+resync@             clr       MD.ByteCnt,u        not a first byte: drop it
+		    bra       getmpacket
+byte1@              sta	      MD.Byte1,u
 		    bra       getmpacket
 		    
-procpacket          lda	      V.MSByte0,u
+procpacket          lda	      MD.Byte0,u
 	            pshs      a                   push a to store +- for xy
                     anda      #%00000111          just get button information
-                    sta       V.MSButtons,u       store new button flags
-* Compute new X value and store in registers                
-computex            lda       ,s
-                    anda      #%00010000          check the X sign bit for + or - offset
-                    beq       posxvalue           branch if positive
-negxvalue           lda       #$FF                if neg, set high bit for 2's complement
-                    bra       contx@              neg value is 2's complement
-posxvalue           clra                    
-contx@              ldb       V.MSByte1,u         load byte#1 - x offet
-                    beq       computey            if 0, then skip comps and jump straight to y
-                    pshs      d                   not 0, push offset
-                    ldd       MS_XH               load current X value
-                    addd      ,s                  add offset
-                    cmpd      #0                  if <0, handle 0 limiter
-                    blt       xzero
-                    cmpd      #640                check for 640 limit
-                    bgt       x640                if >640, handle 640 limiter
-                    bra       storex              if not, then branch to store
-xzero               ldd       #0                  handle 0 limiter
-                    bra       storex
-x640                ldd       #640                handle 640 limiter  
-storex              std       MS_XH               store new x value
-                    puls      d
-* Compute new Y value and store in registers
-computey            lda       ,s
-                    anda      #%00100000          check the Y sign bit for + or - offser
-                    beq       posyvalue           branch if positive
-negyvalue           lda       #$FF                if neg, set high bit for 2's complement
-                    bra       conty@              neg value is 2's complement
-posyvalue           clra                    
-conty@              ldb       V.MSByte2,u         load byte#2 - y offet
-                    beq       finish@             if 0, then skip comps and jump to end
-                    pshs      d                   not 0, push offset
-                    ldd       MS_YH               load current Y value
-                    subd      ,s                  subtract offset (backwards b/c Y=0 at top of screen)
-                    cmpd      #0                  if <0, handle 0 limiter
-                    blt       yzero
-                    cmpd      #480                if >480, handle 480 limiter
-                    bgt       y480
-                    bra       storey              if not, branch to store
-yzero               ldd       #0                  handle 0 limiter
-                    bra       storey
-y480                ldd       #480                handle 480 limiter  
-storey              std       MS_YH               store new y value
-                    puls      d  
+                    cmpa      MD.Buttons,u        a button changed?
+                    bne       active@
+                    ldb       MD.Byte1,u          or any movement?
+                    orb       MD.Byte2,u
+                    beq       quiet@
+active@             clr       MD.Timer,u          restart the auto-hide timer
+* Show the pointer - unless the live terminal has SS.MsCfg MC.Off (its
+* gr.MsTbl row), which keeps it hidden.  A holds the new buttons.
+                    ldb       >gr.LiveTerm
+                    cmpb      #G.TermMax
+                    bhs       show@               no live terminal
+                    lslb                          b = id * 8, the row
+                    lslb
+                    lslb
+                    pshs      x
+                    ldx       #gr.MsTbl
+                    abx
+                    ldb       MT.Cfg,x
+                    puls      x
+                    bitb      #MC.Off
+                    bne       quiet@
+show@               ldb       #$01
+                    stb       MS_MEN              show mouse and enable legacy mode
+quiet@              sta       MD.Buttons,u       store new button flags
+* X: byte 1, sign in bit 4 of byte 0, added.
+                    ldb       MD.Byte1,u
+                    beq       computey            no X movement
+                    lda       ,s
+                    anda      #%00010000          the X sign bit
+                    beq       xpos@
+                    lda       #$FF                negative: D = $FFxx
+xpos@               ldx       #MS_XH
+                    ldy       #640
+                    bsr       MsMove
+* Y: byte 2, sign in bit 5, subtracted (Y = 0 at the top of the screen).
+computey            ldb       MD.Byte2,u
+                    beq       finish@             no Y movement
+                    lda       ,s
+                    anda      #%00100000          the Y sign bit
+                    beq       ypos@
+                    lda       #$FF
+ypos@               coma                          negate D
+                    comb
+                    addd      #1
+                    ldx       #MS_YH
+                    ldy       #480
+                    bsr       MsMove
 finish@             puls      a
-		    clr	      V.MSByteCnt,u
+		    clr	      MD.ByteCnt,u
 		    lbra      getmpacket	  done, go check fifo for more data
 IRQMExit            puls      a,b 
 ex@                 clrb                          clear error (do we need to clear carry bit?)
 ex2@                rts                           return
 
-***********************************************************************************\
-* MSHandler
-* Not sure we need a mouse handler routine at this point
-MSHandler           andcc     #$FE
+* MsMove - add D (signed) to the 16-bit pointer register at X, held to
+* 0..Y.  X and Y clobbered.
+MsMove              addd      ,x
+                    bpl       mm1@
+                    clra                          below 0: 0
+                    clrb
+mm1@                pshs      y
+                    cmpd      ,s++
+                    ble       mm2@
+                    tfr       y,d                 past the edge: the edge
+mm2@                std       ,x
                     rts
-                    
-***********************************************************************************
-* MakeMSPointer
-* This draws the mouse pointer in black and white lines
-* The loop specifies the px color in a, and then length in b
-* The data in mspointer data is stored as color,length with a
-* terminating word of $0000
-* Map in block $C0, then $C00 offset
-* Mouse pointer is 16x16 at $18_0C00 which is block $C0 at $0C00
-MakeMSPointer       pshs      cc,a,x,y,u
-*                   **** map in $C0 for Mouse Graphics Registers
-                    orcc      #IntMasks
-                    lda       MAPSLOT
-                    pshs      a
-                    lda       #$C0                get the MMU Block for bitmap addresses
-                    sta       MAPSLOT             store it in the MMU slot to map it in             
-                    ldx       #MAPADDR
-                    leax      $C00,x              mouse pointer graphics start at $C00 offset
-*                   ****      draw mouse pixels
-                    leay      mspointerdata,pcr   load mousedata pointer
-mouseloop@          ldd       ,y++                load color,length from data
-                    beq       mswritedone@        if d=$0000, then done
-                    bsr       mswritepx           write the pixel data
-                    bra       mouseloop@          loop if more data
-mswritedone@        puls      a
-                    sta       MAPSLOT
-                    puls      cc,u,y,x,a,pc                 
-
-* a=color,b=length
-mswritepx           sta       ,x+
-                    decb
-                    bne       mswritepx
-                    rts
-
-mspointerdata       fcb       255,2,0,14
-                    fcb       255,1,1,1,255,1,0,13
-                    fcb       255,1,1,2,255,1,0,12
-                    fcb       255,1,1,3,255,1,0,11
-                    fcb       255,1,1,4,255,1,0,10
-                    fcb       255,1,1,5,255,1,0,9
-                    fcb       255,1,1,6,255,1,0,8
-                    fcb       255,1,1,7,255,1,0,7
-                    fcb       255,1,1,8,255,1,0,6
-                    fcb       255,1,1,9,255,1,0,5
-                    fcb       255,1,1,10,255,1,0,4
-                    fcb       255,1,1,6,255,5,0,4
-                    fcb       255,1,1,3,255,1,1,3,255,1,0,7
-                    fcb       255,1,1,2,255,3,1,2,255,1,0,7
-                    fcb       255,1,1,1,255,4,1,2,255,1,0,7
-                    fcb       255,2,0,4,255,3,0,7,0,0
 
                     emod
 eom                 equ       *

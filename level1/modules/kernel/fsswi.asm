@@ -2,23 +2,25 @@
 ;;;
 ;;; Set software interrupt vectors for a process.
 ;;;
-;;; Entry:  A = The software interrupt code (1 - 3).
-;;;         X = The address of the new software interrupt routine.
+;;; Entry:   A = The software interrupt code (1 - 3).
+;;;          X = The address of the new software interrupt routine.
 ;;;
 ;;; Exit:   None.
 ;;;
-;;; Error:  B = A non-zero error code.
-;;;        CC = Carry flag set to indicate error.
+;;; Error:   B = A non-zero error code.
+;;;         CC = Carry flag set to indicate error.
 ;;;
-;;; F$SSWI sets the interrupt vectors for SWI, SWI2, and SWI3 instructions. Each process descriptor has its own
-;;; local vectors that the kernel sets up at creation. Set the appropriate vector according to the code you pass
+;;; F$SSWI sets the interrupt vectors for SWI, SWI2, and SWI3 instructions.
+;;; Each process descriptor has its own local vectors that the kernel sets up
+;;; at creation. Set the appropriate vector according to the code you pass
 ;;; in A:
 ;;;
 ;;;     1 = SWI
 ;;;     2 = SWI2
 ;;;     3 = SWI3
 ;;;
-;;; Note: kernel system calls are invoked using SWI2. If you change this vector, system calls stop working.
+;;; Notes: kernel system calls are invoked using SWI2. If you change this
+;;; vector, system calls stop working.
                   IFEQ    Level-1 ; begin conditional assembly for Level-1
 
 FSSWI               ldx       <D.Proc   ; get current process descriptor

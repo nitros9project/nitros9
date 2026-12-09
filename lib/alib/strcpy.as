@@ -2,14 +2,14 @@
 ;;;
 ;;; Copy a null-terminated string.
 ;;;
-;;; Other modules needed: STRNCPY
+;;; Dependencies: STRNCPY
 ;;;
-;;; Entry:  X = The address of the string to copy.
-;;;         Y = The address of the location to copy the string to.
+;;; Entry:   X = The address of the string to copy.
+;;;          Y = The address of the location to copy the string to.
 ;;;
 ;;; Exit:  None.
 ;;;
-;;; All registers except CC are preserved.
+;;; Preserves: all registers except CC.
 ;;;
 ;;; Ensure that there is room in the copy buffer.
 

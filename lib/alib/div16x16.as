@@ -8,11 +8,11 @@ negcount            rmb       1
 ;;;
 ;;; Signed 16x16 division.
 ;;;
-;;; Entry:  D = The divisor.
-;;;         X = The dividend.
+;;; Entry:   D = The divisor.
+;;;          X = The dividend.
 ;;;
-;;; Exit:   X = The remainder.
-;;;         D = The quotient.
+;;; Exit:    X = The remainder.
+;;;          D = The quotient.
 
 SDIV16:             clr       negcount,u
                     pshs      D,X
@@ -55,11 +55,11 @@ goforit             rts
 ;;;
 ;;; Unsigned 16x16 division.
 ;;;
-;;; Entry:  D = The divisor.
-;;;         X = The dividend.
+;;; Entry:   D = The divisor.
+;;;          X = The dividend.
 ;;;
-;;; Exit:   X = The remainder.
-;;;         D = The quotient.
+;;; Exit:    X = The remainder.
+;;;          D = The quotient.
 
 DIV16:              pshs      D,X                 save divisor & dividend
                     lda       #16                 bit counter

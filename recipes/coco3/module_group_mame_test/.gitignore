@@ -1,0 +1,7 @@
+.group-test/
+short.grp
+long.grp
+cycles.config
+.kernel-test-*/
+.mods-*/
+.signal-test-*/

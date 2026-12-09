@@ -2,11 +2,11 @@
 ;;;
 ;;; Prints one character to a device.
 ;;;
-;;; Entry:  A = The path to print to.
-;;;         B = The character to print.
+;;; Entry:   A = The path to print to.
+;;;          B = The character to print.
 ;;;
-;;; Error:  B = A non-zero error code.
-;;;        CC = Carry flag set to indicate error.
+;;; Error:   B = A non-zero error code.
+;;;         CC = Carry flag set to indicate error.
 
                     section   .text
 

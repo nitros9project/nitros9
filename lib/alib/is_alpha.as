@@ -2,9 +2,11 @@
 ;;;
 ;;; Test if a character is a letter from a-z or A-Z.
 ;;;
-;;; Entry:  B = The character to test.
+;;; Dependencies: IS_LOWER, IS_UPPER
 ;;;
-;;; Exit:  CC = Zero is 1 if the character is alphabetic; otherwise, 0.
+;;; Entry:   B = The character to test.
+;;;
+;;; Exit:   CC = Zero is 1 if the character is alphabetic; otherwise, 0.
 ;;;
 
                     section   .text

@@ -2,11 +2,11 @@
 ;;;
 ;;; 16x8 multiplication.
 ;;;
-;;; Entry:  A = The multiplier.
-;;;         X = The multiplicand.
+;;; Entry:   A = The multiplier.
+;;;          X = The multiplicand.
 ;;;
-;;; Exit:   A = Bits 23-16 of the product.
-;;;         X = Bits 15-0 of the product.
+;;; Exit:    A = Bits 23-16 of the product.
+;;;          X = Bits 15-0 of the product.
 
                     section   .text
 

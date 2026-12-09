@@ -2,24 +2,28 @@
 ;;;
 ;;; Terminate the calling process.
 ;;;
-;;; Entry:  B = The status code to return to the parent process.
+;;; Entry:   B = The status code to return to the parent process.
 ;;;
 ;;; Exit:   The process is terminated.
 ;;;
-;;; F$Exit is the only way a process can terminate itself. F$Exit deallocates the process’ data memory area and
-;;; unlinks the process' primary module. It also closes all open paths automatically.
+;;; F$Exit is the only way a process can terminate itself. F$Exit deallocates
+;;; the process’ data memory area and unlinks the process' primary module. It
+;;; also closes all open paths
+;;; automatically.
 ;;;
-;;; F$Wait always returns to the parent the status code passed by the child when it exits. Therefore, if the parent
-;;; calls F$Wait and receives the status code, it knows the child has died.
+;;; F$Wait always returns to the parent the status code passed by the child
+;;; when it exits. Therefore, if the parent calls F$Wait and receives the
+;;; status code, it knows the child has died.
 ;;;
-;;; Exit unlinks only the primary module. Unlink any module that is loaded or linked to by the process before
-;;; calling F$Exit.
+;;; Exit unlinks only the primary module. Unlink any module that is loaded or
+;;; linked to by the process before calling F$Exit.
 
                   IFEQ    Level-1 ; begin conditional assembly for Level-1
 
 FExit               ldx       <D.Proc   ; get pointer to current process descriptor
                     ldb       R$B,u     ; get exit code
                     stb       P$Signal,x ; save it as the process' signal
+                    ifne      _FF_UNIFIED_IO
 * Close all open paths that this process has
                     ldb       #NumPaths ; get the number pf paths
                     leay      P$PATH,x  ; point Y to the base of the path table in the process descriptor
@@ -30,6 +34,7 @@ loop@               lda       ,y+       ; get a path
                     puls      b         ; recover the counter
 empty@              decb                ; decrement
                     bne       loop@     ; branch if more paths to close
+                    endc
 * Free any allocated memory associated with this process
                     lda       P$ADDR,x  ; get 256 byte page number of allocated memory
                     tfr       d,u       ; transfer to D to U

@@ -2,13 +2,13 @@
 ;;;
 ;;; 16x16 multiplication.
 ;;;
-;;; Entry:  D = The multiplier.
-;;;         X = The multiplicand.
+;;; Entry:   D = The multiplier.
+;;;          X = The multiplicand.
 ;;;
-;;; Exit:   Y = Bits 31-16 of the product.
-;;;         U = Bits 15-0 of the product.
+;;; Exit:    Y = Bits 31-16 of the product.
+;;;          U = Bits 15-0 of the product.
 ;;;
-;;; Registers D & X are preserved.
+;;; Preserves: registers D & X.
 
                     section   .text
 

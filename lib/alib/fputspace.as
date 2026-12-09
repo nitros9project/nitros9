@@ -2,10 +2,12 @@
 ;;;
 ;;; Prints a space to a device.
 ;;;
-;;; Entry:  A = The path to print to.
+;;; Dependencies: FPUTC
 ;;;
-;;; Error:  B = A non-zero error code.
-;;;        CC = Carry flag set to indicate error.
+;;; Entry:   A = The path to print to.
+;;;
+;;; Error:   B = A non-zero error code.
+;;;         CC = Carry flag set to indicate error.
 
                     section   .text
 

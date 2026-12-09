@@ -2,14 +2,15 @@
 ;;;
 ;;; Compare two names.
 ;;;
-;;; Entry:  X = Address of the first name.
-;;;         Y = Address of the second name.
-;;;         B = Length of the first name.
+;;; Entry:   X = Address of the first name.
+;;;          Y = Address of the second name.
+;;;          B = Length of the first name.
 ;;;
-;;; Exit: CC = Carry flag clear if names match; otherwise, set.
+;;; Exit:   CC = Carry flag clear if names match; otherwise, set.
 ;;;
-;;; F$CmpNam compares two names and indicates whether they match. Use this call with F$PrsNam. The second name
-;;; must have the most significant bit (bit 7) of the last character set.
+;;; F$CmpNam compares two names and indicates whether they match. Use this call
+;;; with F$PrsNam. The second name must have the most significant bit (bit 7)
+;;; of the last character set.
 
                   IFGT    Level-1 ; begin conditional assembly for Level-1
 
@@ -87,14 +88,15 @@ FCmpnamName         decb                ; done whole name?
 ;;;
 ;;; Compare two names for a match.
 ;;;
-;;; Entry:  B = The length of the first name.
-;;;         X = The address of the first name.
-;;;         Y = The address of the second name.
+;;; Entry:   B = The length of the first name.
+;;;          X = The address of the first name.
+;;;          Y = The address of the second name.
 ;;;
-;;; Exit:  CC = Carry flag clear if names match; set if names don't match.
+;;; Exit:   CC = Carry flag clear if names match; set if names don't match.
 ;;;
-;;; F$CmpNam compares two names and indicates whether they match. Use this call with F$PrsNam. The second name
-;;; must have the most significant bit of the last character set.
+;;; F$CmpNam compares two names and indicates whether they match. Use this call
+;;; with F$PrsNam. The second name must have the most significant bit of the
+;;; last character set.
 
 FCmpNam             ldb       R$B,u     ; get length of the first name
                     leau      R$X,u     ; point U to the caller's R$X

@@ -12,14 +12,14 @@
 
 ;;; attr
 ;;;
-;;; Syntax:	attr <filename> [permission]
+;;; Syntax: attr <filename> [permission]
 ;;; Function: Examine or change a file's security permissions.
 ;;; Parameters:
 ;;;     filename    The name of the file to examine or change.
 ;;;     permission  One or more file attributes to apply.
 ;;; Options:
-;;;     -d   Changes a file directory file to not a non-directory file.
-;;;      s   The file is not single-user and can serve only one user at a time.
+;;;     -d   Clear the directory attribute (the directory must be empty).
+;;;      s   The file is single-user and can serve only one user at a time.
 ;;;      r   Only the owner can read the file.
 ;;;      w   Only the owner can write to the file.
 ;;;      e   Only the owner can execute the file.
@@ -28,27 +28,31 @@
 ;;;     pe   Anyone can execute the file.
 ;;;     -a   Don't display attributes when modifying.
 ;;;
-;;; Notes
+;;; Notes:
 ;;;
-;;; Type the command name followed by the name of the file you want to change. Next, type a list of the permissions
-;;; to turn on or off. Turn a permission on by typing its abbreviation or off by typing its abbreviation preceded
-;;; by a dash. attr has no effect on permissions you don't specify.
+;;; Type the command name followed by the name of the file you want to change.
+;;; Next, type a list of the permissions to turn on or off. Turn a permission
+;;; on by typing its abbreviation or off by typing its abbreviation preceded by
+;;; a dash. attr has no effect on permissions you don't specify.
 ;;;
-;;; If you don't specify any permissions, attr displays the file's current attributes. You can't change the
-;;; attributes of a file you don't own. User 0 can change the attributes of any file in the system.
+;;; If you don't specify any permissions, attr displays the file's current
+;;; attributes. You can't change the attributes of a file you don't own. User 0
+;;; can change the attributes of any file in the system.
 ;;;
-;;; Use attr to change a directory into a file after deleting all the directory's files. You can't change a
-;;; file to a directory with attr. Use makdir instead.
+;;; Use attr to change a directory into a file after deleting all the
+;;; directory's files. You can't change a file to a directory with attr. Use
+;;; makdir instead.
 ;;;
-;;; Examples
+;;; Examples:
 ;;;
 ;;;  To remove public read and write permission from the file myfile, type:
 ;;;
 ;;;      attr myfile -pr -pw [ENTER]
 ;;;
-;;; To give read, write, and execute permission to everyone for the file myfile, type:
+;;; To give read, write, and execute permission to everyone for the file
+;;; myfile, type:
 ;;;
-;;;      attr myfile r we pr pw pe [ENTER]
+;;;      attr myfile r w e pr pw pe [ENTER]
 ;;;
 ;;; To display the current permissions of the file datalog, type:
 ;;;
@@ -118,7 +122,7 @@ start               stx       <parmptr            save param ptr
                     bcc       L00D9               branch if ok
 * If error, try to open without write permissions
                     ldx       <parmptr            get saved param ptr
-                    clra
+                    lda       #READ.    ; load A from #READ.
                     os9       I$Open
                     bcc       L00D9               branch if ok
 * If error, try to open as directory with read/write permissions
@@ -128,19 +132,13 @@ start               stx       <parmptr            save param ptr
                     bcc       L00D9               branch if ok
 * One last time, try open as directory only
                     ldx       <parmptr            get param ptr
-                    lda       #DIR.               load different perms
+                    lda       #DIR.+READ.         load different perms
                     os9       I$Open              try one more time
                     bcs       L0114               branch if error
 L00D9               sta       <fpath              save off path
                     stx       <cmdperms           save updated parameter ptr
-                    leax      pathopts,u          point X to buffer
-                    ldb       #SS.Opt             load with status code
-                    os9       I$GetStt            get status
-                    bcs       L0114               branch if error
-                    clrb
-                    lda       ,x                  get path type
-                    cmpa      #DT.RBF             check if RBF path
-                    lbne      ShowHelp            branch if not
+                    lbsr      RequireRBF ; call helper RequireRBF
+                    lbcs      AttrTypeError ; branch on carry or error AttrTypeError
                     lda       <fpath              get path in A
                     ldb       #SS.FD              we want a file descriptor sector
                     leax      fdesc,u             point to buffer
@@ -307,6 +305,12 @@ L0278               eorb      <onOrOff            XOR with onOrOff
 OptErr              coma                          set carry
                     puls      pc,y,x              pull registers and return
 
+AttrTypeError       pshs      b,cc      ; preserve b,cc on stack
+                    lda       <fpath    ; load A from <fpath
+                    os9       I$Close   ; invoke OS-9 I$Close service
+                    puls      b,cc      ; restore b,cc from stack
+                    os9       F$Exit    ; invoke OS-9 F$Exit service
+                    use       rbfguard.asm ; include shared definitions or implementation
                     emod
 eom                 equ       *
                     end

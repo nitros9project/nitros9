@@ -2,14 +2,14 @@
 ;;;
 ;;; Convert a date to a string.
 ;;;
-;;; Other modules needed: BIN_ASC
+;;; Dependencies: BIN_DEC
 ;;;
-;;; Entry:  X = The address of the 6-byte binary date/time.
-;;;         Y = The buffer that holds the ASCII representation.
+;;; Entry:   X = The address of the 6-byte binary date/time.
+;;;          Y = The buffer that holds the ASCII representation.
 ;;;
 ;;; Exit:   None.
 ;;;
-;;; All registers (except CC) are preserved.
+;;; Preserves: all registers except CC.
 ;;;
 ;;;  Use this routine to convert time from the system and files.
 ;;;

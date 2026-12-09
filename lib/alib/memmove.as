@@ -2,11 +2,11 @@
 ;;;
 ;;; Moves memory, and handles overlaps.
 ;;;
-;;; Entry:  D = The number of bytes to move.
-;;;         B = The source address.
-;;;         X = The destination address.
+;;; Entry:   D = The number of bytes to move.
+;;;          X = The source address.
+;;;          Y = The destination address.
 ;;;
-;;; All registers except CC are preserved.
+;;; Preserves: all registers except CC.
 
                     section   .text
 

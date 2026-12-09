@@ -15,13 +15,16 @@
 ;;;      filename1    The first file to compare.
 ;;;      filename2    The second file to compare.
 ;;;
-;;; Notes
+;;; Notes:
 ;;;
-;;; Opens two files and performs a comparison of the binary values of the corresponding
-;;; data bytes of the files. If there are any differences, the file offset (address) and
-;;; the values of the bytes from each file are displayed in hexadecimal.
-;;; The comparison ends when end-of-file is encountered on either file, followed by
-;;; a summary of the number of bytes compared and the number of differences found.
+;;; Opens two files and performs a comparison of the binary values of the
+;;; corresponding
+;;; data bytes of the files. If there are any differences, the file offset
+;;; (address) and the values of the bytes from each file are displayed in
+;;; hexadecimal. The comparison ends when end-of-file is encountered on either
+;;; file, followed by a summary of the number of bytes compared and the number
+;;; of differences
+;;; found.
 
                     nam       Cmp
                     ttl       Binary file comparison utility

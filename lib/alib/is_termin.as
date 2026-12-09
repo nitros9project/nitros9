@@ -2,9 +2,10 @@
 ;;;
 ;;; Test if a character is a valid string terminator.
 ;;;
-;;; Entry:  B = The character to test.
+;;; Entry:   B = The character to test.
 ;;;
-;;; Exit:  CC = Zero is 1 if the character is a valid string terminator; otherwise, 0.
+;;; Exit:   CC = Zero is 1 if the character is a valid string terminator;
+;;;              otherwise, 0.
 ;;;
 ;;; Valid string terminators are space, carriage return, comma, and null.
 

@@ -2,9 +2,11 @@
 ;;;
 ;;; Test if a character is alphanumeric.
 ;;;
-;;; Entry:  B = The character to test.
+;;; Dependencies: IS_ALPHA, IS_DIGIT
 ;;;
-;;; Exit:  CC = Zero is 1 if the character is alphanumeric; otherwise, 0.
+;;; Entry:   B = The character to test.
+;;;
+;;; Exit:   CC = Zero is 1 if the character is alphanumeric; otherwise, 0.
 ;;;
 
                     section   .text

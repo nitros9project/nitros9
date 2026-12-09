@@ -2,13 +2,13 @@
 ;;;
 ;;; Deallocate a 64 byte block of memory.
 ;;;
-;;; Entry:  A = The block number to deallocate.
-;;;         X = The base address of the page table; 0 = allocate the page table.
+;;; Entry:   A = The block number to deallocate.
+;;;          X = The base address of the existing page table.
 ;;;
 ;;; Exit:   None
 ;;;
-;;; Error:  B = A non-zero error code.
-;;;        CC = Carry flag set to indicate error.
+;;; Error:   B = A non-zero error code.
+;;;         CC = Carry flag set to indicate error.
 ;;;
 ;;; F$Ret64 returns a previously allocated 64 byte block to the free pool.
 

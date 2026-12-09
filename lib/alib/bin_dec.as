@@ -12,14 +12,14 @@ nega                rmb       1
 ;;;
 ;;; Binary to signed decimal string conversion.
 ;;;
-;;; OTHER MODULES NEEDED: DECTAB$
+;;; Dependencies: DECTAB$
 ;;;
-;;; Entry:  D = The binary value to convert.
-;;;         X = The address of the buffer that holds the ASCII string.
+;;; Entry:   D = The binary value to convert.
+;;;          X = The address of the buffer that holds the ASCII string.
 ;;;
 ;;; Exit:  None.
 ;;;
-;;; All registers (except CC) are preserved.
+;;; Preserves: all registers except CC.
 
 BIN_SDEC:
                     clr       nega,u
@@ -35,14 +35,14 @@ BIN_SDEC:
 ;;;
 ;;; Binary to unsigned decimal string conversion.
 ;;;
-;;; OTHER MODULES NEEDED: DECTAB$
+;;; Dependencies: DECTAB$
 ;;;
-;;; Entry:  D = The binary value to convert.
-;;;         X = The address of the buffer that holds the ASCII string.
+;;; Entry:   D = The binary value to convert.
+;;;          X = The address of the buffer that holds the ASCII string.
 ;;;
 ;;; Exit:  None.
 ;;;
-;;; All registers (except CC) are preserved.
+;;; Preserves: all registers except CC.
 
 BIN_DEC:
                     clr       nega,u              +++ added BGP

@@ -8,11 +8,11 @@ negcount            rmb       1
 ;;;
 ;;; Signed 8x8 division.
 ;;;
-;;; Entry:  A = The divisor.
-;;;         B = The dividend.
+;;; Entry:   A = The divisor.
+;;;          B = The dividend.
 ;;;
-;;; Exit:   A = The remainder.
-;;;         B = The quotient.
+;;; Exit:    A = The remainder.
+;;;          B = The quotient.
 
 SDIV88:             clr       negcount,u
                     pshs      D
@@ -51,11 +51,11 @@ goforit             rts
 ;;;
 ;;; Unsigned 8x8 division.
 ;;;
-;;; Entry:  A = The divisor.
-;;;         B = The dividend.
+;;; Entry:   A = The divisor.
+;;;          B = The dividend.
 ;;;
-;;; Exit:   A = The remainder.
-;;;         B = The quotient.
+;;; Exit:    A = The remainder.
+;;;          B = The quotient.
 
 DIV88:              pshs      A                   save divisor
                     lda       #8                  bit counter

@@ -2,14 +2,14 @@
 ;;;
 ;;; Reads one character from the standard input.
 ;;;
-;;; Other modules needed: FGETC
+;;; Dependencies: FGETC
 ;;;
-;;; Entry:  NOne.
+;;; Entry:  None.
 ;;;
-;;; Exit:   A = The character read, or 0 if there was no character.
+;;; Exit:    A = The character read, or 0 if there was no character.
 ;;;
-;;; Error:  B = A non-zero error code.
-;;;        CC = Carry flag set to indicate error (too large, non-numeric).
+;;; Error:   B = A non-zero error code.
+;;;         CC = Carry flag set to indicate error.
 
                     section   .text
 

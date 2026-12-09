@@ -32,10 +32,19 @@ SD_RBF += s0 s1
 endif
 
 RBF = rbf rbsuper llwbsd rbmem $(SD_RBF) f0 f1
-SCF = scf vtio $(KEYSUB) term bannerfont palette
-DRIVEWIRE_RBF = rbdw x0 x1 x2 x3
-DRIVEWIRE_SCF = scdwv n1 n2 n3 n4 n5
-DRIVEWIRE = dwio_serial $(DRIVEWIRE_RBF) $(DRIVEWIRE_SCF)
+# font and palette are not in the FEU bootfile: the K2 RP2040 mailbox needs the room (23,552 bytes).
+SCF = scf vtio $(KEYSUB) term
+# K2 supervisor mailbox: RPDrv + rp live in the FEU bootfile, not the Level 2 one.
+ifeq ($(PLATFORM),k2)
+SCF += rpdrv rp
+endif
+
+$(MODDIR)/rpdrv: $(L1PMD)/rpdrv.asm | $(MODDIR)
+	$(AS) $(AFLAGS) $< $(ASOUT)$@
+
+$(MODDIR)/rp: $(L1PMD)/rp.asm | $(MODDIR)
+	$(AS) $(AFLAGS) $< $(ASOUT)$@
+DRIVEWIRE = dwio_serial rbdw x0 x1 x2 x3
 PIPE = pipeman piper pipe
 SC16550 = sc16550 t0_sc16550
 CLOCK = clock clock2_wildbits
@@ -52,6 +61,7 @@ $(OBJDIR)/sysgo.o: sysgo.as
 BOOTMODS = $(KERNEL) \
 	$(SCF) \
 	$(RBF) \
+	$(DRIVEWIRE) \
 	$(CLOCK) \
 	sysgo shell_21 \
 	display echo wbreset \
@@ -75,7 +85,11 @@ F0_CMDS = attr \
 		setime sleep \
 		tmode
 
-all: libs bootfile booter
+# The libraries come first: modules link against them, and under make -j
+# nothing else orders the two.
+all:
+	$(MAKE) libs
+	$(MAKE) bootfile booter
 
 LIB_NAMES = libwildbitsl$(LEVEL).a libnet.a libalib.a
 include ../../libs.mak
@@ -109,7 +123,9 @@ f0.zip: f0.dsk
 	echo "3a,f0_2" >> bulk_f0.csv
 	echo "3b,f0_3" >> bulk_f0.csv
 	echo "3c,f0_4" >> bulk_f0.csv
-	zip $@ bulk_f0.csv f0_0 f0_1 f0_2 f0_3 f0_4
+	$(SET_BUILD_TIME) bulk_f0.csv f0_0 f0_1 f0_2 f0_3 f0_4
+	$(RM) $@
+	zip $(ZIPFLAGS) $@ bulk_f0.csv f0_0 f0_1 f0_2 f0_3 f0_4
 
 booter.zip: booter
 	-rm booter_? bulk_booter.csv
@@ -122,7 +138,9 @@ booter.zip: booter
 	-rm -rf mapfiles
 	mkdir mapfiles
 	os9 ident -s $^ > mapfiles/bootlist
-	zip $@ bulk_booter.csv booter_0 booter_1 booter_2 mapfiles/*
+	$(SET_BUILD_TIME) bulk_booter.csv booter_0 booter_1 booter_2 mapfiles/*
+	$(RM) $@
+	zip $(ZIPFLAGS) $@ bulk_booter.csv booter_0 booter_1 booter_2 mapfiles/*
 	-rm -rf mapfiles
 
 FEU_FILES = $(foreach file,$(NITROS9DIR)/level1/$(PORT)/feu/feu/*,$(file))
@@ -136,13 +154,16 @@ f0.dsk: startup $(addprefix $(MODDIR)/,$(F0_CMDS))
 	$(OS9COPY) -l startup $@,FEU
 	$(foreach file,$(FEU_FILES),$(OS9COPY) -l $(file) $@,FEU)
 
-startup:
-	echo "display 1b 61 1 ff 0 0 ff 5 22 f0 1b 20 2 0 0 50 18 0 1 0 1b 32 7" > $@
-	echo "echo FEU - First Execution Unit" >> $@
-	echo "echo Build date:" `date` >> $@
-	echo "wbinfo" >> $@
-	echo "chd .../feu" >> $@
-	echo "pick -pFEU: main.pick</1" >> $@
+startup: FORCE
+	@BUILDDATE="$$( $(BUILD_DATE))" || exit 1; \
+	{ \
+		echo "display 1b 61 1 ff 0 0 ff 5 22 f0 1b 20 2 0 0 50 18 0 1 0 1b 32 7"; \
+		echo "echo FEU - First Execution Unit"; \
+		echo "echo Build date: $$BUILDDATE"; \
+		echo "wbinfo"; \
+		echo "chd .../feu"; \
+		echo "pick -pFEU: main.pick</1"; \
+	} > $@
 
 $(DSKIMAGE): bootfile $(addprefix $(MODDIR)/,$(CMDS))
 	$(RM) $@
@@ -331,4 +352,6 @@ help:
 	@echo "  make flash_f0 PLATFORM=jr2: flash /f0 for Jr2"
 	@echo "  make flash_f0 PLATFORM=k2: flash /f0 for K2"
 
-.PHONY: all clean flash flash_booter flash_f0 libs
+FORCE:
+
+.PHONY: all clean flash flash_booter flash_f0 libs FORCE

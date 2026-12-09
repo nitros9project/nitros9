@@ -2,20 +2,21 @@
 ;;;
 ;;; Send a signal to a process.
 ;;;
-;;; Entry:  A = The process ID of the process to receive the signal.
-;;;         B = The signal to send.
+;;; Entry:   A = The process ID of the process to receive the signal.
+;;;          B = The signal to send.
 ;;;
-;;; Exit:  CC = Carry flag clear to indicate success.
+;;; Exit:   CC = Carry flag clear to indicate success.
 ;;;
-;;; Error:  B = A non-zero error code.
-;;;        CC = Carry flag set to indicate error.
+;;; Error:   B = A non-zero error code.
+;;;         CC = Carry flag set to indicate error.
 ;;;
-;;; The signal is a single byte value in the rage 0 through 255. If the destination process
-;;; is sleeping or waiting, the kernel activates the process so that it can process the signal.
-;;; If the process installed a signal intercept routine using F$Icpt, F$Send calls into it.
-;;; Otherwise, the signal terminates the receiving process, and the process returns that
-;;; signal as its exit status. An exception is the wakeup signal: S$Wake. It doesn't cause
-;;; the kernel to invoke signal intercept routine.
+;;; The signal is a single byte value in the range 0 through 255. If the
+;;; destination process is sleeping or waiting, the kernel activates the
+;;; process so that it can process the signal. If the process installed a
+;;; signal intercept routine using F$Icpt, F$Send calls into it. Otherwise, the
+;;; signal terminates the receiving process, and the process returns that
+;;; signal as its exit status. An exception is the wakeup signal: S$Wake. It
+;;; doesn't cause the kernel to invoke signal intercept routine.
 ;;;
 ;;; The signal codes are:
 ;;;
@@ -24,11 +25,14 @@
 ;;;            - S$Abort - keyboard termination sequence typed
 ;;;            - S$Intrpt - keyboard interrupt sequence typed
 ;;;
-;;; The kernel reserves all signal between 0 and 127. Signals 128 to 255 are user-defined
-;;; and can be used for interprocess communication.
+;;; The kernel reserves all signal between 0 and 127. Signals 128 to 255 are
+;;; user-defined and can be used for interprocess communication.
 ;;;
-;;; If you call F$Send for a process that has a signal pending, the kernel returns an error.
-;;; In that case, call F$Sleep for a few ticks to save CPU time, then try F$Send again.
+;;; Ordinary sends to a process with a non-wake signal pending return an error.
+;;; In Level Two, S$Kill supersedes pending signals after permission checks. A
+;;; kill of an already-exited child succeeds without altering its saved
+;;; status.
+;;; After a pending-signal error, sleep a few ticks before retrying F$Send.
 
                   IFEQ    Level-1 ; begin conditional assembly for Level-1
 
@@ -120,7 +124,8 @@ FSend               ldx       <D.Proc   ; get current process pointer
                     bne       FSendDstDesc ; it's ok, go on
                     inca                ; add one
 * Send signal to ALL process's
-FSendFindMyself     cmpa      P$ID,x    ; find myself?
+FSendFindMyself     ldx       <D.Proc   ; delivery clobbers X; reload the sender
+                    cmpa      P$ID,x    ; find myself?
                     beq       FSendProcess ; yes, skip it
                     bsr       FSendDstDesc ; send the signal
 FSendProcess        inca                ; move to next process
@@ -147,19 +152,13 @@ FSendReturn         puls      cc,a,y,u,pc ; return
 * Y = process descriptor of process receiving signal
 FSendShutDownIrqs   orcc      #IntMasks ; shut down IRQ's
                     ldb       R$B,u     ; get signal code
-                    bne       FSendTarget ; not a kill signal, skip ahead
-                    ldb       #E$PrcAbt ; get error 228
-                  IFNE    H6309   ; begin conditional assembly for H6309
-                    oim       #Condem,P$State,y condem process
-FSendTarget         aim       #^Suspend,P$State,y take process out of suspend state
-                  ELSE
-                    lda       P$State,y ; load A from P$State,y
-                    ora       #Condem   ; merge #Condem into A
-                    sta       P$State,y ; store A at P$State,y
-FSendTarget         lda       P$State,y ; load A from P$State,y
-                    anda      #^Suspend ; mask A with #^Suspend
-                    sta       P$State,y ; store A at P$State,y
-                  ENDC
+                    bne       FSendTarget ; ordinary signals obey the pending slot
+                    lda       P$State,y ; an exited child's slot is its saved status
+                    bita      #Dead
+                    bne       FSendReturn ; already terminated: succeed without changing it
+                    ldb       #E$PrcAbt ; kill supersedes any pending signal
+                    bra       FSendSigDesc
+FSendTarget         equ       *
                     lda       <P$Signal,y ; already have a pending signal?
                     beq       FSendSigDesc ; nope, go on
                     deca                ; is it a wakeup signal?
@@ -169,7 +168,26 @@ FSendTarget         lda       P$State,y ; load A from P$State,y
                     puls      cc,a,y,u,pc ; return
 
 * Update sleeping process queue
-FSendSigDesc        stb       P$Signal,y ; save signal code in descriptor
+* Kill bypasses the pending-slot check. Ordinary rejected sends leave state
+* unchanged; accepted signals can resume the recipient.
+FSendSigDesc        tst       R$B,u     ; accepted kill request?
+                    bne       FSendAccepted
+                  IFNE    H6309
+                    oim       #Condem,P$State,y
+                  ELSE
+                    lda       P$State,y
+                    ora       #Condem
+                    sta       P$State,y
+                  ENDC
+FSendAccepted       equ       *
+                  IFNE    H6309
+                    aim       #^Suspend,P$State,y
+                  ELSE
+                    lda       P$State,y
+                    anda      #^Suspend
+                    sta       P$State,y
+                  ENDC
+                    stb       P$Signal,y ; save accepted signal code in descriptor
                     ldx       #(D.SProcQ-P$Queue) ; get pointer to sleeping process queue
                   IFNE    H6309   ; begin conditional assembly for H6309
                     clrd                ; faster than 2 memory clears

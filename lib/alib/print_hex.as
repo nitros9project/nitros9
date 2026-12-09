@@ -2,10 +2,12 @@
 ;;;
 ;;; Print a hexadecimal number to the standard output.
 ;;;
-;;; Entry:  D = The value to print.
+;;; Dependencies: BIN_HEX, PUTS
 ;;;
-;;; Error:  B = A non-zero error code.
-;;;        CC = Carry flag set to indicate error.
+;;; Entry:   D = The value to print.
+;;;
+;;; Error:   B = A non-zero error code.
+;;;         CC = Carry flag set to indicate error.
 
                     section   .text
 

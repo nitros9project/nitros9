@@ -2,14 +2,14 @@
 ;;;
 ;;; Transfer data between fpaths.
 ;;;
-;;; Entry:  A = The source path.
-;;;         B = The destination path.
-;;;         X = The address of the buffer to transfer.
-;;;         Y = The number of bytes to transfer.
-;;;         U = The buffer size.
+;;; Entry:   A = The source path.
+;;;          B = The destination path.
+;;;          X = The address of the buffer to transfer.
+;;;          Y = The number of bytes to transfer.
+;;;          U = The buffer size.
 ;;;
-;;; Error:  B = A non-zero error code.
-;;;        CC = Carry flag set to indicate error.
+;;; Error:   B = A non-zero error code.
+;;;         CC = Carry flag set to indicate error.
 
 * This sets up a stack frame used for variable references.
 

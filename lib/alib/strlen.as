@@ -2,11 +2,11 @@
 ;;;
 ;;; Find the length of a null-terminated string.
 ;;;
-;;; Entry:  X = The address of the string.
+;;; Entry:   X = The address of the string.
 ;;;
-;;; Exit:   D = The length of the string.
+;;; Exit:    D = The length of the string.
 ;;;
-;;; All registers except CC are preserved.
+;;; Preserves: all registers except D and CC.
 ;;;
 ;;; The null byte is not included in the count.
 

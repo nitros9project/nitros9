@@ -2,11 +2,12 @@
 ;;;
 ;;; Test if a character is a punctuation character
 ;;;
-;;; Other modules needed: IS_ALNUM, IS_CNTRL
+;;; Dependencies: IS_ALNUM, IS_CNTRL
 ;;;
-;;; Entry:  B = The character to test.
+;;; Entry:   B = The character to test.
 ;;;
-;;; Exit:  CC = Zero is 1 if the character is a punctuation character; otherwise, 0.
+;;; Exit:   CC = Zero is 1 if the character is a punctuation character;
+;;;              otherwise, 0.
 ;;;
 
                     section   .text

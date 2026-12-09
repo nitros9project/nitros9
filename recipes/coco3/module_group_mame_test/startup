@@ -1,0 +1,7 @@
+kerncheck
+sigcheck
+sigscope
+groupcheck
+multiproc
+leakcheck
+echo RUNTIMEGROUPSPASS

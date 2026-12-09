@@ -36,7 +36,13 @@ edition             set       $05
 
                     org       0
 InitAddr            rmb       2
+                    ifgt      Level-1
+* F$GPrDsc copies a full descriptor here; keep the stack above it.
+                    rmb       P$Size-2
                     rmb       250
+                    else
+                    rmb       250
+                    endc
 size                equ       .
 
 name                fcs       /SysGo/
@@ -45,22 +51,9 @@ name                fcs       /SysGo/
 * Default process priority
 DefPrior            set       128
 
-Banner              equ       *
-                    fcc       /(C) 2014 The NitrOS-9 Project/
 CrRtn               fcb       C$CR,C$LF
 
-                    ifeq      ROM
-                    ifne      NOS9DEV
-                    fcc       "**   DEVELOPMENT BUILD   **"
-                    fcb       C$CR,C$LF
-                    fcc       "** NOT FOR DISTRIBUTION! **"
-                    fcb       C$CR,C$LF
-                    endc
-                    dts
-                    fcb       C$CR,C$LF
-                    fcc       !http://www.nitros9.org!
-                    fcb       C$CR,C$LF
-                    endc
+Banner              equ       *
 
                     fcb       C$LF
 BannLen             equ       *-Banner
@@ -96,7 +89,13 @@ AutoExPr            fcc       ""
 AutoExPrL           equ       *-AutoExPr
 
                     ifeq      ROM
-Startup             fcc       "startup -p"
+Startup             equ       *
+                    ifdef     TEST_STARTUP
+* Read the test script in this shell, without forking another interpreter.
+                    fcc       "r=</dd/startup"
+                    else
+                    fcc       "startup -p"
+                    endc
                     fcb       C$CR
 StartupL            equ       *-Startup
                     endc
@@ -160,7 +159,7 @@ start               leax      >IcptRtn,pcr
                     ldb       #DefPrior
                     os9       F$SPrior
 
-* Write OS name and Machine name strings
+* Write OS name, machine name, and build information strings
                     leax      Init,pcr
                     clra
                     pshs      u
@@ -181,6 +180,18 @@ start               leax      >IcptRtn,pcr
                     lda       #$01
                     os9       I$Write
                     bsr       WriteCR
+                    ifeq      NOS9VER
+                    ldd       BuildInfo,u          point to build information in INIT
+                    leax      d,u
+                    bsr       strlen
+                    tfr       d,y
+                    lda       #$01
+                    os9       I$Write
+                    bsr       WriteCR
+                    endc
+
+* Release Init and its bootfile mappings before mapping system memory.
+                    os9       F$UnLink
 
 * Show rest of banner
 SignOn

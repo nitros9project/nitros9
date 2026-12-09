@@ -169,7 +169,10 @@ DoPollLp            jsr       [>D.Poll] call poll routine
                     bcs       DoPollDn  no device found, done polling
                     incb                at least one device was serviced
                     bra       DoPollLp  check for more
-DoPollDn            tstb                any device serviced?
+* The last poll left carry set; B=0 must keep it set and B>0 must clear
+* it (tstb does not touch carry), or the kernel treats a serviced IRQ as
+* unclaimed and masks interrupts in the process it interrupted.
+DoPollDn            cmpb      #1        carry set only if nothing was serviced
                     puls      b,pc      return; carry clear if serviced
 
 *
@@ -419,6 +422,13 @@ SvcIRQ
                sta       INT_PENDING_0       clear clock interrupt by writing bit back
 
                else
+               ifne      immunity
+* CoCo 1/2 (i-MMU-nity): the clock is the PIA0 CB1 VSYNC interrupt
+               lda       >PIA0Base+3         VSYNC interrupt flag (CRB bit 7)?
+               bpl       NoClock             no, just poll the other IRQ sources
+               lda       >PIA0Base+2         acknowledge it
+
+               else
 
                lda       >IRQEnR             Get GIME IRQ Status and save it.
                ora       <D.IRQS
@@ -427,6 +437,7 @@ SvcIRQ
                beq       NoClock
                anda      #^$08               Drop clock interrupt
                sta       <D.IRQS
+               endc                          immunity
                endc
                ldx       <D.VIRQ             Set VIRQ routine to be executed
                clr       <D.QIRQ             ---x IS clock IRQ
@@ -802,7 +813,7 @@ Init           ldx       <D.Proc             save user proc
                jmp       <D.Crash
 LinkOk         sty       <D.Clock2           save entry point
 InitCont
-               ifne      coco3
+               ifne      coco3+immunity
                ldx       #PIA0Base           point to PIA0
                endc
                clra                          no error for return...
@@ -813,21 +824,35 @@ InitCont
                ifne      wildbits
 * Use the SOF to get a 1/60th or 1/70th interrupt
                orcc      #IntMasks
-               lda       #$FF
-               sta       INT_PENDING_0
-               sta       INT_PENDING_1
-               sta       INT_MASK_1
+* Interrupt-controller ownership model (2026-09-01):
+*   - krn cold start scrubs ALL four groups (masks to $FF, pendings
+*     cleared) on every boot, software reboots included, so no session
+*     inherits another session's controller state.
+*   - every driver clears and unmasks ONLY its own bits at its own Init
+*     (wizfi, SOLdrv, mousedrv_ps2, keydrv_ps2, sc16550 all do).
+*   - clock owns exactly one source: SOF.  So this Init touches exactly
+*     one bit - clear any stale SOF latch (pending is write-1-to-clear,
+*     per-bit), then unmask SOF with a read-modify-write.
+* This Init runs at the FIRST F$STime, which is AFTER vtio/mousedrv have
+* already installed and unmasked their bits.  Absolute mask stores or
+* blanket $FF pending clears here would wipe another driver's arming or
+* eat its latched-but-unserviced event.  Per-bit and RMW only, always.
+               lda       #INT_VKY_SOF
+               sta       INT_PENDING_0       clear only a stale SOF latch: fresh edge for the first tick
                lda       INT_MASK_0
                anda      #^INT_VKY_SOF
-               sta       INT_MASK_0
+               sta       INT_MASK_0          unmask SOF, preserving every other driver's bits
                else
                
 * Note: this code can go away once we have a rel_50hz
+* (CoCo 1/2: 50Hz is the VDG's own frame rate on a PAL machine, no GIME bit)
                ifeq      TkPerSec-50
+               ifeq      immunity
                ldb       <D.VIDMD            get video mode register copy
                orb       #$08                set 50 Hz VSYNC bit
                stb       <D.VIDMD            save video mode register copy
                stb       >$FF98              set 50 Hz VSYNC
+               endc
                endc
 
                sta       1,x                 enable DDRA
@@ -835,7 +860,11 @@ InitCont
                sta       3,x                 enable DDRB
                coma
                sta       2,x                 set port B all outputs
+               ifne      immunity
+               ldd       #$3435              [A]=PIA0 CRA, [B]=PIA0 CRB: VSYNC (CB1) IRQ enabled
+               else
                ldd       #$343C              [A]=PIA0 CRA contents, [B]=PIA0 CRB contents
+               endc
                sta       1,x                 CA2 (MUX0) out low, port A, disable HBORD high-to-low IRQs
                stb       3,x                 CB2 (MUX1) out low, port B, disable VBORD low-to-high IRQs
                sta       $23,x               disable CART +RG Mar 14, 2012
@@ -856,7 +885,7 @@ InitCont
                leay      NewSvc,pcr          insert syscalls
                os9       F$SSvc
                
-               ifne      wildbits
+               ifne      wildbits+immunity
                else
 * H6309 optimization opportunity here using oim
                lda       <D.IRQER            get shadow GIME IRQ enable register

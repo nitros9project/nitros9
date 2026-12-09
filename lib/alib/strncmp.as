@@ -2,17 +2,20 @@
 ;;;
 ;;; Compare two null-terminated strings up to a maximum length.
 ;;;
-;;; Other modules needed: COMPARE
+;;; Dependencies: COMPARE
 ;;;
-;;; Entry:  D = The number of characters to compare.
-;;;         X = The address of the first string.
-;;;         Y = The address of the second string.
+;;; Entry:   D = The number of characters to compare.
+;;;          X = The address of the first string.
+;;;          Y = The address of the second string.
 ;;;
-;;; Exit:  CC = Zero set if the strings are equal.
-;;;        CC = Carry set and Zero clear if the first string is greater than the second.
-;;;        CC = Carry set and Zero set if the first string is less than the second.
+;;; Exit:   CC = Zero set if the strings are equal.
+;;;         CC = Carry set and Zero clear if the first string is greater than
+;;;              the second.
+;;;         CC = Carry clear and Zero clear if the first string is less than the
+;;;              second.
 ;;;
-;;; Set CASEMTCH = 0 for non-case comparison, or -1 for case comparison.
+;;; Set CASEMTCH to a nonnegative value for case-sensitive comparison, or a
+;;; negative value for case-insensitive comparison.
 
                     section   .text
 

@@ -541,7 +541,7 @@ L02F8               coma                set the carry
 
 ;;; Inkey
 ;;; optional 3rd parameter enables echo of keys
-;;; calling syntax: RUN WILD([path,],"Inkey",keyval, [1])
+;;; Syntax: RUN WILD([path,],"Inkey",keyval, [1])
 Inkey               cmpb      #2               2 parameters?
                     beq       InKey20          No Path just retkey
                     cmpb      #3               3 parameters?
@@ -611,7 +611,7 @@ exit2@              puls      u,y,x,a
 ;;; Joystick VIA 0 Port A
 ;;; btn=239 UP=254 DWN=253 LEFT=251 RIGHT=247
 ;;; UP/LFT=246 DWN/LFT=245 DWN/RGT=249 UP/RGT=250
-;;; calling syntax: RUN WILD([path,],"JoyA",value)
+;;; Syntax: RUN WILD([path,],"JoyA",value)
 JoyA                cmpb      #2               2 parameters?
                     lbne      ParamErr         no, exit with Parameter Error
                     pshs      a
@@ -630,7 +630,7 @@ JoyA                cmpb      #2               2 parameters?
 ;;; btn=239 UP=254 DWN=253 LEFT=251 RIGHT=247
 ;;; UP/LFT=246 DWN/LFT=245 DWN/RGT=249 UP/RGT=250
 ;;; Bit 7 Port B is used for K keyboard, so or #$80 is masking this
-;;; calling syntax: RUN WILD([path,],"JoyB",value)
+;;; Syntax: RUN WILD([path,],"JoyB",value)
 JoyB                cmpb      #2               2 parameters?
                     lbne      ParamErr         no, exit with Parameter Error
                     pshs      a
@@ -646,7 +646,7 @@ JoyB                cmpb      #2               2 parameters?
 
 ;;; JoyR Right Joystick Input
 ;;;
-;;; calling syntax: RUN WILD([path,],"JoyR",x,y,btn)
+;;; Syntax: RUN WILD([path,],"JoyR",x,y,btn)
 JoyR                cmpb      #4               4 parameters?
                     lbne      ParamErr         no, exit with Parameter Error
                     lda       ,s               Path # from stack
@@ -663,7 +663,7 @@ JoyR                cmpb      #4               4 parameters?
 
 ;;; JoyL Left Joystick Input
 ;;;
-;;; calling syntax: RUN WILD([path,],"JoyL",x,y,btn)
+;;; Syntax: RUN WILD([path,],"JoyL",x,y,btn)
 JoyL                cmpb      #4               4 parameters?
                     lbne      ParamErr         no, exit with Parameter Error
                     ;lda       ,s               Path # from stack
@@ -682,9 +682,9 @@ JoyL                cmpb      #4               4 parameters?
                     ifgt      Level-1
 ;;; SPCreate - Create Spritesheet
 ;;;
-;;; bm is MMU page to map for Sprite - addr is the mapped address
-;;; $2B or lower sprites & allows bm0, bm1 to be used for bitmaps
-;;; calling syntax: RUN WILD([path,],"SPCreate",bm, addr)
+;;; bm is MMU page to map for Sprite - addr is the mapped address $2B or lower
+;;; sprites & allows bm0, bm1 to be used for bitmaps
+;;; Syntax: RUN WILD([path,],"SPCreate",bm, addr)
 SPCreate            cmpb      #3               3 parameters
                     lbne      ParamErr         no, exit with Parameter Error
                     ldx       [,u]             get page to map ex.
@@ -706,11 +706,11 @@ cont@               leas      >stkdepth,s      eat temporary stack
 ;;; LAYER 0-3
 ;;; LUT 0-3
 ;;; Enable 1=Enabled 0=Disabled
-;;; calling syntax: RUN WILD([path,],"SPConfig",sprite#,size,layer,LUT, Enable)
+;;; Syntax: RUN WILD([path,],"SPConfig",sprite#,size,layer,LUT, Enable)
 SPConfig            cmpb      #6               6 parameters?
                     lbne      ParamErr         no, exit with Parameter Error
                     pshs      a,b,x,y,u        Put the variables on the stack
-                    ldx       #$c0             map page with sprite control reg
+                    ldx       #VICKY_BLK             map page with sprite control reg
                     pshs      u                preserve u
                     ldb       #$01             need 1 block
                     os9       F$MapBlk         map it into process address space
@@ -767,7 +767,7 @@ SPConfig            cmpb      #6               6 parameters?
 * clrblk
                     ldu       <mapaddr,s       get mapped address
                     pshs      u                clear MapBlk from DAT Image
-                    ldx       #$C0             page to unmap
+                    ldx       #VICKY_BLK             page to unmap
                     ldb       #1               clearing 1 block
                     os9       F$ClrBlk         remove block from DAT Image
                     clrb
@@ -777,17 +777,17 @@ err@                puls      u
                     rts                        return to the caller
 
 ;;; SPAssign - Assign sprite
-;;; 
+;;;
 ;;; Example SPCreate 2B - The memory location for MMU page 2B is $05 $60 $00
 ;;; assing 16x16 size next offset would be $05 $61 $00
-;;; calling syntax: RUN WILD([path,],"SPAssign",sprite#,mem_loc)
+;;; Syntax: RUN WILD([path,],"SPAssign",sprite#,mem_loc)
 SPAssign            cmpb      #3               3 parameters?
                     lbne      ParamErr         no, exit with Parameter Error
                     lda       7,u              get the length of the 2nd parameter
                     cmpa      #3               3 bytes?
                     lbne      ParamErr         no, return an error
                     pshs      a,b,x,y,u        Put the variables on the stack
-                    ldx       #$c0             map page with sprite control reg
+                    ldx       #VICKY_BLK             map page with sprite control reg
                     pshs      u                preserve u
                     ldb       #$01             need 1 block
                     os9       F$MapBlk         map it into process address space
@@ -817,7 +817,7 @@ SPAssign            cmpb      #3               3 parameters?
 * clrblk
                     ldu       <mapaddr,s       get mapped address
                     pshs      u                clear MapBlk from DAT Image
-                    ldx       #$C0             page to unmap
+                    ldx       #VICKY_BLK             page to unmap
                     ldb       #1               clearing 1 block
                     os9       F$ClrBlk         remove block from DAT Image
                     clrb
@@ -828,14 +828,14 @@ err@                puls      u
 
 ;;; SPPos -  Sprite Position
 ;;;
-;;; calling syntax: RUN WILD([path,],"SPPos",sprite#,X,Y)
+;;; Syntax: RUN WILD([path,],"SPPos",sprite#,X,Y)
 SPPos               cmpb      #4               3 parameters?
                     lbne      ParamErr         no, exit with Parameter Error
                     pshs      a,b,x,y,u        Put the variables on the stack
                     lbsr      chk_endian
                     ldd       <endian,s
                     std       $fee0
-                    ldx       #$c0             map page with sprite control reg
+                    ldx       #VICKY_BLK             map page with sprite control reg
                     pshs      u                preserve u
                     ldb       #$01             need 1 block
                     os9       F$MapBlk         map it into process address space
@@ -867,7 +867,7 @@ SPPos               cmpb      #4               3 parameters?
 * clrblk
                     ldu       <mapaddr,s       get mapped address
                     pshs      u                clear MapBlk from DAT Image
-                    ldx       #$C0             page to unmap
+                    ldx       #VICKY_BLK             page to unmap
                     ldb       #1               clearing 1 block
                     os9       F$ClrBlk         remove block from DAT Image
                     clrb
@@ -877,10 +877,10 @@ err@                puls      u
                     rts                        return to the caller
 
 ;;; SPLoad - Load Sprite
-;;; 
-;;; from file, from data module file or loaded data module (or memory?)
-;;; use mapaddr from SPCreate. bitmappath of sprite file to load. 
-;;; calling syntax: RUN WILD([path,],"SPLoad", mapaddr, bitmappath)
+;;;
+;;; from file, from data module file or loaded data module (or memory?) use
+;;; mapaddr from SPCreate. bitmappath of sprite file to load.
+;;; Syntax: RUN WILD([path,],"SPLoad", mapaddr, bitmappath)
 SPLoad              cmpb      #3               3 parameters?
                     lbne      ParamErr         no, exit with Parameter Error
                     pshs      a,x,y,u          Preserve registers
@@ -911,9 +911,10 @@ errcl@              puls      u,y,x,a
 
 ;;; SPSave - Save Sprite
 ;;;
-;;; mapaddr from SPCreate. bitmappath to save sprites. Optional [size] if ommitted 8K default
+;;; mapaddr from SPCreate. bitmappath to save sprites. Optional [size] if
+;;; ommitted 8K default
 ;;; ** if using [size] pass value in hex ie $400 to save 1KB
-;;; calling syntax: RUN WILD([path,],"SPSave", mapaddr, bitmappath, [size])
+;;; Syntax: RUN WILD([path,],"SPSave", mapaddr, bitmappath, [size])
 SPSave              cmpb      #4               4 parameters?
                     beq       params4
                     cmpb      #3               3 parameters?
@@ -953,7 +954,7 @@ merr@               lda       <currPath,s      get previous path
 
 ;;; SPKill - Sprite Kill - Free sprite memory
 ;;;
-;;; calling syntax: RUN WILD([path,],"SPKill",bm,addr)
+;;; Syntax: RUN WILD([path,],"SPKill",bm,addr)
 SPKill              cmpb      #3               3 parameters?
                     lbne      ParamErr         no, exit with Parameter Error
                     ldx       [<$04,u]         load map addr in x
@@ -971,7 +972,7 @@ SPKill              cmpb      #3               3 parameters?
 *** TileSets
 ;;; TSAddr - Return Address of TileSet
 ;;;
-;;; calling syntax: RUN WILD([path,],"TSAddr",TS#, addr)
+;;; Syntax: RUN WILD([path,],"TSAddr",TS#, addr)
 TSAddr              cmpb      #3               3 parameters?
                     lbne      ParamErr         no, exit with Parameter Error
                     leas      >stkdepth,s      eat temporary stack
@@ -980,17 +981,17 @@ TSAddr              cmpb      #3               3 parameters?
 ;;; TSAlloc - Allocates memory and puts address in TileSet register
 ;;;
 ;;; TS# - Tile Set number 0-3
-;;; Square 0 = 8 or 16 wide by Y deep. 
-;;; Square = 1 
+;;; Square 0 = 8 or 16 wide by Y deep.
+;;; Square = 1
 ;;; 128x128 = 8x8 tiles
 ;;; 256x256 = 16x16    *size removed
-;;; calling syntax: RUN WILD([path,],"TSAlloc",TS#, Square)
+;;; Syntax: RUN WILD([path,],"TSAlloc",TS#, Square)
 TSAlloc             cmpb      #4               4 parameters?
                     lbne      ParamErr         no, exit with Parameter Error
                     pshs      a,x,y,u
                     pshs      u
 	                ldb	      #1
-	                ldx	      #$C0
+	                ldx	      #VICKY_BLK
 	                os9	      F$MapBlk
              	    tfr	      u,x
 	                puls      u
@@ -1021,7 +1022,7 @@ cont@               ldd       [<$04,u]         get square
                     stb       ,x               update settings
                     pshs      u                clear MapBlk from DAT Image
                     ldu       <c0addr,s        address
-                    ldx	      #$C0             page
+                    ldx	      #VICKY_BLK             page
                     ldb	      #1               1 block
                     os9       F$ClrBlk         remove block from DAT Image
                     puls      u
@@ -1033,7 +1034,7 @@ error@              puls      a,x,y,u
 ;;; TSLoad - Load TS from file
 ;;;
 ;;; size = 1 - 8x8 pixels | size = 0 - 16x16 pixels
-;;; calling syntax: RUN WILD([path,],"TSLoad",TS#, Size, filepath)
+;;; Syntax: RUN WILD([path,],"TSLoad",TS#, Size, filepath)
 TSLoad              cmpb      #4               4 parameters?
                     lbne      ParamErr         no, exit with Parameter Error
                     ldd       #$2A             MMU page
@@ -1045,7 +1046,7 @@ TSLoad              cmpb      #4               4 parameters?
 ;;; TSSave - Save TS to a file
 ;;;
 ;;; size = 1 - 8x8 pixels | size = 0 - 16x16 pixels
-;;; calling syntax: RUN WILD([path,],"TSSave",TS#, Size, filepath)
+;;; Syntax: RUN WILD([path,],"TSSave",TS#, Size, filepath)
 TSSave              cmpb      #3               3 parameters?
                     lbne      ParamErr         no, exit with Parameter Error
                     leas      >stkdepth,s      eat temporary stack
@@ -1054,24 +1055,23 @@ TSSave              cmpb      #3               3 parameters?
 ;;; TSKill - Erase registers and free memory from TS
 ;;;
 ;;; size = 1 - 8x8 pixels | size = 0 - 16x16 pixels
-;;; calling syntax: RUN WILD([path,],"TSKill",TS#, Size, path)
+;;; Syntax: RUN WILD([path,],"TSKill",TS#, Size, path)
 TSKill              cmpb      #3               3 parameters?
                     lbne      ParamErr         no, exit with Parameter Error
                     leas      >stkdepth,s      eat temporary stack
                     rts                        return to the caller	
 
 *** TileMaps
-;;; TMAlloc - Allocate Tile Map of size XY
-;;; Tile map # 0-2
+;;; TMAlloc - Allocate Tile Map of size XY Tile map # 0-2
 ;;; SzX = width of tile map
 ;;; SzY = height of the tile map
 ;;; size = 1 - 8x8 pixels | size = 0 - 16x16 pixels
-;;; calling syntax: RUN WILD([path,],"TMAlloc",TM#, SzX, SzY, Size)
+;;; Syntax: RUN WILD([path,],"TMAlloc",TM#, SzX, SzY, Size)
 TMAlloc             cmpb      #5               5 parameters?
                     lbne      ParamErr         no, exit with Parameter Error
                     pshs      u
 	                ldb	      #1
-	                ldx	      #$C0
+	                ldx	      #VICKY_BLK
 	                os9	      F$MapBlk
              	    tfr	      u,x
 	                puls      u
@@ -1100,7 +1100,7 @@ cont@               ldd       [<$0C,u]         get size
                     stb       ,x
 done@               pshs      u                clear MapBlk from DAT Image
                     ldu       <c0addr          address
-                    ldx	      #$C0             page
+                    ldx	      #VICKY_BLK             page
                     ldb	      #1               1 block
                     os9       F$ClrBlk         remove block from DAT Image
                     puls      u
@@ -1110,7 +1110,7 @@ done@               pshs      u                clear MapBlk from DAT Image
 					
 ;;; TMLoad - Loads tilemap from disk
 ;;;
-;;; calling syntax: RUN WILD([path,],"TMLoad",TM#, filepath)
+;;; Syntax: RUN WILD([path,],"TMLoad",TM#, filepath)
 TMLoad              cmpb      #3               3 parameters?
                     lbne      ParamErr         no, exit with Parameter Error
                     ldd       #$2B             MMU page
@@ -1121,7 +1121,7 @@ TMLoad              cmpb      #3               3 parameters?
 
 ;;; TMKill - Erase registers and free memory from TM
 ;;; * see TSAlloc for params
-;;; calling syntax: RUN WILD([path,],"TMKill",TM#)
+;;; Syntax: RUN WILD([path,],"TMKill",TM#)
 TMKill              cmpb      #2               2 parameters?
                     lbne      ParamErr         no, exit with Parameter Error
                     leas      >stkdepth,s      eat temporary stack
@@ -1130,7 +1130,7 @@ TMKill              cmpb      #2               2 parameters?
 ;;; TMCfg - Each entry in the tile map at X,Y has a CLUT,SET, and Tile Number.
 ;;; 16 bit value, 3 bits, 2bits clut, 3 bits Tile Set, 8 bits Tile#
 ;;;
-;;; calling syntax: RUN WILD([path,],"TMCfg", TM#, X, Y, Clut, Set, Tile#)
+;;; Syntax: RUN WILD([path,],"TMCfg", TM#, X, Y, Clut, Set, Tile#)
 TMCfg               cmpb      #4               4 parameters?
                     lbne      ParamErr         no, exit with Parameter Error
                     leas      >stkdepth,s      eat temporary stack
@@ -1138,17 +1138,15 @@ TMCfg               cmpb      #4               4 parameters?
 					
 ;;; TMXYScrl - SetXY Scroll of Tile Map
 ;;;
-;;; SSX - scroll pixel X 0-15 16x16 Size 0
-;;; SSY - scroll pixel Y 0-15 16x16 Size 0
-;;; SSX - scroll pixel X 0-7 8x8 Size 1
-;;; SSY - scroll pixel Y 0-7 8x8 Size 1
+;;; SSX - scroll pixel X 0-15 16x16 Size 0 SSY - scroll pixel Y 0-15 16x16 Size
+;;; 0 SSX - scroll pixel X 0-7 8x8 Size 1 SSY - scroll pixel Y 0-7 8x8 Size 1
 ;;; size = 1 - 8x8 pixels | size = 0 - 16x16 pixels
-;;; calling syntax: RUN WILD([path,],"TMXYScrl",TM#, SSX, SSY, size)
+;;; Syntax: RUN WILD([path,],"TMXYScrl",TM#, SSX, SSY, size)
 TMXYScrl            cmpb      #3               3 parameters?
                     lbne      ParamErr         no, exit with Parameter Error
                     pshs      u
 	                ldb	      #1
-	                ldx	      #$C0
+	                ldx	      #VICKY_BLK
 	                os9	      F$MapBlk
              	    tfr	      u,x
 	                puls      u
@@ -1185,7 +1183,7 @@ next@               ldd       [<$04,u]         get SSX
                     stb       ,x               store SSY
                     pshs      u                clear MapBlk from DAT Image
                     ldu       <c0addr          address
-                    ldx	      #$C0             page
+                    ldx	      #VICKY_BLK             page
                     ldb	      #1               1 block
                     os9       F$ClrBlk         remove block from DAT Image
                     puls      u
@@ -1195,7 +1193,7 @@ done@               leas      >stkdepth,s      eat temporary stack
 
 ;;; TMSave - Save TM to file
 ;;;
-;;; calling syntax: RUN WILD([path,],"TMSave",TM#, filepath)
+;;; Syntax: RUN WILD([path,],"TMSave",TM#, filepath)
 TMSave              cmpb      #3               3 parameters?
                     lbne      ParamErr         no, exit with Parameter Error
                     leas      >stkdepth,s      eat temporary stack
@@ -1204,12 +1202,12 @@ TMSave              cmpb      #3               3 parameters?
 ;;; TMOn - Enable Tile Map
 ;;;
 ;;; size = 1 - 8x8 pixels | size = 0 - 16x16 pixels
-;;; calling syntax: RUN WILD([path,],"TMOn",TM#, TileSize)
+;;; Syntax: RUN WILD([path,],"TMOn",TM#, TileSize)
 TMOn                cmpb      #3               3 parameters?
                     lbne      ParamErr         no, exit with Parameter Error
                     pshs      u
 	                ldb	      #1
-	                ldx	      #$C0
+	                ldx	      #VICKY_BLK
 	                os9	      F$MapBlk
              	    tfr	      u,x
 	                puls      u
@@ -1242,7 +1240,7 @@ cont@               ldd       [<$04,u]         get the size
 ** clr
                     pshs      u                clear MapBlk from DAT Image
                     ldu       <c0addr          address
-                    ldx	      #$C0             page
+                    ldx	      #VICKY_BLK             page
                     ldb	      #1               1 block
                     os9       F$ClrBlk         remove block from DAT Image
                     puls      u
@@ -1253,12 +1251,12 @@ cont@               ldd       [<$04,u]         get the size
 ;;; TMOff - Disable Tile Map
 ;;;
 ;;; size = 1 - 8x8 pixels | size = 0 - 16x16 pixels
-;;; calling syntax: RUN WILD([path,],"TMOff",TM#, TileSize)
+;;; Syntax: RUN WILD([path,],"TMOff",TM#, TileSize)
 TMOff               cmpb      #3               3 parameters?
                     lbne      ParamErr         no, exit with Parameter Error
                     pshs      u
 	                ldb	      #1
-	                ldx	      #$C0
+	                ldx	      #VICKY_BLK
 	                os9	      F$MapBlk
              	    tfr	      u,x
 	                puls      u
@@ -1285,7 +1283,7 @@ cont@               ldd       [<$04,u]         get the size
                     sta       ,x               update settings
                     pshs      u                clear MapBlk from DAT Image
                     ldu       <c0addr          address
-                    ldx	      #$C0             page
+                    ldx	      #VICKY_BLK             page
                     ldb	      #1               1 block
                     os9       F$ClrBlk         remove block from DAT Image
                     puls      u
@@ -1295,7 +1293,7 @@ cont@               ldd       [<$04,u]         get the size
 
 ;;; TMAddr - Return address of TileMap
 ;;;
-;;; calling syntax: RUN WILD([path,],"TMAddr",TM#, addr)
+;;; Syntax: RUN WILD([path,],"TMAddr",TM#, addr)
 TMAddr              cmpb      #3               3 parameters?
                     lbne      ParamErr         no, exit with Parameter Error
                     leas      >stkdepth,s      eat temporary stack
@@ -1310,7 +1308,7 @@ TMAddr              cmpb      #3               3 parameters?
 ;;;   4  | Tilemap Layer 0
 ;;;   5  | Tilemap Layer 1
 ;;;   6  | Tilemap Layer 2
-;;; calling syntax: RUN WILD([path,],"Layers",Layer0, Layer1, Layer2)
+;;; Syntax: RUN WILD([path,],"Layers",Layer0, Layer1, Layer2)
 Layers              cmpb      #4               4 parameters?
                     lbne      ParamErr         no, exit with Parameter Error
                     ldd       [,u]             layer0
@@ -1332,27 +1330,24 @@ Layers              cmpb      #4               4 parameters?
                     leas      >stkdepth,s      eat temporary stack
                     rts                        return to the caller
 
-;;; FileGetAllData
-;;; Reads the contents of a file into memeory
-;;; Starting at a particular block
-;;; Will read until EOF
+;;; FileGetAllData Reads the contents of a file into memeory Starting at a
+;;; particular block Will read until EOF
 ;;;
-;;; Entry:  B = block#
+;;; Entry:   B = block#
 ;;;         R$X = address for file path from calling process
 ;;;
-;;; Exit:   B = a non-zero error code (F$MapBlk)
-;;;        CC = carry flag clear=success set=error
+;;; Exit:    B = a non-zero error code (F$MapBlk)
+;;;         CC = carry flag clear=success set=error
 ;;;
-;;; This is a utility function used to load bitmaps, tilesets
-;;; tilemaps and sprites from files into an allocated block of
-;;; memory.  The fundtion will continue to read until EOF
-;;; Most of the work occurs in the calling process' memory space
+;;; This is a utility function used to load bitmaps, tilesets tilemaps and
+;;; sprites from files into an allocated block of memory.  The fundtion will
+;;; continue to read until EOF Most of the work occurs in the calling process'
+;;; memory space
 ;;;
-;;; I$Read reads data into the current process in D.Proc
-;;; To use I$Read for the system, assign system to D.Proc
-;;; Call I$Read, then change the processes back
-;;; Make sure to mask interrupts so processes don't switch while
-;;; the change is happening
+;;; I$Read reads data into the current process in D.Proc To use I$Read for the
+;;; system, assign system to D.Proc Call I$Read, then change the processes back
+;;; Make sure to mask interrupts so processes don't switch while the change is
+;;; happening
 ;;;
 
 FileGetAllData      pshs      a,x,y,u
@@ -1432,17 +1427,16 @@ quit@               puls      a,x,y,u
 ;;; Rd2B2Mem
 ;;; Read 2 bytes to addr
 ;;;
-;;; Entry:  A = path #
-;;;         X = memory address to read to
+;;; Entry:   A = path #
+;;;          X = memory address to read to
 ;;;
-;;; Exit:   B = a non-zero error code (F$MapBlk)
-;;;        CC = carry flag clear=success set=error
+;;; Exit:    B = a non-zero error code (F$MapBlk)
+;;;         CC = carry flag clear=success set=error
 ;;;
-;;; I$Read reads data into the current process in D.Proc
-;;; To use I$Read for the system, assign system to D.Proc
-;;; Call I$Read, then change the processes back
-;;; Make sure to mask interrupts so processes don't switch while
-;;; the change is happening
+;;; I$Read reads data into the current process in D.Proc To use I$Read for the
+;;; system, assign system to D.Proc Call I$Read, then change the processes back
+;;; Make sure to mask interrupts so processes don't switch while the change is
+;;; happening
 ;;;
 Rd2B2Mem	    
                     ldy       #$02                read 2 bytes from file 
@@ -1531,7 +1525,7 @@ unlinkclut          pshs      u
 ;;; x=X
 ;;; y=Y
 ;;; a=color
-;;; calling syntax: RUN WILD([path,],"Pixel",X,Y,Color,bmblock)
+;;; Syntax: RUN WILD([path,],"Pixel",X,Y,Color,bmblock)
 Pixel               cmpb      #5               5 parameters?
                     lbne      ParamErr         no, exit with Parameter Error
                     clr       <pxlblk0,s
@@ -1618,7 +1612,7 @@ stkclean            puls      u,y,x,b,a           clean up stack
 ;;; x=X
 ;;; y=Y
 ;;; a=color
-;;; calling syntax: RUN WILD([path,],"GetPixel",X,Y,Color,bmblock)
+;;; Syntax: RUN WILD([path,],"GetPixel",X,Y,Color,bmblock)
 GetPixel            cmpb      #5               5 parameters?
                     lbne      ParamErr         no, exit with Parameter Error
                     clr       <pxlblk0,s
@@ -1707,7 +1701,7 @@ clean               leas      1,s                 pull carry byte off stack
 
 ;;; Box- Draw a rectangle.
 ;;;
-;;; calling syntax: RUN WILD([path,],"Box",X1,Y1,X2,Y2,color,bmblock)
+;;; Syntax: RUN WILD([path,],"Box",X1,Y1,X2,Y2,color,bmblock)
 Box                 cmpb      #7                  7 parameters?
                     lbne      ParamErr            no, exit with Parameter Error
                     pshs      a,b,x,y,u           push registers on the stack
@@ -1746,7 +1740,7 @@ exit@               puls      u,y,x,b,a           restore previous regs from sta
 
 ;;; Bar - Draw a filled rectangle.
 ;;;
-;;; calling syntax: RUN WILD([path,],"Bar",X1,Y1,X2,Y2,color,bmblock)
+;;; Syntax: RUN WILD([path,],"Bar",X1,Y1,X2,Y2,color,bmblock)
 Bar                 cmpb      #7                  7 parameters?
                     lbne      ParamErr            no, exit with Parameter Error
                     pshs      a,b,x,y,u           push registers on the stack
@@ -1777,9 +1771,9 @@ exit@               puls      u,y,x,b,a           restore previous regs from sta
                     rts  
 
 ;;; Circle - Draw a circle.
-;;; 
+;;;
 ;;; CX1=Center X, CY=Center Y, r=Radius,P2=Reserved Future 0, Color, BM First mapped block
-;;; calling syntax: RUN WILD([path,],"Circle",cX1,cY1,r,p2,color,bmblock)
+;;; Syntax: RUN WILD([path,],"Circle",cX1,cY1,r,p2,color,bmblock)
 Circle              cmpb      #7                  7 parameters?
                     lbne      ParamErr            no, exit with Parameter Error
                     pshs      a,b,x,y,u           push registers on the stack
@@ -1941,11 +1935,11 @@ exit@               puls      u,y,x,b,a           restore previous regs from sta
                     rts  
                     
 ;;; Line - draw line between 2 coordinates
-;;; 
+;;;
 ;;; pull from stack: x, y, x, y, color
 ;;; x=16 bit value, y=8 bit value
 ;;; pc=01 x=23 y=4 x=56 y=7 c=8
-;;; calling syntax: RUN WILD([path,],"Line",X1,Y1,X2,Y2,color,bmblock)                   
+;;; Syntax: RUN WILD([path,],"Line",X1,Y1,X2,Y2,color,bmblock)
 Line                cmpb      #7                  7 parameters?
                     lbne      ParamErr            no, exit with Parameter Error
                     pshs      a,b,x,y,u           push registers on the stack                    
@@ -2098,13 +2092,12 @@ loop2@              ldx       <X1,s               Get X
                     leas      >stkdepth,s         eat temporary stack
                     rts                           return to the caller 
 
-;;; write pixel - Subroutine
-;;; takes X,Y and color and puts it in the bitmap bmblock
+;;; write pixel - Subroutine takes X,Y and color and puts it in the bitmap
+;;; bmblock
 ;;; x=X
 ;;; y=Y
-;;; BMBlock pulled from parameter 6
-;;; Color pulled from parameter 5
-;;; 
+;;; BMBlock pulled from parameter 6 Color pulled from parameter 5
+;;;
 writepixel2         clr       <pxlblk0+4,s
                     clr       <pxlblk+4,s
                     clr       <pxlblkaddr+4,s
@@ -2178,7 +2171,7 @@ cleanup@            leas      1,s                 pull carry byte off stack
 
 ;;; BMLoad - Load Bitmap file into allocated Bitmap
 ;;;
-;;; calling syntax: RUN WILD([path,],"BMLoad",bmblock,bitmappath)
+;;; Syntax: RUN WILD([path,],"BMLoad",bmblock,bitmappath)
 BMLoad              cmpb      #3               3 parameters?
                     lbne      ParamErr         no, exit with Parameter Error
                     pshs      a,x,y,u          Preserve registers
@@ -2234,7 +2227,7 @@ errcl               puls      u,y,x,a
 
 ;;; BMClear - Clear image of allocated Bitmap
 ;;;
-;;; calling syntax: RUN WILD([path,],"BMClear",bmblock, color)
+;;; Syntax: RUN WILD([path,],"BMClear",bmblock, color)
 BMClear             cmpb      #3               3 parameters?
                     lbne      ParamErr         no, exit with Parameter Error
                     clr       <pxlblk0,s
@@ -2286,7 +2279,7 @@ errcl2              puls      u,y,x,a
 
 ;;; BMSave - Save current Bitmap
 ;;;
-;;; calling syntax: RUN WILD([path,],"BMClear",bmblock, filename)
+;;; Syntax: RUN WILD([path,],"BMClear",bmblock, filename)
 BMSave              cmpb      #3               3 parameters?
                     lbne      ParamErr         no, exit with Parameter Error
                     clr       <pxlblk0,s
@@ -2344,7 +2337,7 @@ merr                lda       <currPath,s      get previous path
 
 ;;; Graphics On
 ;;;
-;;; calling syntax: RUN WILD([path,],"GOn")
+;;; Syntax: RUN WILD([path,],"GOn")
 GOn                 ldx       #$3F   ;#%00001000+%00000100    Turn on Bitmaps and Graphics FX_BM = %00001000
                     *         FX_GRX = %00000100
                     *         FX_OVR = %00000010      Overlay Text on Graphics
@@ -2362,7 +2355,7 @@ GOn                 ldx       #$3F   ;#%00001000+%00000100    Turn on Bitmaps an
 
 ;;; Graphics Off
 ;;;
-;;; calling syntax: RUN WILD([path,],"GOff")
+;;; Syntax: RUN WILD([path,],"GOff")
 GOff                ldx       #%00000001       Turn Text on BM_TXT = %00000001
                     ldy       #%11111111       Don't change FFC1  FT_OMIT = %11111111
                     lda       ,s               Path # from stack 
@@ -2374,8 +2367,8 @@ error_ds            leas      >stkdepth,s      eat temporary stack
                     rts                        return to the caller
                     
 ;;; BMOff - Bitmap Off/Free
-;;; 
-;;; calling syntax: RUN WILD([path,],"BMOff",bitmap#)
+;;;
+;;; Syntax: RUN WILD([path,],"BMOff",bitmap#)
 BMOff               cmpb      #1               1 parameters?
                     beq       par1@            1 param clear BM0
                     cmpb      #2
@@ -2392,19 +2385,15 @@ error_BG            leas      >stkdepth,s      eat temporary stack
                     ifgt      Level-1
 ;;; BMStatus - Bitmap Status
 ;;;  Returns 0 bm(x) if disabled, returns 1 bm(x) enabled
-;;; calling syntax: RUN WILD([path,],"BMstatus",bm0,bm1,bm2)
+;;; Syntax: RUN WILD([path,],"BMstatus",bm0,bm1,bm2)
 BMStatus            cmpb      #4               4 parameters?
                     lbne      ParamErr         no, exit with Parameter Error
                     pshs      u
-                    ldu       <mapaddr,s       u is address of mapped block
-                    ldb       #$01             clearing 1 block
-                    os9       F$ClrBlk         remove block from DAT Image
-                    ldx       #$C0             need to map in BM registers block
+                    ldx       #VICKY_BLK             need to map in BM registers block
                     ldb       #$01
                     os9       F$MapBlk         Map in Bitmap registers
                     lbcs      exiterr
                     stu       <mapaddr,s
-                    stu       <$20,u
                     puls      u
                     pshs      b
                     clrb                       
@@ -2437,8 +2426,8 @@ exiterr             leas      >stkdepth,s      eat temporary stack
                     endc
                     
 ;;; Clut Unlink
-;;; 
-;;; calling syntax: RUN WILD([path,],"ClutFree",clutheader)
+;;;
+;;; Syntax: RUN WILD([path,],"ClutFree",clutheader)
 ClutFree            cmpb      #1               1 parameters?
                     lbne      ParamErr         no, exit with Parameter Error
                     pshs      u
@@ -2452,8 +2441,8 @@ ClutFree            cmpb      #1               1 parameters?
 
 
 ;;; Clutload - Load a CLUT in specified clut#
-;;; 
-;;; calling syntax: RUN WILD([path,],"ClutLoad",clut#,clutfile)
+;;;
+;;; Syntax: RUN WILD([path,],"ClutLoad",clut#,clutfile)
 ClutLoad            cmpb      #3               3 parameters?
                     lbne      ParamErr         no, exit with Parameter Error
                     pshs      a,x,y,u          push registers
@@ -2478,8 +2467,8 @@ error_cl3@          puls      u,y,x,a
                     rts                        return to the caller
 
 ;;; Bitmap - Allocate Bitmap
-;;; 
-;;; calling syntax: RUN WILD([path,],"Bitmap",bitmap#,screenmode,bmblock,layer,clut#,clutname)
+;;;
+;;; Syntax: RUN WILD([path,],"Bitmap",bitmap#,screenmode,bmblock,layer,clut#,clutname)
 Bitmap              cmpb      #7               6 parameters?
                     lbne      ParamErr         no, exit with Parameter Error
                     ldy       [,u]             1st parameter bitmap #
@@ -2530,7 +2519,7 @@ error_ds2           leas      >stkdepth,s     eat temporary stack
                     
 ;;;  GFfee
 ;;;
-;;;  Calling syntax: RUN WILD([path,],"GFree",bitmap#)             
+;;; Syntax: RUN WILD([path,],"GFree",bitmap#)
 GFree               cmpb      #2              2 parameters?
                     lbne      ParamErr        no, exit with Parameter Error
                     ldy       [,u]            1st parameter Bitmap #
@@ -2543,20 +2532,19 @@ error_ds4           leas      >stkdepth,s     eat temporary stack
                     rts                       return to the caller
                                   
 ;; SS.Mouse
-;;; Mouse - Return Mouse coordinates 320x240
-;;; Returns the mouse information.
+;;; Mouse - Return Mouse coordinates 320x240 Returns the mouse information.
 ;;;
-;;; Entry:  B  = SS.Mouse 
+;;; Entry:   B = SS.Mouse
 ;;;
-;;; Exit:   A = Button state.
-;;;         X = Horizontal position (0 - 640).
-;;;         Y = Vertical position (0 - 480).
-;;;        CC = Carry flag clear to indicate success.
+;;; Exit:    A = Button state.
+;;;          X = Horizontal position (0 - 640).
+;;;          Y = Vertical position (0 - 480).
+;;;         CC = Carry flag clear to indicate success.
 ;;;
-;;; Error:  B = A non-zero error code.
-;;;        CC = Carry flag set to indicate error.
+;;; Error:   B = A non-zero error code.
+;;;         CC = Carry flag set to indicate error.
 ;;; Mouse returns 320x240 XY
-;;; calling syntax: RUN WILD([path,],"Mouse",X,Y,Button)
+;;; Syntax: RUN WILD([path,],"Mouse",X,Y,Button)
 Mouse               cmpb      #4               3 parameters?
                     lbne      ParamErr         no, exit with Parameter Error
                     ldx       [,u]             X value 1st parameter
@@ -2583,7 +2571,7 @@ Mouse               cmpb      #4               3 parameters?
                     rts                        return to the caller
 
 ;;; MouseHR - returns 640x480 XY
-;;; calling syntax: RUN WILD([path,],"MouseHR",X,Y,Button)
+;;; Syntax: RUN WILD([path,],"MouseHR",X,Y,Button)
 MouseHR             cmpb      #4               3 parameters?
                     lbne      ParamErr         no, exit with Parameter Error
                     ldx       [,u]             X value 1st parameter
@@ -2604,7 +2592,7 @@ MouseHR             cmpb      #4               3 parameters?
 ;;; FNLoad - Load a font into specified font position
 ;;;
 ;;; fontnum = 0 or 1 - fontname specifies font in /dd/sys/fonts
-;;; Calling syntax: RUN WILD([path,],"FNLoad",fontnum,fontname) 
+;;; Syntax: RUN WILD([path,],"FNLoad",fontnum,fontname)
 FNLoad              cmpb      #3               3 parameters?
                     lbne      ParamErr         no, exit with Parameter Error
                     pshs      a,x,y,u
@@ -2622,7 +2610,7 @@ error@              puls      a,x,y,u
 ;;; FNChar - Load a font into specified font position
 ;;;
 ;;; fontnum = 0 or 1 - fontname specifies font in /dd/sys/fonts
-;;; Calling syntax: RUN WILD([path,],"FNChar",fontset,fontnum,FONTCHAR) 
+;;; Syntax: RUN WILD([path,],"FNChar",fontset,fontnum,FONTCHAR)
 FNChar              cmpb      #4               4 parameters?
                     lbne      ParamErr         no, exit with Parameter Error
                     pshs      a,x,y,u
@@ -2641,7 +2629,7 @@ error@              puls      a,x,y,u
 
 ;;; FNSet - Change font to font 0 or font 1
 ;;;
-;;; Calling syntax: RUN WILD([path,],"FNSet",fontnum) 
+;;; Syntax: RUN WILD([path,],"FNSet",fontnum)
 FNSet               cmpb      #2               2 parameters?
                     lbne      ParamErr         no, exit with Parameter Error
                     ldd       [,u]             get fontnum
@@ -2665,7 +2653,7 @@ writeit@            leax      -2,x
                     ifgt      Level-1
 ;;; MapBlk - Map in Page
 ;;;
-;;; Calling syntax: RUN WILD([path,],"MapBlk",Page,addr)
+;;; Syntax: RUN WILD([path,],"MapBlk",Page,addr)
 MapBlk              cmpb      #3               3 parameters?
                     lbne      ParamErr         no, exit with Parameter Error
                     ldx       [,u]             get page to map ex. $C1 $C2
@@ -2684,7 +2672,7 @@ cont@               leas      >stkdepth,s      eat temporary stack
 ;;; ClrBlk - Clear Mapped in Page
 ;;;
 ;;; MMU Block = page - The mapped address=addr
-;;; Calling syntax: RUN WILD([path,],"ClrBlk",Page,addr)
+;;; Syntax: RUN WILD([path,],"ClrBlk",Page,addr)
 ClrBlk              cmpb      #3               2 parameters?
                     lbne      ParamErr         no, exit with Parameter Error
                     ldx       [<$04,u]         load map addr in x
@@ -2702,7 +2690,7 @@ ClrBlk              cmpb      #3               2 parameters?
 
 ;;;
 ;;;
-;;; Calling syntax: RUN WILD([path,],"Real",realval) 
+;;; Syntax: RUN WILD([path,],"Real",realval)
 Real                cmpb      #2               2 parameters?
                     lbne      ParamErr         no, exit with Parameter Error
                     leax      [,u]            get first parameter
@@ -2721,7 +2709,7 @@ Real                cmpb      #2               2 parameters?
                     
 ;;; Multiply - Multiply 2 16 bit integers
 ;;;
-;;; Calling syntax: RUN WILD([path,],"MULTIPLY", integer_A, integer_B,result_REAL)
+;;; Syntax: RUN WILD([path,],"MULTIPLY", integer_A, integer_B,result_REAL)
 Mult                cmpb      #4              3 parameters?
                     lbne      ParamErr        no, exit with Parameter Error
                     lda       3,u             get the length of the 1st parameter
@@ -2749,9 +2737,8 @@ Mult                cmpb      #4              3 parameters?
                     leas      >stkdepth,s     eat temporary stack
                     rts                       return to the caller
 
-;;; GetDayOfWeek - Get Day of week
-;;; Returns integer day of week
-;;; Calling syntax: RUN WILD([path,] "GetDayOfWeek", dow)
+;;; GetDayOfWeek - Get Day of week Returns integer day of week
+;;; Syntax: RUN WILD([path,] "GetDayOfWeek", dow)
 GetDayOfWeek        cmpb      #2              2 parameters?
                     lbne      ParamErr        no, exit with Parameter Error
                     lda       $FE4E           get RTC control
@@ -2771,7 +2758,7 @@ GetDayOfWeek        cmpb      #2              2 parameters?
                     
 ;;; GetTime - Get the current time.
 ;;;
-;;; Calling syntax: RUN WILD([path,] "GetTime", hour,minute,seconds)
+;;; Syntax: RUN WILD([path,] "GetTime", hour,minute,seconds)
 GetTime             cmpb      #4              4 parameters?
                     lbne      ParamErr        no, exit with Parameter Error
                     lda       $FE4E           get RTC control
@@ -2797,7 +2784,7 @@ GetTime             cmpb      #4              4 parameters?
 ;;; GetTime - Get the current time.
 ;;;
 ;;; RTC.Base $FE40
-;;; Calling syntax: RUN WILD([path,] "GetDate", month,day,year)
+;;; Syntax: RUN WILD([path,] "GetDate", month,day,year)
 GetDate             cmpb      #4              4 parameters?
                     lbne      ParamErr        no, exit with Parameter Error
                     clrb
@@ -2883,7 +2870,7 @@ bcdtocentury        tfr       b,a             put a copy of b in a
 ;;; WPeek - Peek word.
 ;;;
 ;;; Return 16 bit value at specified address. Valid values -32768 - +32767
-;;; Calling syntax: RUN WILD([path,] "WPeek", address,return_value)
+;;; Syntax: RUN WILD([path,] "WPeek", address,return_value)
 WPeek               cmpb      #3              3 parameters?
                     lbne      ParamErr        no, exit with Parameter Error
                     ldx       [,u]            get address to peek
@@ -2897,7 +2884,7 @@ WPeek               cmpb      #3              3 parameters?
 ;;; WPoke - poke word.
 ;;;
 ;;; Store 16 bit value at specified address. Valid values -32768 - +32767
-;;; Calling syntax: RUN WILD([path,] "WPoke", address,value)
+;;; Syntax: RUN WILD([path,] "WPoke", address,value)
 WPoke               cmpb      #3              3 parameters?
                     lbne      ParamErr        no, exit with Parameter Error
                     ldx       [,u]            get address to peek
@@ -2910,7 +2897,7 @@ WPoke               cmpb      #3              3 parameters?
 
 ;;; ID - Get the calling process' user ID
 ;;;
-;;; Calling syntax: RUN WILD([path,] "ID", id)
+;;; Syntax: RUN WILD([path,] "ID", id)
 ID                  os9       F$ID      get process ID # into D
                     tfr       a,b       put process ID in B
                     clra                and clear A (D = process ID)
@@ -2921,7 +2908,7 @@ L0305               clrb                no error
 
 ;;; TONE - Generate a sound.
 ;;;
-;;; Calling syntax: RUN WILD([path,] "TONE", frequency, duration, volume)
+;;; Syntax: RUN WILD([path,] "TONE", frequency, duration, volume)
 Tone                cmpb      #4        4 parameters?
                     lbne      ParamErr  no, exit with Parameter Error
                     ldy       [,u]      get frequency (0-1023)
@@ -2939,7 +2926,7 @@ L043B               leas      >stkdepth,s eat temporary stack
 
 ;;; WINFO - Get window information.
 ;;;
-;;; Calling syntax: RUN WILD([path,] "WINFO", format, width, height, foreground, background, border)
+;;; Syntax: RUN WILD([path,] "WINFO", format, width, height, foreground, background, border)
 WInfo               cmpb      #7        7 parameters?
                     lbne      ParamErr  no, exit with parameter error
                     lda       ,s        get path
@@ -2965,7 +2952,7 @@ L0479               leas      >stkdepth,s eat temporary stack
 
 ;;; DWSET - Define a device window.
 ;;;
-;;; Calling syntax: RUN WILD([path,] "DWSET", format, xcor, ycor, width, height, foreground, background, border)
+;;; Syntax: RUN WILD([path,] "DWSET", format, xcor, ycor, width, height, foreground, background, border)
 DWSet               lda       #$20      load device window set code
                     pshs      x,d       save output string memory pointer, # of parameters & display code
                     ldx       2,u       get size of 1st parameter (to see if optional path #)
@@ -3009,7 +2996,7 @@ Palette             lda       #$31      palette code
 
 ;;; COLOR - Set the window colors.
 ;;;
-;;; Calling syntax: RUN WILD([path,] "COLOR", foreground [,background] [,border])
+;;; Syntax: RUN WILD([path,] "COLOR", foreground [,background] [,border])
 Color               cmpb      #2        2 parameters? (foreground only, no path)
                     beq       color2@   yes, do that
                     cmpb      #3        3 parameters? (foreground/background only)?
@@ -3059,7 +3046,7 @@ L05F7               pshs      a         save A (original display code)
 
 ;;; SEED - Seeds the hardware-based random number.
 ;;;
-;;; Calling syntax: RUN WILD([path,] "SEED" ,value)
+;;; Syntax: RUN WILD([path,] "SEED" ,value)
 Seed
                     lda       3,u       get the length of the 1st parameter
                     cmpa      #2        is it an integer?
@@ -3076,7 +3063,7 @@ Seed
 
 ;;; RANDOM - Returns a hardware-based random number.
 ;;;
-;;; Calling syntax: RUN WILD([path,] "RANDOM" ,value)
+;;; Syntax: RUN WILD([path,] "RANDOM" ,value)
 Random
                     lda       3,u       get the length of the 1st parameter
                     cmpa      #2        is it an integer?
@@ -3105,13 +3092,13 @@ L062E               lbne      ParamErr  no, exit with parameter error
 
 ;;; CURHOME - Home the cursor.
 ;;;
-;;; Calling syntax: RUN WILD([path,] "CURHOME")
+;;; Syntax: RUN WILD([path,] "CURHOME")
 CurHome             lda       #$01      home cursor code
                     bra       L0859     overwrite default ESC code in output buffer with new code, write it out
 
 ;;; CURXY - Move the cursor to a column and row.
 ;;;
-;;; Calling syntax: RUN WILD([path,] "CURXY", column, row)
+;;; Syntax: RUN WILD([path,] "CURXY", column, row)
 CurXY               lda       #$02      CurXY code
                     cmpb      #3        3 parameters?
 L0804               lbne      ParamErr  no, exit with parameter error
@@ -3136,19 +3123,19 @@ L0829               puls      pc,y,d    return to the caller
 
 ;;; ERLINE - Delete the line of text the cursor is on.
 ;;;
-;;; Calling syntax: RUN WILD([path,] "ERLINE")
+;;; Syntax: RUN WILD([path,] "ERLINE")
 ErLine              lda       #$03      erase line code
                     bra       L0859     overwrite default ESC code in output buffer with new code, write it out
 
 ;;; EREOLINE - Delete text from the cursor to the end of the current line.
 ;;;
-;;; Calling syntax: RUN WILD([path,] "EREOLINE")
+;;; Syntax: RUN WILD([path,] "EREOLINE")
 ErEOLine            lda       #$04      erase to end of Line code
                     bra       L0859     overwrite default ESC code in output buffer with new code, write it out
 
 ;;; CUROFF - Make the cursor invisible
 ;;;
-;;; Calling syntax: RUN WILD([path,] "CUROFF")
+;;; Syntax: RUN WILD([path,] "CUROFF")
 CurOff              lda       #5        cursor on/off code
                     sta       -1,x      save over original ESC
                     lda       #$20      off value
@@ -3156,7 +3143,7 @@ CurOff              lda       #5        cursor on/off code
 
 ;;; CURON - Make the cursor visible
 ;;;
-;;; Calling syntax: RUN WILD([path,] "CURON")
+;;; Syntax: RUN WILD([path,] "CURON")
 CurOn               lda       #5        cursor on/off code
                     sta       -1,x      save over original ESC
                     lda       #$21      on value
@@ -3164,50 +3151,51 @@ CurOn               lda       #5        cursor on/off code
 
 ;;; CURRGT - Move the cursor one character to the right.
 ;;;
-;;; Calling syntax: RUN WILD([path,] "CURRGT")
+;;; Syntax: RUN WILD([path,] "CURRGT")
 CurRgt              lda       #6        cursor Right code
                     bra       L0859     overwrite default ESC code in output buffer with new code, write it out
 
 ;;; BELL - Produce a beep through the terminal's speaker.
 ;;;
-;;; Calling syntax: RUN WILD([path,] "BELL")
+;;; Syntax: RUN WILD([path,] "BELL")
 Bell                lda       #7        bell code
                     bra       L0859     overwrite default ESC code in output buffer with new code, write it out
 
 ;;; CURLFT - Move the cursor one character to the left.
 ;;;
-;;; Calling syntax: RUN WILD([path,] "CURLFT")
+;;; Syntax: RUN WILD([path,] "CURLFT")
 CurLft              lda       #8        cursor Left code
                     bra       L0859     overwrite default ESC code in output buffer with new code, write it out
 
 ;;; CURUP - Move the cursor one line up.
 ;;;
-;;; Calling syntax: RUN WILD([path,] "CURUP")
+;;; Syntax: RUN WILD([path,] "CURUP")
 CurUp               lda       #9        cursor Right code
                     bra       L0859     overwrite default ESC code in output buffer with new code, write it out
 
 ;;; CURDWN - Move the cursor one line down.
 ;;;
-;;; Calling syntax: RUN WILD([path,] "CURDWN")
+;;; Syntax: RUN WILD([path,] "CURDWN")
 CurDwn              lda       #$A       cursor Down code
                     bra       L0859     overwrite default ESC code in output buffer with new code, write it out
 
-;;; EREOWNDW - Delete text from the current cursor position to the end of the window.
+;;; EREOWNDW - Delete text from the current cursor position to the end of the
+;;; window.
 ;;;
-;;; Calling syntax: RUN WILD([path,] "EREOWNDW")
+;;; Syntax: RUN WILD([path,] "EREOWNDW")
 ErEOWndw            lda       #$B       erase to end of Window code
 L0859               leax      -1,x      bump back output buffer pointer
                     bra       L087B     overwrite default ESC code in output buffer with new code, write it out
 
 ;;; Clear - Clear the screen.
 ;;;
-;;; Calling syntax: RUN WILD([path,] "CLEAR")
+;;; Syntax: RUN WILD([path,] "CLEAR")
 Clear               lda       #$C       clear window code
                     bra       L0859     overwrite default ESC code in output buffer with new code, write it out
 
 ;;; Display - Similar to Display without need call shell.
 ;;;
-;;; Calling syntax: RUN WILD([path,] "Display",bytes)
+;;; Syntax: RUN WILD([path,] "Display",bytes)
 Display             cmpb      #2        2 parameters?
                     lbne      ParamErr  no, exit with parameter error
                     ldb       3,u       Get length of bytes
@@ -3227,7 +3215,7 @@ cont@               ldb       3,u       Get length of bytes
 
 ;;; CRRTN - Send a carriage return.
 ;;;
-;;; Calling syntax: RUN WILD([path,] "CRRTN")
+;;; Syntax: RUN WILD([path,] "CRRTN")
 CrRtn               lda       #C$CR     carriage return code
                     bra       L0859     overwrite default ESC code in output buffer with new code, write it out
 
@@ -3239,19 +3227,19 @@ L087B               lbra      L04E4     append to output buffer & write out
 
 ;;; INSLIN - Insert a blank line at the current cursor.
 ;;;
-;;; Calling syntax: RUN WILD([path,] "INSLIN")
+;;; Syntax: RUN WILD([path,] "INSLIN")
 InsLin              lda       #$30      insert Line sub-code for $1F code
                     bra       L0873     append both to output buffer & write out
 
 ;;; DELLIN - Delete the line at the current cursor.
 ;;;
-;;; Calling syntax: RUN WILD([path,] "DELLIN")
+;;; Syntax: RUN WILD([path,] "DELLIN")
 DelLin              lda       #$31      delete Line sub-code for $1FG code
                     bra       L0873     append both to output buffer & write out
 
 ;;; DEFCOL - Set palette registers to the default values.
 ;;;
-;;; Calling syntax: RUN WILD([path,] "DEFCOL")
+;;; Syntax: RUN WILD([path,] "DEFCOL")
 L088E               lda       #$30      default color code
                     bra       L087B     append to output buffer & write out
 

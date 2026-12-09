@@ -21,28 +21,37 @@
 ;;;      pathlist1    The pathlist of the file to copy.
 ;;;      pathlist2    The destination pathlist of the copied file.
 ;;;
-;;; Notes
+;;; Notes:
 ;;;
-;;; This command copies data from the first file or device specified to the second. The
-;;; first file or device must already exist, the second file is automatically created if
-;;; the second path is a file on a mass storage device. Data may be of any type and is NOT
-;;; modified in any way as it is copied.
+;;; This command copies data from the first file or device specified to the
+;;; second. The first file or device must already exist, the second file is
+;;; automatically created if the second path is a file on a mass storage
+;;; device. Data may be of any type and is NOT modified in any way as it is
+;;; copied.
 ;;;
-;;; Data is transferred using large block reads and writes until end-of-file occurs on
-;;; the input path. Because block transfers are used, normal output processing of data
-;;; doesn't occur on character-oriented devices such as terminals, printers, etc.
-;;; Therefore, the `list` command is preferred over `copy` when a file consisting of text is
-;;; to be sent to a terminal or printer.
+;;; Data is transferred using large block reads and writes until end-of-file
+;;; occurs on the input path. Because block transfers are used, normal output
+;;; processing of data doesn't occur on character-oriented devices such as
+;;; terminals, printers,
+;;; etc.
+;;; Therefore, the `list` command is preferred over `copy` when a file
+;;; consisting of text is to be sent to a terminal or printer.
 ;;;
-;;; The -s option causes `copy` to perform a single drive copy operation. The second
-;;; pathlist must be a full pathlist if using -s. `copy` reads a portion of the source
-;;; disk into memory; you remove the source disk and place the destination disk into the
-;;; drive, enter a "C" whereupon `copy` writes on the destination disk. This process
-;;; continues until the entire file is copied.
-;;; Use the shell’s alternate memory size modifier to give a large memory space to
-;;; increase speed and reduce the number of media exchanges required for single drive copies.
+;;; The -s option causes `copy` to perform a single drive copy operation. The
+;;; second
+;;; pathlist must be a full pathlist if using -s. `copy` reads a portion of the
+;;; source
+;;; disk into memory; you remove the source disk and place the destination disk
+;;; into the drive, enter a "C" whereupon `copy` writes on the destination
+;;; disk. This
+;;; process
+;;; continues until the entire file is copied. Use the shell’s alternate memory
+;;; size modifier to give a large memory space
+;;; to
+;;; increase speed and reduce the number of media exchanges required for single
+;;; drive copies.
 ;;;
-;;; Examples
+;;; Examples:
 ;;;
 ;;; To copy a file using 15K of buffer space:
 ;;;
