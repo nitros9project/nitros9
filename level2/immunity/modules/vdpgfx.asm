@@ -4224,9 +4224,11 @@ VdpGhN              lda       #3        ; 9 (SSFM=3's own): this screen's own
                     ldd       18,s
                     tsta
                     lbne      VdpGhIA
-                    lda       V9.Cols,u ; HBL = HSY * bytes per line
+                    ldd       18,s      ; HBL = HSY * bytes per line
+                    pshs      d
+                    lda       V9.Cols,u
                     cmpa      #80
-                    ldd       18,s
+                    puls      d         ; (PULS keeps the flags, LDD would not)
                     beq       VdpGhN6
                     lslb
                     rola
