@@ -478,6 +478,97 @@ VdpCa2              std       8,s
 * Palette: VdpPalette, VdpSetPal, VdpDefPal, VdpCol (shared with vdp9958.asm)
                     use       vdppal.asm
 
+********************************************************************
+* The palette registers can't be read back, so a copy of the 16 CoCo 3
+* colour codes is kept for SS.Palet in the last 16 bytes of VRAM
+* ($1FFF0-$1FFFF, just past the FFill list). Called with the VDP open.
+********************************************************************
+V9PSAV              equ       $FFF0     (upper 64K)
+
+* VdpPsSet: A = palette register, B = its CoCo 3 colour code
+VdpPsSet            pshs      d,x
+                    lbsr      VdpWait
+                    ldx       #V9PSAV
+                    lda       0,s
+                    anda      #$0F
+                    leax      a,x
+                    lda       #4
+                    sta       V9.Hi,u
+                    lbsr      VdpSetWr
+                    ldb       1,s
+                    stb       VDPDAT
+                    clr       V9.Hi,u
+                    puls      d,x,pc
+
+* VdpPsDef: the default palette's codes (VdpDefPal's colours)
+VdpPsDef            pshs      d,x
+                    leax      VdpDefCod,pcr
+                    clra
+VdpPd1              ldb       ,x+
+                    lbsr      VdpPsSet
+                    inca
+                    cmpa      #16
+                    bne       VdpPd1
+                    puls      d,x,pc
+VdpDefCod           fcb       63,9,0,18,36,54,45,27
+                    fcb       63,11,56,23,39,55,47,31
+
+* VdpPsGet: the 16 codes to RAM at Y
+VdpPsGet            pshs      d,x,y
+                    lbsr      VdpWait
+                    ldx       #V9PSAV
+                    lda       #4
+                    sta       V9.Hi,u
+                    lbsr      VdpSetRd
+                    clr       V9.Hi,u
+                    ldb       #16
+VdpPg1              lda       VDPDAT
+                    sta       ,y+
+                    decb
+                    bne       VdpPg1
+                    puls      d,x,y,pc
+
+* VdpRawCod: A = RB, B = 0G (the V9958's 3 bits a channel) -> B = the
+* nearest CoCo 3 colour code (2 bits a channel)
+VdpRawCod           pshs      d         ; 1 RB, 2 0G after the next
+                    clr       ,-s       ; 0 the code
+                    lda       1,s
+                    lsra
+                    lsra
+                    lsra
+                    lsra
+                    lsra                ; red level 0-3
+                    ldb       #$20
+                    bsr       VdpRw1
+                    lda       2,s
+                    lsra
+                    anda      #3        ; green
+                    ldb       #$10
+                    bsr       VdpRw1
+                    lda       1,s
+                    anda      #7
+                    lsra                ; blue
+                    ldb       #$08
+                    bsr       VdpRw1
+                    puls      b
+                    leas      2,s
+                    rts
+* VdpRw1: A = level 0-3, B = the channel's high bit: ORs the code (2,s)
+VdpRw1              bita      #2
+                    beq       VdpRw2
+                    pshs      b
+                    orb       3,s
+                    stb       3,s
+                    puls      b
+VdpRw2              bita      #1
+                    beq       VdpRw3
+                    lsrb
+                    lsrb
+                    lsrb
+                    orb       2,s
+                    stb       2,s
+VdpRw3              rts
+
 * VdpAscii: A = ASCII, returns A = glyph number (ASCII - $20, else space)
 VdpAscii
                     cmpa      #$20
@@ -783,6 +874,7 @@ VdpIm80             leax      VdpG6Tab,pcr
 VdpIm1              ldb       #V9GLEN
                     lbsr      VdpStream
                     lbsr      VdpPalette
+                    lbsr      VdpPsDef  ; its copy for SS.Palet
                     lbra      VdpClose
 
 VdpInitPage

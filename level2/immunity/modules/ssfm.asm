@@ -1166,6 +1166,9 @@ V9Dr0               suba      #$20
 V9DefCol
                     lbsr      VdpOpen
                     lbsr      VdpPalette
+                  IFEQ    SSFM-3
+                    lbsr      VdpPsDef
+                  ENDC
                     lbsr      VdpClose
                     clrb
                     rts
@@ -1185,6 +1188,9 @@ V9DoPal             ldd       <VD.NChar,u
                   ENDC
                     lbsr      VdpOpen
                     lbsr      VdpSetPal
+                  IFEQ    SSFM-3
+                    lbsr      VdpPsSet  ; (A, B kept by VdpSetPal)
+                  ENDC
                   IFNE    V9FG0
                     anda      #$0F
                     bne       V9Dp9
@@ -1210,6 +1216,11 @@ V9PalR1             lbsr      VdpOpen
                     sta       VDPPAL    ; RB
                     lda       <VD.NChar,u
                     sta       VDPPAL    ; 0G
+                    lda       <V9.NY,u
+                    ldb       <VD.NChar,u
+                    lbsr      VdpRawCod ; the nearest CoCo 3 code for SS.Palet
+                    lda       <V9.NX,u
+                    lbsr      VdpPsSet
                     lbsr      VdpClose
                     clrb
                     rts
@@ -1395,6 +1406,8 @@ V9GetStat
                     beq       V9ScTyp
                     cmpa      #SS.FBRgs
                     beq       V9FBRgs
+                    cmpa      #SS.Palet
+                    beq       V9Palet
                   ENDC
                     comb
                     ldb       #E$UnkSvc
@@ -1411,6 +1424,26 @@ V9ScTyp             lda       #8
 V9St1               sta       R$A,x
                     clrb
                     rts
+* SS.Palet: the 16 palette registers' CoCo 3 colour codes to the
+* caller's buffer at X (from the copy kept in VRAM)
+V9Palet             pshs      x,y
+                    leas      -16,s
+                    lbsr      VdpOpen
+                    leay      ,s
+                    lbsr      VdpPsGet
+                    lbsr      VdpClose
+                    pshs      u
+                    ldx       18,s      ; the caller's registers
+                    ldu       R$X,x
+                    ldx       <D.Proc
+                    ldb       P$Task,x
+                    clra                ; from the system task
+                    leax      2,s
+                    ldy       #16
+                    os9       F$Move
+                    puls      u
+                    leas      16,s
+                    puls      x,y,pc
 * SS.FBRgs: foreground in A, background in B, border (= background) in X
 V9FBRgs             lda       <V9.R7,u
                     lsra
