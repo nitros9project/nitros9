@@ -936,7 +936,18 @@ VdpEs9              rts
 
 OpCls               clr       V9.CurX,u
                     clr       V9.CurY,u
+* The whole screen is cleared with its side margins too: the CoCo 3 has
+* none, so they follow the background, like the border
                     ldd       V9.AX,u   ; ax, AY
+                    bne       VdpClsK
+                    lda       V9.AW,u
+                    cmpa      V9.Cols,u
+                    bne       VdpClsW
+                    lda       V9.AH,u
+                    cmpa      #V9ROWS
+                    lbeq      VdpClrAll
+VdpClsW              ldd       V9.AX,u
+VdpClsK
                     std       V9.QX,u
                     ldd       V9.AW,u   ; aw, AH
                     std       V9.QW,u
