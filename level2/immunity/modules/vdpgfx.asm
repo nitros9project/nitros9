@@ -598,8 +598,11 @@ VdpGy6              ldb       5,s
                     lda       #8
                     sta       4,s
                     lbsr      VdpWait   ; a command may still be using the cell
-VdpGy7              lbsr      VdpSetWr
-                    lda       ,y+       ; font byte
+VdpGy7              lda       V9.Attr,u
+                    bita      #$40
+                    lbne      VdpGyT    ; transparent characters
+                    lbsr      VdpSetWr
+                    lbsr      VdpGyB    ; font byte (bold if so)
                     clrb
                     lsla
                     rolb
@@ -625,13 +628,77 @@ VdpGy7              lbsr      VdpSetWr
                     rolb                ; pixels 4,5
                     ldb       b,s
                     stb       VDPDAT
-                    tfr       x,d
+VdpGy8              tfr       x,d
                     addd      6,s
                     tfr       d,x       ; next line
                     dec       4,s
                     bne       VdpGy7
                     leas      17,s
                     rts
+
+* VdpGyB: A = the next font byte (Y+), made bold ($1B $3D) by ORing in
+* itself one pixel to the right
+VdpGyB              lda       ,y+
+                    pshs      b
+                    ldb       V9.Attr,u
+                    bitb      #$20
+                    puls      b
+                    beq       VdpGyB9
+                    pshs      a
+                    lsra
+                    ora       ,s+
+VdpGyB9             rts
+
+* VdpGyT: one row of a transparent character ($1B $3C), entered from
+* VdpGy7 with its frame (0-3 colour table, 4 lines, 5 work, 6-7 step): the
+* 3 bytes under the row are read, and only the font's pixels get the
+* foreground; the rest keeps what was there.
+VdpGyT              leas      -4,s      ; 0-2 bytes read, 3 index (frame +4)
+                    lbsr      VdpSetRd
+                    lda       VDPDAT
+                    sta       0,s
+                    lda       VDPDAT
+                    sta       1,s
+                    lda       VDPDAT
+                    sta       2,s
+                    lbsr      VdpSetWr
+                    lbsr      VdpGyB    ; font byte (bold if so)
+                    sta       9,s
+                    clr       3,s
+VdpGyT1             lda       9,s
+                    clrb
+                    lsla
+                    rolb
+                    lsla
+                    rolb                ; b = the next two pixels
+                    sta       9,s
+                    clra                ; their nibble mask
+                    bitb      #2
+                    beq       VdpGyT2
+                    lda       #$F0
+VdpGyT2             bitb      #1
+                    beq       VdpGyT3
+                    ora       #$0F
+VdpGyT3             pshs      a         ; mask (frame +5)
+                    ldb       4,s
+                    incb
+                    lda       b,s       ; the byte read
+                    pshs      a         ; (frame +6)
+                    lda       1,s
+                    coma
+                    anda      0,s       ; old pixels outside the mask
+                    sta       0,s
+                    lda       1,s
+                    anda      9,s       ; fg:fg under the mask
+                    ora       0,s
+                    leas      2,s
+                    sta       VDPDAT
+                    inc       3,s
+                    lda       3,s
+                    cmpa      #3
+                    bne       VdpGyT1
+                    leas      4,s
+                    lbra      VdpGy8
 
 ********************************************************************
 * Cursor: an LMMV in XOR mode over the bottom V9CURH lines of the cell,
