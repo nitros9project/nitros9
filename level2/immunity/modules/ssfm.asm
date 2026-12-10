@@ -35,7 +35,8 @@ V9.SvSlot           equ       VD.FF2    MPI slot at the outer VdpOpen (SLOTSW=1)
 V9.Base             equ       VD.FFMem  2 bytes: VRAM address of this screen's page
 V9.Page             equ       VD.FFSPt  screen number 0-7
 V9.R7               equ       VD.Msk1   R#7: text colour (high nibble) / background
-V9.Attr             equ       VD.Msk2   text attributes: $80 = reverse video, else 0
+V9.Attr             equ       VD.Msk2   text attributes: $80 = reverse video (SSFM=3 also
+*                                       $40 transparent characters, $20 bold)
 V9.Alt              equ       VD.MCol   1 = characters are flagged (alternate colours)
 V9.AltUsed          equ       VD.MCol2  1 = some cell of the screen may be flagged
 V9.R12              equ       VD.PMask  R#12: alternate text / background colours
@@ -331,6 +332,18 @@ V9AltOff
                     clr       <V9.Alt,u
                     clrb
                     rts
+                  IFEQ    SSFM-3
+V9RevOn             lda       <V9.Attr,u ; (bits 6, 5: TCharSw, BoldSw)
+                    ora       #$80
+                    sta       <V9.Attr,u
+                    clrb
+                    rts
+V9RevOff            lda       <V9.Attr,u
+                    anda      #$7F
+                    sta       <V9.Attr,u
+                    clrb
+                    rts
+                  ELSE
 V9RevOn             lda       #$80
                     sta       <V9.Attr,u
                     clrb
@@ -339,6 +352,7 @@ V9RevOff
                     clr       <V9.Attr,u
                     clrb
                     rts
+                  ENDC
 
 ********************************************************************
 * $1B x ...: VTIO has gathered x (the command) into VD.NChar; the rest
@@ -351,7 +365,7 @@ V9RevOff
 *   $30 DefColr, $31 Palette, $32 FColor, $33 BColor.
 *   SSFM=3 only: $35 ScaleSw; $40-$4B SetDPtr, RSetDPtr, Point, RPoint, Line, RLine,
 *   LineM, RLineM, Box, RBox, Bar, RBar, $4F FFill, $50 Circle, $51
-*   Ellipse, $52 Arc3P, $53 FCircle, $54 FEllipse (see V9Draw); $2E Pattern, $2F LSet; $3A Font; $39 GCSet, $4E PutGC; $29 DfnGPBuf, $2A KilBuf, $2B GPLoad,
+*   Ellipse, $52 Arc3P, $53 FCircle, $54 FEllipse (see V9Draw); $2E Pattern, $2F LSet; $3A Font; $39 GCSet, $4E PutGC; $3C TCharSw, $3D BoldSw; $29 DfnGPBuf, $2A KilBuf, $2B GPLoad,
 *   $2C GetBlk, $2D PutBlk. $4C-$4E are swallowed as before.
 * Private commands (not in the manual; $28, $37, $38, $3B and $3E are
 * unused there), parameters are raw bytes (no +$20 offset):
@@ -414,6 +428,10 @@ V9Esc               lda       <VD.NChar,u
                     lbeq      V9Font    ; font
                     cmpa      #$39
                     lbeq      V9GCSet   ; gcset
+                    cmpa      #$3C
+                    lbeq      V9TChar   ; tcharsw
+                    cmpa      #$3D
+                    lbeq      V9Bold    ; boldsw
                     cmpa      #$40      ; $40-$52: draw pointer, point, line,
                     blo       V9Ec1     ; box, bar, fill, circle, ellipse, arc
                     cmpa      #$54      ; ($53, $54: filled circle, ellipse)
@@ -1033,6 +1051,29 @@ V9Fo2               leay      OpFntSel,pcr
                     lbsr      VdpDoNC
                     lbra      V9SwFin
 
+* $1B $3C SW: TCharSw, 1 = characters drawn without their background;
+* $1B $3D SW: BoldSw, 1 = bold characters (V9.Attr bits $40, $20)
+V9TChar             ldb       #1
+                    leax      V9Tc1,pcr
+                    lbra      GChar
+V9Tc1               ldb       #$40
+                    bra       V9AtSw
+V9Bold              ldb       #1
+                    leax      V9Bo1,pcr
+                    lbra      GChar
+V9Bo1               ldb       #$20
+V9AtSw              lda       <VD.NChar,u
+                    beq       V9AtOff
+                    orb       <V9.Attr,u
+                    stb       <V9.Attr,u
+                    clrb
+                    rts
+V9AtOff             comb
+                    andb      <V9.Attr,u
+                    stb       <V9.Attr,u
+                    clrb
+                    rts
+
 * $1B $39 GRP BFN: GCSet, the graphics cursor's shape (GRP 0: none)
 V9GCSet             ldb       #2
                     leax      V9Gs1,pcr
@@ -1349,9 +1390,42 @@ V9GetStat
                     beq       V9ScSiz
                     cmpa      #SS.Cursr
                     lbeq      V9Cursr
+                  IFEQ    SSFM-3
+                    cmpa      #SS.ScTyp
+                    beq       V9ScTyp
+                    cmpa      #SS.FBRgs
+                    beq       V9FBRgs
+                  ENDC
                     comb
                     ldb       #E$UnkSvc
                     rts
+
+                  IFEQ    SSFM-3
+* SS.ScTyp: the CoCo 3 type this screen stands for: 8 (320x192, 16
+* colours) in 40 columns, 7 (640x192) in 80
+V9ScTyp             lda       #8
+                    ldb       <V9.Cols,u
+                    cmpb      #80
+                    bne       V9St1
+                    lda       #7
+V9St1               sta       R$A,x
+                    clrb
+                    rts
+* SS.FBRgs: foreground in A, background in B, border (= background) in X
+V9FBRgs             lda       <V9.R7,u
+                    lsra
+                    lsra
+                    lsra
+                    lsra
+                    sta       R$A,x
+                    ldb       <V9.R7,u
+                    andb      #$0F
+                    stb       R$B,x
+                    clra
+                    std       R$X,x
+                    clrb
+                    rts
+                  ENDC
 
 V9ScSiz             clra
                     ldb       <V9.AW,u
