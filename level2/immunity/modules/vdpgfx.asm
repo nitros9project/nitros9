@@ -3895,6 +3895,7 @@ VdpGnE              leas      17,s
 * VdpGKill: A = entry number. It becomes a hole (group 0, lines kept);
 * then VdpGTrim gives back the holes at the bottom of the buffer space.
 VdpGKill
+                    pshs      a         ; (the font test below needs A)
                     leas      -GP.ESZ,s
                     leay      ,s
                     lbsr      VdpGRd
@@ -3908,8 +3909,10 @@ VdpGKill
 VdpGk1
                     clr       GE.GRP,s
                     clr       GE.BFN,s
+                    lda       GP.ESZ,s  ; the entry number again
+                    leay      ,s
                     lbsr      VdpGWr
-                    leas      GP.ESZ,s
+                    leas      GP.ESZ+1,s
 VdpGTrim
                     leas      -17,s     ; 0 entry number, 1-16 a copy
 VdpGr0              lda       #1
