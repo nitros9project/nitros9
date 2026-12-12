@@ -84,6 +84,7 @@ V9.RPtr             equ       VD.ScrnA  2 bytes: save-area pointer for the cells
 V9.RFPtr            equ       VD.ScrnE  2 bytes: ... for the flag bytes
 V9.RFl              equ       VD.Alpha  1 = flag bytes are transferred too
 V9.CwClr            equ       VD.TFlg1  1 = CWArea clears the whole window
+V9.Brd              equ       VD.CFlag  SSFM=3: border colour + $10 (0 = it follows the background)
 V9.T1               equ       VD.HR2    scratch, 2 bytes
 V9.T2               equ       VD.HR3    scratch, 2 bytes
 V9.T4               equ       VD.PixBt  scratch, 1 byte
@@ -430,6 +431,8 @@ V9Esc               lda       <VD.NChar,u
                     lbeq      V9GCSet   ; gcset
                     cmpa      #$3C
                     lbeq      V9TChar   ; tcharsw
+                    cmpa      #$34
+                    lbeq      V9Bord    ; border
                     cmpa      #$3D
                     lbeq      V9Bold    ; boldsw
                     cmpa      #$40      ; $40-$52: draw pointer, point, line,
@@ -708,8 +711,14 @@ V9Fa
 V9Dc1
                   ENDC
                     clr       <V9.St,u
+                  IFEQ    SSFM-3
+                    ldb       #1        ; prn3: the border
+                    leax      V9Bd1,pcr
+                    lbra      GChar
+                  ELSE
                     ldd       #1        ; prn3 (border): swallow
                     lbra      V9Swallow
+                  ENDC
 
                   IFEQ    SSFM-3
 * $1B $2B GRP BFN STY HSX LSX HSY LSY HBL LBL data...: GPLoad (vdpgfx.asm:
@@ -1051,6 +1060,22 @@ V9Fo2               leay      OpFntSel,pcr
                     lbsr      VdpDoNC
                     lbra      V9SwFin
 
+* $1B $34 PRN: Border. The V9958 border (R#7 bits 3-0) gets its own colour,
+* and the screen's side margins are painted in it; until a Border (or a
+* DWSet) the border follows the background, as before.
+V9Bord              ldb       #1
+                    leax      V9Bd1,pcr
+                    lbra      GChar
+V9Bd1               lda       <VD.NChar,u
+                    anda      #$0F
+                    ora       #$10
+                    sta       <V9.Brd,u
+                    lbsr      V9ApplyR7
+                    leay      VdpMarg,pcr
+                    lbsr      VdpDo
+                    clrb
+                    rts
+
 * $1B $3C SW: TCharSw, 1 = characters drawn without their background;
 * $1B $3D SW: BoldSw, 1 = bold characters (V9.Attr bits $40, $20)
 V9TChar             ldb       #1
@@ -1383,6 +1408,15 @@ V9ApplyR7
                     beq       V9Ar9
                     lbsr      VdpOpen
                     lda       <V9.R7,u
+                  IFEQ    SSFM-3
+                    ldb       <V9.Brd,u ; a border of its own (R#7 bits 3-0)
+                    beq       V9Ab1
+                    anda      #$F0
+                    andb      #$0F
+                    pshs      b
+                    ora       ,s+
+V9Ab1
+                  ENDC
                     ldb       #7
                     lbsr      VdpReg
                     lda       <V9.R12,u
@@ -1444,7 +1478,7 @@ V9Palet             pshs      x,y
                     puls      u
                     leas      16,s
                     puls      x,y,pc
-* SS.FBRgs: foreground in A, background in B, border (= background) in X
+* SS.FBRgs: foreground in A, background in B, border in X
 V9FBRgs             lda       <V9.R7,u
                     lsra
                     lsra
@@ -1454,7 +1488,11 @@ V9FBRgs             lda       <V9.R7,u
                     ldb       <V9.R7,u
                     andb      #$0F
                     stb       R$B,x
-                    clra
+                    lda       <V9.Brd,u ; the border, if it has its own colour
+                    beq       V9Fb1
+                    tfr       a,b
+                    andb      #$0F
+V9Fb1               clra
                     std       R$X,x
                     clrb
                     rts

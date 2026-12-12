@@ -475,6 +475,54 @@ VdpCa2              std       8,s
                     leas      V9CB,s
                     rts
 
+* VdpClsA: CLS of the whole screen
+VdpClsA             lbsr      VdpClrAll
+* VdpMarg: the side margins (8 pixels each side in G4, 16 in G6) in the
+* border colour, when the border has its own (V9.Brd); else nothing
+VdpMarg             lda       V9.Brd,u
+                    beq       VdpMg9
+                    anda      #$0F
+                    pshs      a
+                    lsla
+                    lsla
+                    lsla
+                    lsla
+                    ora       ,s+       ; both pixels of a byte
+                    leas      -V9CB,s
+                    sta       12,s
+                    ldd       #0
+                    std       0,s
+                    std       2,s
+                    std       4,s       ; left margin from X = 0
+                    std       6,s
+                    clr       13,s
+                    lda       #$C0      ; hmmv
+                    sta       14,s
+                    ldd       #192
+                    std       10,s
+                    lbsr      VdpLnPx   ; margin = (line width - text width) / 2
+                    std       4,s
+                    ldb       V9.Cols,u
+                    lda       #6
+                    mul
+                    pshs      d
+                    ldd       4+2,s
+                    subd      ,s++
+                    lsra
+                    rorb
+                    std       8,s
+                    ldd       #0
+                    std       4,s
+                    leax      ,s
+                    lbsr      VdpExec
+                    lbsr      VdpLnPx   ; right margin
+                    subd      8,s
+                    std       4,s
+                    leax      ,s
+                    lbsr      VdpExec
+                    leas      V9CB,s
+VdpMg9              rts
+
 * Palette: VdpPalette, VdpSetPal, VdpDefPal, VdpCol (shared with vdp9958.asm)
                     use       vdppal.asm
 
@@ -1037,7 +1085,7 @@ OpCls               clr       V9.CurX,u
                     bne       VdpClsW
                     lda       V9.AH,u
                     cmpa      #V9ROWS
-                    lbeq      VdpClrAll
+                    lbeq      VdpClsA
 VdpClsW              ldd       V9.AX,u
 VdpClsK
                     std       V9.QX,u
