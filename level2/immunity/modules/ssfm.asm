@@ -75,8 +75,9 @@ V9.WW               equ       VD.AGBuf
 V9.WH               equ       VD.AGBuf+1
 V9.OvEnd            equ       VD.MTabl  2 bytes: first free byte of the overlay save area
 V9.Sv               equ       VD.HiRes  save switch of the OWSet being read
-V9.OvR7             equ       VD.DFlag+1 SSFM=3: the colours of the OWSet being read ($24: unused;
-*                                       VD.DFlag itself is VTIO's HRS.Chg)
+V9.OvR7             equ       VD.NChr2+1 SSFM=3: the colours of the OWSet being read
+*                                       ($7E, $7F: free; the Level 2 VTIO uses the
+*                                       static up to $37 and from $100)
 V9.Hi               equ       VD.Blk    address bit 16 for VdpSetWr/Rd (4 or 0)
 V9.SHi              equ       VD.GBuff  ditto for VdpChunk's source
 V9.DHi              equ       VD.NBlk   ditto for VdpChunk's destination
@@ -86,7 +87,7 @@ V9.RPtr             equ       VD.ScrnA  2 bytes: save-area pointer for the cells
 V9.RFPtr            equ       VD.ScrnE  2 bytes: ... for the flag bytes
 V9.RFl              equ       VD.Alpha  1 = flag bytes are transferred too
 V9.CwClr            equ       VD.TFlg1  1 = CWArea clears the whole window
-V9.Brd              equ       VD.DFlag+2 SSFM=3: border colour + $10 (0 = it follows the background)
+V9.Brd              equ       VD.NChr2+2 SSFM=3: border colour + $10 (0 = it follows the background)
 V9.T1               equ       VD.HR2    scratch, 2 bytes
 V9.T2               equ       VD.HR3    scratch, 2 bytes
 V9.T4               equ       VD.PixBt  scratch, 1 byte
