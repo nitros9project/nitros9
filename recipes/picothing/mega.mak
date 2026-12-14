@@ -10,8 +10,8 @@
 # Unlike the CoCo 3 and Wildbits mega images this recipe deliberately leaves
 # out Forth, the Level 2 BBS, and the Infocom interpreter/stories.
 
-# Mark this as a mega build so the base recipe wires in extras that only
-# fit on the expanded volume (the /J0-/J7 slave IDE descriptors).
+# Mark this as a mega build so the base recipe puts every DriveWire virtual
+# channel in the bootfile.
 MEGA = 1
 
 # 4 MB solid volume: 16384 * 256-byte sectors.  Replaces the 720K DS80
