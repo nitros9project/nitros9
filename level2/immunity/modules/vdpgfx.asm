@@ -1,7 +1,8 @@
 ********************************************************************
 * vdpgfx.asm  v1 - V9958 bitmap console for the SuperSprite-FM+ (SSFM=3)
 *
-* DRAFT: lwasm syntax, NOT assembled, NOT tested.
+* Tested on a Dragon 64 and a CoCo 2 (DraCo64) with the SuperSprite-FM+,
+* in 40 and 80 columns, against a CoCo 3 running the same programs.
 *
 * Included by ssfm.asm instead of vdp9958.asm when SSFM=3. It offers the
 * same entry points (VdpOpen/Close, VdpMux/Show/Hide, VdpReg, VdpGetAt/
@@ -947,9 +948,31 @@ VdpSelPage
                     lda       #$1F
                     ldb       #2
                     lbsr      VdpReg    ; r#2: page 0
+                    lda       V9.R7Hw,u ; r#7: the border V9ApplyR7 worked out
+                    bne       VdpSq1    ; (or the background, before the first)
                     lda       V9.R7,u
+VdpSq1              anda      #$0F
                     ldb       #7
                     lbra      VdpReg
+
+* VdpSelO: VdpSelPage with the SuperSprite's slot selected here, not by
+* VdpOpen: VTIO may switch screens from its interrupt while a long command
+* has interrupts let in (VdpBreath, MPI back on the system's slot), and
+* VdpOpen, already nested then, would not select it.
+VdpSelO             pshs      cc,a
+                    orcc      #$50
+                  IFNE    SLOTSW
+                    lda       MPICFG
+                    pshs      a
+                    lda       #V9SLOT
+                    sta       MPICFG
+                  ENDC
+                    bsr       VdpSelPage
+                  IFNE    SLOTSW
+                    puls      a
+                    sta       MPICFG
+                  ENDC
+                    puls      cc,a,pc
 
 * G4: 256x192x16. Pairs of (value, register|$80).
 VdpG4Tab            fcb       $06,$80   R#0  M4 M3
@@ -4510,6 +4533,9 @@ VdpGh4              pshs      d
                     bne       VdpGh5
                     ldd       #1
 VdpGh5              std       24,s
+                    lbsr      VdpLnPx   ; wider than a VRAM line: refused
+                    cmpd      24,s
+                    lblo      VdpGhIA
                     ldd       16,s      ; bytes per row = (HSX*bpp + 7) / 8
                     ldb       22,s
                     lsrb
@@ -4577,12 +4603,14 @@ VdpGh7b             ldd       24,s
                     lbra      VdpGh99
 VdpGhStg            ldd       20,s      ; staging lines = (16 + HBL) / bytes per line, up
                     addd      #16
+                    lbcs      VdpGhNR2  ; (more than 64K: no room, without wrapping)
                     pshs      d
                     lda       V9.Cols,u
                     cmpa      #80
                     puls      d
                     beq       VdpGh8
                     addd      #127
+                    lbcs      VdpGhNR2
                     lsra
                     rorb
                     lsra
@@ -4599,6 +4627,7 @@ VdpGhStg            ldd       20,s      ; staging lines = (16 + HBL) / bytes per
                     rorb                ; g4: / 128
                     bra       VdpGh9
 VdpGh8              addd      #255
+                    lbcs      VdpGhNR2
                     tfr       a,b
                     clra                ; g6: / 256
 VdpGh9              pshs      d
@@ -4636,7 +4665,7 @@ VdpGh9              pshs      d
 VdpGh99             leas      GL.SIZE,s
                     rts
 VdpGhNR             leas      2,s
-                    lda       28,s      ; no room: give the buffer back
+VdpGhNR2            lda       28,s      ; no room: give the buffer back
                     lbsr      VdpGKill
                     lda       #E$NoRAM
                     bra       VdpGhX
