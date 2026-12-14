@@ -76,23 +76,24 @@ DISTROVER  = $(DISTRONAME)_$(NITROS9VER)_$(RECIPE)
 # Module groups (bare names, built into $(MODDIR))
 # ---------------------------------------------------------------------------
 
-# PATA IDE partition descriptors: master /I0-/I7 are always present; the
-# slave /J0-/J7 descriptors are wired in only on the mega images (MEGA=1,
-# set in mega.mak).  Slave IDE is untested on hardware, so the base images
-# leave the eight slave descriptors out of the bootfile.
+# PATA IDE partition descriptors, /I for the master drive and /J for the
+# slave: all eight of each on Level 2, the first two of each on Level 1,
+# whose module directory holds only 64 modules.
+ifeq ($(LEVEL),2)
 IDE_PARTS = i0_pt.dd i1_pt.dd i2_pt.dd i3_pt.dd \
-            i4_pt.dd i5_pt.dd i6_pt.dd i7_pt.dd
-ifeq ($(MEGA),1)
-IDE_PARTS += j0_pt.dd j1_pt.dd j2_pt.dd j3_pt.dd \
-             j4_pt.dd j5_pt.dd j6_pt.dd j7_pt.dd
+            i4_pt.dd i5_pt.dd i6_pt.dd i7_pt.dd \
+            j0_pt.dd j1_pt.dd j2_pt.dd j3_pt.dd \
+            j4_pt.dd j5_pt.dd j6_pt.dd j7_pt.dd
+else
+IDE_PARTS = i0_pt.dd i1_pt.dd j0_pt.dd j1_pt.dd
 endif
 
 # /DD follows the boot transport: DriveWire drive 0 (ddx0.dd, driver rbdw)
 # for DriveWire builds, the PATA master otherwise (ddi0_pt.dd, llide_pt).
 # A DriveWire board with no PATA drive would otherwise hang on the first
 # /DD access (chd /DD at coldstart, chx /dd/cmds in startup) spinning in
-# the IDE driver.  The IDE partition descriptors /I0-/I7 stay in the boot
-# file either way, dormant until an HD is attached.
+# the IDE driver.  The IDE partition descriptors stay in the boot file
+# either way, dormant until an HD is attached.
 ifeq ($(BOOTDEV),dw)
 DEFAULT_DD = ddx0.dd
 else
