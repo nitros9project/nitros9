@@ -17,7 +17,7 @@ Automatic checks use one Ubuntu runner, with a ten-minute timeout:
 - Build and validate the Corsham ROM when that recipe is present, including
   its fixed size and hardware-vector placement.
 
-LWTOOLS 4.25 and ToolShed 2.6.1 are cached together. A cold cache downloads
+LWTOOLS 4.26 and ToolShed 2.6.1 are cached together. A cold cache downloads
 checksum-verified archives and builds LWTOOLS. Source modules are rebuilt on
 every run. The automatic job does not check out games or languages, build
 filesystem images, or install an emulator. It checks assembly and covered

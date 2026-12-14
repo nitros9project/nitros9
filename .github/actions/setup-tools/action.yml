@@ -1,5 +1,5 @@
 name: Set up NitrOS-9 tools
-description: Restore or install checksum-verified LWTOOLS 4.25 and ToolShed 2.6.1
+description: Restore or install checksum-verified LWTOOLS 4.26 and ToolShed 2.6.1
 runs:
   using: composite
   steps:
