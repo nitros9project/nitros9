@@ -1,6 +1,6 @@
 # Pico-Thing Level 2 "mega" payload (shared by l2_mega and l2dw_mega).
 #
-# Expands the standard Level 2 image onto a 4 MB solid-state volume and adds
+# Expands the standard Level 2 image onto a whole partitioned drive and adds
 # the maintained language toolchains from the sibling nitros9-languages
 # checkout: Microware BASIC09 (interpreter + RunB runtime + the GFX2
 # graphics package + sample programs)
@@ -14,9 +14,29 @@
 # channel in the bootfile.
 MEGA = 1
 
-# 4 MB solid volume: 16384 * 256-byte sectors.  Replaces the 720K DS80
-# floppy geometry that the base recipe formats.
-OS9FORMAT_CMD = os9 format -e -l16384
+# The image is a whole drive, with one 512 MiB partition for each master
+# descriptor /I0, /I1 and so on in IDE_PARTS: 4 GiB for the eight on Level 2.
+# The system goes on partition 0, which replaces the base recipe's 720K DS80
+# floppy geometry, and the others are formatted empty by MEGA_PARTITIONS.
+# Without -e, format writes only the sectors in use, so the image is sparse.
+PART_SECTORS   = 2097152
+PART_MB        = 512
+PARTITIONS     = $(words $(filter i%_pt.dd,$(IDE_PARTS)))
+OS9FORMAT_PART = os9 format -l$(PART_SECTORS) -q
+OS9FORMAT_CMD  = $(OS9FORMAT_PART)
+
+# Format partitions 1 up on image $(1), then write its last megabyte to
+# bring the file to the full size of the drive.
+define MEGA_PARTITIONS
+	@set -e; n=1; while [ $$n -lt $(PARTITIONS) ]; do \
+		$(RM) partition.tmp; \
+		$(OS9FORMAT_PART) partition.tmp -n"Partition $$n"; \
+		dd if=partition.tmp of=$(1) bs=1048576 seek=$$((n * $(PART_MB))) conv=notrunc 2>/dev/null; \
+		n=$$((n + 1)); \
+	done; $(RM) partition.tmp
+	@dd if=/dev/zero of=$(1) bs=1048576 count=1 conv=notrunc \
+		seek=$$(($(PARTITIONS) * $(PART_MB) - 1)) 2>/dev/null
+endef
 
 # ---- BASIC09 (from nitros9-languages) ------------------------------------
 
@@ -80,4 +100,5 @@ define RECIPE_INSTALL
 	$(OS9) dsave -e -r $(CCOMPILER_DSK),DEFS $(1),DEFS
 	$(MAKDIR) $(1),SOURCES
 	$(OS9) dsave -e -r $(CCOMPILER_DSK),SOURCES $(1),SOURCES
+	$(call MEGA_PARTITIONS,$(1))
 endef

@@ -96,9 +96,12 @@ at the Pico's monitor: `nitros9 ide` or `nitros9 drivewire`.
 ## Expanded "mega" images
 
 `l2_mega/` and `l2dw_mega/` build the standard Level 2 IDE and DriveWire
-images onto a **4 MB** solid-state volume (`os9 format -e -l16384`, 16384
-256-byte sectors) with an expanded software set drawn from the sibling
-`nitros9-languages` checkout:
+images as a whole **4 GiB** drive of eight 512 MiB partitions, `/I0`-`/I7`.
+Partition 0 holds the system, with an expanded software set drawn from the
+sibling `nitros9-languages` checkout, and the others are formatted and
+empty. The image is a sparse file, so it takes up only a few megabytes
+until it is copied to a drive. A DriveWire server shows partition 0 only.
+The software is:
 
 - **BASIC09** — the Microware BASIC09 interpreter, the `RunB` runtime, and
   the sample programs (installed under `/BASIC09`).
@@ -112,11 +115,10 @@ Forth, the Level 2 BBS, and the Infocom interpreter/stories. The shared
 payload lives in [`mega.mak`](mega.mak); each leaf `recipe.mak` selects the
 boot medium and includes it.
 
-The full payload uses about 0.7 MB, leaving roughly 3.3 MB (~80%) of the
-volume free, so there is ample room to add more software. These recipes
-need the `nitros9-languages` checkout beside the NitrOS-9 tree (override
-`LANGUAGES` for another layout); CI provides it, so both mega images are
-part of the routine CI build.
+The full payload uses about 0.7 MB of partition 0, so there is ample room to
+add more software. These recipes need the `nitros9-languages` checkout
+beside the NitrOS-9 tree (override `LANGUAGES` for another layout); CI
+provides it, so both mega images are part of the routine CI build.
 
 ```sh
 cd l2_mega
