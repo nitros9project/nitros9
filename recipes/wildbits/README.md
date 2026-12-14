@@ -44,6 +44,10 @@ export NITROS9DIR=/Users/boisy/Projects/coco-shelf/nitros9
 - [`l1dw/`](l1dw/) builds Wildbits Level 1 DriveWire disk images
 - [`l2dw/`](l2dw/) builds Wildbits Level 2 DriveWire disk images
 - [`l2_mega/`](l2_mega/) builds an expanded Wildbits Level 2 SD image
+- [`l2_next/`](l2_next/) builds the Level 2 disk plus the WDK (Wild Development Kit:
+  native assembler, linker, C compiler and make) from nitros9-languages'
+  `wildbits/wdk`; needs nitros9-languages and nitros9-c-libs checked out beside
+  this tree, a host C compiler and awk
 - [`l2dw_mega/`](l2dw_mega/) builds an expanded Wildbits Level 2 DriveWire image
 - [`feu/`](feu/) builds FEU artifacts (`bootfile`, `booter`, flash packages)
 
