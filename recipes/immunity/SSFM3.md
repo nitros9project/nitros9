@@ -35,7 +35,9 @@ make SSFM=3 SSFM_COLS=80 SSFM_MPI=1 SSFM_SLOTSW=1 SSFM_SLOT=0 \
 ```
 
 The graphics code is in `vdpgfx.asm`, included by `ssfm.asm` only for
-`SSFM=3`; `SSFM=1` and `SSFM=2` build exactly as before.
+`SSFM=3`. For `SSFM=1` and `SSFM=2` the only change is that their palette
+code moved to `vdppal.asm`, shared with `SSFM=3`; the code is the same, two
+`leax` instructions now get 8-bit offsets, so those modules are 2 bytes shorter.
 
 ## VRAM use
 
@@ -155,7 +157,7 @@ A pattern is a 32x8 pixel tile repeated over everything drawn: lines, boxes, bar
 | `1b 2e` | Pattern | GRP BFN: a 32x8 buffer as the pattern; GRP `00` = no pattern | `display 1b 2e cb 01` |
 | `1b 2f` | LSet | n: `00` normal, `01` AND, `02` OR, `03` XOR | `display 1b 2f 03` |
 
-The CoCo 3 standard patterns load as they are: `merge /d1/SYS/stdpats-16` (on the CoCo 3, /d0/SYS/stdpats\_16) loads groups 203-205 (2, 4 and 16 colour sets), then `display 1b 2e cd 01` selects one. Any pattern of your own is a GPLoad of a 32x8 buffer.
+The CoCo 3 standard patterns (`stdpats_2`, `stdpats_4` and `stdpats_16`, from `level2/sys`) load as they are, with `merge`, into groups 203, 204 and 205; then, for example, `display 1b 2e cd 01` selects the first 16-colour one. Any pattern of your own is a GPLoad of a 32x8 buffer.
 
 With XOR, drawing the same shape twice leaves the screen as it was: `display 1b 2f 03 1b 40 00 50 00 20 1b 4a 01 90 00 80` twice.
 
@@ -173,7 +175,7 @@ Buffers are kept in VRAM, named by a group (1-199 for programs) and a buffer num
 
 GPLoad styles 5 to 8 are the CoCo 3 screen types (2, 4 or 16 colours); the bytes per pixel follow from the length, so the same data loads on either screen.
 
-Style 9 is SSFM=3's own: raw V9958 bytes, 2 pixels a byte, as an MSX SCREEN 5 (40 columns) or SCREEN 7 (80 columns) picture holds them. The width must be the whole line, 256 or 512 pixels. A PutBlk of such a buffer at 0,0 covers the full screen width, margins included. The `msxload` BASIC09 program loads a `.SC5` or `.SC7` picture and its palette this way.
+Style 9 is SSFM=3's own: raw V9958 bytes, 2 pixels a byte, as an MSX SCREEN 5 (40 columns) or SCREEN 7 (80 columns) picture holds them. The width must be the whole line, 256 or 512 pixels. A PutBlk of such a buffer at 0,0 covers the full screen width, margins included. An MSX `.SC5` or `.SC7` picture loads this way: its palette with Palette `8n`, then its pixels with a style 9 GPLoad, and a PutBlk.
 
 ## Fonts and text attributes
 
@@ -186,7 +188,7 @@ Text is drawn in 6x8 cells. A font is a buffer in group 200 holding characters `
 | `1b 3d` | BoldSw | `01` bold, `00` normal | `display 1b 3d 01` |
 | `1b 3f` | PropSw | accepted, no effect (text is always fixed width) | `display 1b 3f 00` |
 
-The font files in `/d1/FONTS` are ready to merge: `fntNNN` loads as buffer NNN+10 of group 200, so `merge /d1/FONTS/fnt003` then `display 1b 3a c8 0d` selects it. Reverse video is `1f 20` / `1f 21` (Text and cursor control).
+A font is a GPLoad into group 200 of 1024 bytes (characters `$00`-`$7F`, 8 bytes each), as the CoCo 3's font files are; Font then selects it, for example `display 1b 3a c8 01` for buffer 1. Reverse video is `1f 20` / `1f 21` (Text and cursor control).
 
 ## Graphics cursor
 
@@ -197,11 +199,11 @@ The graphics cursor (mouse pointer) is a V9958 sprite, so it moves without touch
 | `1b 39` | GCSet | GRP BFN: the pointer shape; GRP `00` hides it | `display 1b 39 ca 01` |
 | `1b 4e` | PutGC | X Y: move it, in unscaled window pixels (0-319 or 0-639 across, 0-191 down); past an edge it wraps round | `display 1b 4e 00 a0 00 60` |
 
-The CoCo 3 standard pointers load as group 202: `merge /d1/SYS/stdptrs`, then GCSet with BFN 1-7 (arrow, pencil, cross, hourglass, no-entry, text bar, small cross). GCSet keeps the pointer where it was.
+The CoCo 3 standard pointers (`stdptrs`, from `level2/sys`) load as group 202 with `merge`; then GCSet with BFN 1-7 (arrow, pencil, cross, hourglass, no-entry, text bar, small cross). GCSet keeps the pointer where it was.
 
 ## Status calls
 
-These are `I$GetStt` calls on a path to the screen. The `pstat` test command prints the last three for the current screen.
+These are `I$GetStt` calls on a path to the screen.
 
 | Call | Returns |
 | --- | --- |
@@ -215,7 +217,7 @@ The V9958 palette can't be read back, so the driver keeps a copy of it in the la
 
 ## Differences from the CoCo 3
 
-- **Character width.** Characters are 6 pixels wide, so a 40-column window is 240 pixels wide (480 in 80 columns), not 320 (640). Scaled coordinates hide this; ScaleSw off and PutGC show it. 8-pixel-wide fonts lose their right 2 pixels, so a squeezed 5+1 set of the fonts is provided.
+- **Character width.** Characters are 6 pixels wide, so a 40-column window is 240 pixels wide (480 in 80 columns), not 320 (640). Scaled coordinates hide this; ScaleSw off and PutGC show it. 8-pixel-wide fonts lose their right 2 pixels.
 - **Border.** Until a program sets one with Border (`1b 34`) or DWSet, the border follows the background. The side margins inside the bitmap are painted in the border colour by Border and by every clear screen, so they look like part of the border.
 - **Accepted, no effect:** underline (`1f 22`/`23`), DWEnd (`1b 24`), DWProtSw (`1b 36`), PropSw (`1b 3f`). Blink (`1f 24`) draws in a second colour pair instead.
 - **Extras:** GPLoad style 9 (native V9958 pictures), full-width PutBlk, and Palette `8n` with the V9958's own colour.

@@ -88,6 +88,7 @@ V9.RFPtr            equ       VD.ScrnE  2 bytes: ... for the flag bytes
 V9.RFl              equ       VD.Alpha  1 = flag bytes are transferred too
 V9.CwClr            equ       VD.TFlg1  1 = CWArea clears the whole window
 V9.Brd              equ       VD.NChr2+2 SSFM=3: border colour + $10 (0 = it follows the background)
+V9.R7Hw             equ       VD.NChr2+3 SSFM=3: the border R#7 should show + $10 (0 = not yet set)
 V9.T1               equ       VD.HR2    scratch, 2 bytes
 V9.T2               equ       VD.HR3    scratch, 2 bytes
 V9.T4               equ       VD.PixBt  scratch, 1 byte
@@ -200,9 +201,13 @@ V9Term
 V9Spec
                     tsta
                     bne       V9Sp9
+                  IFEQ    SSFM-3
+                    lbsr      VdpSelO   ; (also from VTIO's interrupt while a
+                  ELSE                  ; long command lets interrupts in)
                     lbsr      VdpOpen
                     lbsr      VdpSelPage
                     lbsr      VdpClose
+                  ENDC
                     lbsr      VdpShow
 V9Sp9               clrb
                     rts
@@ -733,7 +738,12 @@ V9Pg1               beq       V9Pg9
                     bra       V9Pg1
 V9Pg9               rts
 
-V9DwCol             ldd       <VD.NChar,u ; a = foreground, B = background (palette #)
+V9DwCol
+                  IFEQ    SSFM-3
+                    tst       <V9.Err,u ; dwset was refused: no colours, no border
+                    bne       V9Dc1
+                  ENDC
+                    ldd       <VD.NChar,u ; a = foreground, B = background (palette #)
                     anda      #$0F
                   IFNE    V9FG0
                     bne       V9Fa
@@ -752,8 +762,6 @@ V9Fa
                   IFEQ    SSFM-3
 * In a bitmap the colours belong to the pixels: OpSetDW cleared the screen
 * in the old background, so clear it again in the new one.
-                    tst       <V9.Err,u
-                    bne       V9Dc1     ; dwset was refused: leave the screen alone
                     leay      OpDWCol,pcr
                     lbsr      VdpDo
 V9Dc1
@@ -761,7 +769,7 @@ V9Dc1
                     clr       <V9.St,u
                   IFEQ    SSFM-3
                     ldb       #1        ; prn3: the border
-                    leax      V9Bd1,pcr
+                    leax      V9DwBd,pcr
                     lbra      GChar
                   ELSE
                     ldd       #1        ; prn3 (border): swallow
@@ -1108,21 +1116,42 @@ V9Fo2               leay      OpFntSel,pcr
                     lbsr      VdpDoNC
                     lbra      V9SwFin
 
+* V9R7Shd: V9.R7Hw = the border R#7 must show + $10: the Border colour if
+* one was set, else the background; but while an overlay is open, a border
+* that follows the background keeps the device window's (left unchanged).
+V9R7Shd             ldb       <V9.Brd,u
+                    bne       V9Rs1
+                    ldb       <V9.OvTop,u
+                    orb       <V9.OvTop+1,u
+                    bne       V9Rs9
+                    ldb       <V9.R7,u
+V9Rs1               andb      #$0F
+                    orb       #$10
+                    stb       V9.R7Hw,u
+V9Rs9               rts
+
 * $1B $34 PRN: Border. The V9958 border (R#7 bits 3-0) gets its own colour,
 * and the screen's side margins are painted in it; until a Border (or a
 * DWSet) the border follows the background, as before.
 V9Bord              ldb       #1
                     leax      V9Bd1,pcr
                     lbra      GChar
-V9Bd1               lda       <VD.NChar,u
+V9Bd1               bsr       V9BdSet
+                    clrb
+                    rts
+* the last byte of DWSet: its border, unless DWSet was refused; the error,
+* if any, is returned here
+V9DwBd              tst       <V9.Err,u
+                    bne       V9Db9
+                    bsr       V9BdSet
+V9Db9               lbra      V9SwFin
+V9BdSet             lda       <VD.NChar,u
                     anda      #$0F
                     ora       #$10
                     sta       <V9.Brd,u
                     lbsr      V9ApplyR7
                     leay      VdpMarg,pcr
-                    lbsr      VdpDo
-                    clrb
-                    rts
+                    lbra      VdpDo
 
 * $1B $3C SW: TCharSw, 1 = characters drawn without their background;
 * $1B $3D SW: BoldSw, 1 = bold characters (V9.Attr bits $40, $20)
@@ -1452,28 +1481,20 @@ V9DoBA              lda       <VD.NChar,u
 * Write R#7 now if this screen is the displayed one; otherwise it is
 * written when the screen is selected.
 V9ApplyR7
+                  IFEQ    SSFM-3
+                    lbsr      V9R7Shd   ; the border for R#7, kept for VdpSelPage
+                  ENDC
                     tst       >WGlobal+G.CrDvFl
                     beq       V9Ar9
                     lbsr      VdpOpen
-                    lda       <V9.R7,u
                   IFEQ    SSFM-3
-                    ldb       <V9.Brd,u ; a border of its own (R#7 bits 3-0)
-                    bne       V9Ab2
-                    ldb       <V9.OvTop,u ; else it follows the device window's
-                    orb       <V9.OvTop+1,u ; background, not an overlay's:
-                    bne       V9Ab3     ; left alone while one is open
-                    bra       V9Ab1
-V9Ab2               anda      #$F0
-                    andb      #$0F
-                    pshs      b
-                    ora       ,s+
-V9Ab1
+                    lda       V9.R7Hw,u ; (only bits 3-0, the border, count)
+                    anda      #$0F
+                  ELSE
+                    lda       <V9.R7,u
                   ENDC
                     ldb       #7
                     lbsr      VdpReg
-                  IFEQ    SSFM-3
-V9Ab3
-                  ENDC
                     lda       <V9.R12,u
                     ldb       #12
                     lbsr      VdpReg
