@@ -268,41 +268,41 @@ $(MODDIR)/wgfx: wgfxdat.asm
 $(MODDIR)/gemtest: gemtestdat.asm
 
 # PATA IDE descriptors: DD = default drive, I0-I7 = master partitions
-# (SOFF1 steps by $20), J0-J7 = slave partitions (DRVID=1).
+# (SOFF1 steps by $10, 512 MB), J0-J7 = slave partitions (DRVID=1).
 $(MODDIR)/ddi0_pt.dd: ptidedesc.asm | $(MODDIR)
 	$(AS) $(ASOUT)$@ $< $(AFLAGS) -DDD=1
 $(MODDIR)/i0_pt.dd: ptidedesc.asm | $(MODDIR)
 	$(AS) $(ASOUT)$@ $< $(AFLAGS) -DSOFF1=0x00
 $(MODDIR)/i1_pt.dd: ptidedesc.asm | $(MODDIR)
-	$(AS) $(ASOUT)$@ $< $(AFLAGS) -DSOFF1=0x20
+	$(AS) $(ASOUT)$@ $< $(AFLAGS) -DSOFF1=0x10
 $(MODDIR)/i2_pt.dd: ptidedesc.asm | $(MODDIR)
-	$(AS) $(ASOUT)$@ $< $(AFLAGS) -DSOFF1=0x40
+	$(AS) $(ASOUT)$@ $< $(AFLAGS) -DSOFF1=0x20
 $(MODDIR)/i3_pt.dd: ptidedesc.asm | $(MODDIR)
-	$(AS) $(ASOUT)$@ $< $(AFLAGS) -DSOFF1=0x60
+	$(AS) $(ASOUT)$@ $< $(AFLAGS) -DSOFF1=0x30
 $(MODDIR)/i4_pt.dd: ptidedesc.asm | $(MODDIR)
-	$(AS) $(ASOUT)$@ $< $(AFLAGS) -DSOFF1=0x80
+	$(AS) $(ASOUT)$@ $< $(AFLAGS) -DSOFF1=0x40
 $(MODDIR)/i5_pt.dd: ptidedesc.asm | $(MODDIR)
-	$(AS) $(ASOUT)$@ $< $(AFLAGS) -DSOFF1=0xA0
+	$(AS) $(ASOUT)$@ $< $(AFLAGS) -DSOFF1=0x50
 $(MODDIR)/i6_pt.dd: ptidedesc.asm | $(MODDIR)
-	$(AS) $(ASOUT)$@ $< $(AFLAGS) -DSOFF1=0xC0
+	$(AS) $(ASOUT)$@ $< $(AFLAGS) -DSOFF1=0x60
 $(MODDIR)/i7_pt.dd: ptidedesc.asm | $(MODDIR)
-	$(AS) $(ASOUT)$@ $< $(AFLAGS) -DSOFF1=0xE0
+	$(AS) $(ASOUT)$@ $< $(AFLAGS) -DSOFF1=0x70
 $(MODDIR)/j0_pt.dd: ptidedesc.asm | $(MODDIR)
 	$(AS) $(ASOUT)$@ $< $(AFLAGS) -DDRVID=1 -DSOFF1=0x00
 $(MODDIR)/j1_pt.dd: ptidedesc.asm | $(MODDIR)
-	$(AS) $(ASOUT)$@ $< $(AFLAGS) -DDRVID=1 -DSOFF1=0x20
+	$(AS) $(ASOUT)$@ $< $(AFLAGS) -DDRVID=1 -DSOFF1=0x10
 $(MODDIR)/j2_pt.dd: ptidedesc.asm | $(MODDIR)
-	$(AS) $(ASOUT)$@ $< $(AFLAGS) -DDRVID=1 -DSOFF1=0x40
+	$(AS) $(ASOUT)$@ $< $(AFLAGS) -DDRVID=1 -DSOFF1=0x20
 $(MODDIR)/j3_pt.dd: ptidedesc.asm | $(MODDIR)
-	$(AS) $(ASOUT)$@ $< $(AFLAGS) -DDRVID=1 -DSOFF1=0x60
+	$(AS) $(ASOUT)$@ $< $(AFLAGS) -DDRVID=1 -DSOFF1=0x30
 $(MODDIR)/j4_pt.dd: ptidedesc.asm | $(MODDIR)
-	$(AS) $(ASOUT)$@ $< $(AFLAGS) -DDRVID=1 -DSOFF1=0x80
+	$(AS) $(ASOUT)$@ $< $(AFLAGS) -DDRVID=1 -DSOFF1=0x40
 $(MODDIR)/j5_pt.dd: ptidedesc.asm | $(MODDIR)
-	$(AS) $(ASOUT)$@ $< $(AFLAGS) -DDRVID=1 -DSOFF1=0xA0
+	$(AS) $(ASOUT)$@ $< $(AFLAGS) -DDRVID=1 -DSOFF1=0x50
 $(MODDIR)/j6_pt.dd: ptidedesc.asm | $(MODDIR)
-	$(AS) $(ASOUT)$@ $< $(AFLAGS) -DDRVID=1 -DSOFF1=0xC0
+	$(AS) $(ASOUT)$@ $< $(AFLAGS) -DDRVID=1 -DSOFF1=0x60
 $(MODDIR)/j7_pt.dd: ptidedesc.asm | $(MODDIR)
-	$(AS) $(ASOUT)$@ $< $(AFLAGS) -DDRVID=1 -DSOFF1=0xE0
+	$(AS) $(ASOUT)$@ $< $(AFLAGS) -DDRVID=1 -DSOFF1=0x70
 
 # RAM disk (shared from the CoCo 3 tree)
 $(MODDIR)/rammer.dr: $(L2D)/coco3/modules/rammer.asm | $(MODDIR)

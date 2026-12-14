@@ -7,8 +7,9 @@
 *
 * Assembly-time defines:
 *   DD=1    - names the descriptor "DD" (default drive)
-*   SOFF1   - sector offset high byte (partition number * $20)
-*             each unit of $20 = 2097152 sectors = 512MB
+*   SOFF1   - sector offset high byte (partition number * $10)
+*             rbsuper adds it to the 512-byte sector number,
+*             so $10 = 1048576 sectors = 512MB
 *             default 0 (no offset)
 *   DRVID   - physical IDE drive: 0 = master (name /I), 1 = slave
 *             (name /J). Sets the low-level device-select bit (PD.DNS
@@ -30,6 +31,7 @@
 *     2    2026/03/10 MarkM - add SOFF1 partitioning support
 *     3    2026/06/13 MarkM - add DRVID master/slave support
 *     4    2026/06/14 MarkM - unique IT.DRV per partition (cache aliasing fix)
+*     5    2026/12/14 MarkM - step SOFF1 by $10 so 512MB partitions abut
 
                   IFP1
                     use       defsfile
@@ -38,13 +40,13 @@
                   ENDC
 
 * Sector offset for partitioning (default 0)
-* SOFF1 = high byte of 24-bit sector offset ($20 per 512MB partition)
+* SOFF1 = high byte of 24-bit 512-byte sector offset ($10 per 512MB partition)
 * PNUM = partition number for device name (0-7)
                     ifndef    SOFF1
 SOFF1               set       0
                   ENDC
                     ifndef    PNUM
-PNUM                set       SOFF1/$20
+PNUM                set       SOFF1/$10
                   ENDC
                     ifndef    DRVID
 DRVID               set       0
@@ -52,10 +54,10 @@ DRVID               set       0
 
 ITDRV               set       DRVID*8+PNUM unique per partition: I0-7=0-7 J0-7=8-15
 ITSTP               set       0         step rate (not used for PATA)
-ITTYP               set       $81       hard disk, drive size query on
+ITTYP               set       $81       hard disk, 512-byte sectors, size from the geometry
 ITDNS               set       DRVID     device select: bit 0 = ATA DEV bit
 
-* Geometry: 512MB partition (2097152 sectors)
+* Geometry: 512MB partition, in 256-byte sectors
 * 1024 cyls x 64 sides x 32 sectors/track = 2097152 sectors
 Cyls                set       1024
 Sides               set       64
