@@ -11,6 +11,7 @@ default.proraw
 .obj/
 .lib/
 .sys/
+.c3/
 recipes/**/cfg/
 recipes/picothing/build-logs/
 recipes/picothing/*/inetd.conf

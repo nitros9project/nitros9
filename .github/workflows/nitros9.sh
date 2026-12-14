@@ -19,6 +19,12 @@ if [ -d "$NITROS9DIR/nitros9-games" ]; then
     export NITROS9_GAMES_DIR="$NITROS9DIR/nitros9-games"
 fi
 
+# The nitros9-apps programs on the Pico-Thing mega images are cross-built with
+# c3.  Build it from the languages checkout, so that the result does not depend
+# on whether, or which, c3 is installed on the host.
+make -C "${LANGUAGES:-$NITROS9DIR/../nitros9-languages}/c3" install PREFIX="$NITROS9DIR/.c3"
+export PATH="$NITROS9DIR/.c3/bin:$PATH"
+
 # Catch unresolved merges and makefile parse failures in every recipe, including
 # optional recipes that are too expensive or dependency-heavy for routine CI.
 if git grep -n -E '^(<<<<<<< |>>>>>>> |=======$)' -- ':!archive'; then
