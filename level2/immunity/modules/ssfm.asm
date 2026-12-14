@@ -75,6 +75,7 @@ V9.WW               equ       VD.AGBuf
 V9.WH               equ       VD.AGBuf+1
 V9.OvEnd            equ       VD.MTabl  2 bytes: first free byte of the overlay save area
 V9.Sv               equ       VD.HiRes  save switch of the OWSet being read
+V9.OvR7             equ       VD.DFlag  SSFM=3: the colours of the OWSet being read
 V9.Hi               equ       VD.Blk    address bit 16 for VdpSetWr/Rd (4 or 0)
 V9.SHi              equ       VD.GBuff  ditto for VdpChunk's source
 V9.DHi              equ       VD.NBlk   ditto for VdpChunk's destination
@@ -613,8 +614,10 @@ V9Cw8               comb                ; illegal window definition (the rectang
 * $1B $22 SVS CPX CPY SZX SZY PRN1 PRN2 (OWSet): open an overlay window on
 * the rectangle CPX,CPY,SZX,SZY, relative to the device window. With SVS <> 0
 * the area under it is saved and the overlay cleared; with SVS = 0 neither.
-* PRN1 and PRN2 are ignored: an overlay uses its parent's colours. Illegal
-* coordinates, or no room left to save the area, are returned as errors.
+* With SSFM=3, PRN1 and PRN2 are the overlay's foreground and background,
+* as on the CoCo 3, and OWEnd gives the parent its colours back; the text
+* screens ignore them (an overlay uses its parent's colours). Illegal coordinates, or
+* no room left to save the area, are returned as errors.
 V9OWSet             ldb       #1        ; svs
                     leax      V9Ow1,pcr
                     lbra      GChar
@@ -631,6 +634,45 @@ V9Ow2               ldd       <VD.NChar,u
                     leax      V9Ow3,pcr
                     lbra      GChar
 
+                  IFEQ    SSFM-3
+V9Ow3               ldd       <VD.NChar,u
+                    std       <V9.NW,u
+                    ldb       #2        ; prn1 PRN2
+                    leax      V9Ow5,pcr
+                    lbra      GChar
+
+V9Ow5               ldd       <VD.NChar,u ; the overlay's colours, as V9.R7
+                    anda      #$0F
+                    lsla
+                    lsla
+                    lsla
+                    lsla
+                    andb      #$0F
+                    pshs      b
+                    ora       ,s+
+                    sta       <V9.OvR7,u
+                    lda       <V9.NW,u
+                    beq       V9Ow3e
+                    lda       <V9.NH,u
+                    beq       V9Ow3e
+                    lda       <V9.NX,u
+                    adda      <V9.NW,u
+                    bcs       V9Ow3e
+                    cmpa      <V9.DW,u
+                    bhi       V9Ow3e
+                    lda       <V9.NY,u
+                    adda      <V9.NH,u
+                    bcs       V9Ow3e
+                    cmpa      <V9.DH,u
+                    bhi       V9Ow3e
+                    leay      OpOvSet,pcr
+                    lbsr      VdpDo
+                    lbsr      V9SetPag
+                    lbra      V9SwFin
+V9Ow3e              lda       #E$ICoord
+                    sta       <V9.Err,u
+                    lbra      V9SwFin
+                  ELSE
 V9Ow3               ldd       <VD.NChar,u
                     std       <V9.NW,u
                     lda       <V9.NW,u
@@ -658,6 +700,7 @@ V9Ow4               ldb       #2        ; prn1 PRN2 (ignored)
                     lbra      GChar
 
 V9OwCol             lbra      V9SwFin
+                  ENDC
 
 * $1B $23 (OWEnd): close the top overlay window. Illegal window definition
 * if there is none (the current window is the device window).

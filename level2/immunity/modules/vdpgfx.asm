@@ -67,7 +67,7 @@ V9R8                equ       $0A       R#8: VR + SPD (sprites off), TP off: col
 V9R18               equ       $00       R#18: display adjust (the text modes use $04
 *                           because their picture is narrower)
 V9CWCLR             equ       1         1: CWArea clears the whole window
-V9HDR               equ       13        size of an overlay record header
+V9HDR               equ       14        size of an overlay record header
 V9COL               equ       $51       default colours: 5 (yellow) on 1 (blue)
 V9ALT               equ       $C1       default $1F $24 colours: 12 on 1
 V9FG0               equ       0         colour 0 needs no redirection in the
@@ -1226,7 +1226,8 @@ VdpClrRect
 ********************************************************************
 * Overlay windows (see the VRAM notes at the top). Header, V9HDR bytes:
 * +0 previous OvTop, +2 flags (bit 0: the area was saved), +3 previous
-* working area, +7 previous window, +11 previous cursor.
+* working area, +7 previous window, +11 previous cursor, +13 previous
+* colours (V9.R7).
 ********************************************************************
 * VdpLineAddr: D = pixel line -> X = VRAM address of its first byte,
 * V9.Hi = its bit 16 (4 or 0). G4: line*128, G6: line*256.
@@ -1336,6 +1337,8 @@ VdpOv5              ldd       V9.AX,u
                     std       9,s
                     ldd       V9.CurX,u
                     std       11,s
+                    lda       V9.R7,u
+                    sta       13,s
                     lbsr      VdpWait
                     ldd       V9.OvEnd,u
                     lbsr      VdpLineAddr
@@ -1383,6 +1386,8 @@ VdpOv6              ldd       V9.OvEnd,u
                     ldd       V9.NW,u
                     std       V9.WW,u
                     std       V9.AW,u
+                    lda       V9.OvR7,u ; the overlay's own colours
+                    sta       V9.R7,u
                     tst       V9.Sv,u
                     beq       VdpOv7
                     lbra      OpCls
@@ -1444,6 +1449,8 @@ VdpOe3              ldd       3,s
                     std       V9.WW,u
                     ldd       11,s
                     std       V9.CurX,u
+                    lda       13,s      ; the parent's colours
+                    sta       V9.R7,u
                     ldd       V9.OvTop,u
                     std       V9.OvEnd,u
                     ldd       0,s
