@@ -52,8 +52,9 @@ def main():
         return r.stdout
     check=subprocess.run(['os9','dcheck',str(disk)],capture_output=True,check=True)
     (root/'dcheck.log').write_bytes(check.stdout+check.stderr)
-    lines=check.stdout.splitlines()
-    assert b'0 bad file decriptor sector' in lines
+    # ToolShed spelled this "decriptor" until November 2026.
+    lines=check.stdout.replace(b'decriptor',b'descriptor').splitlines()
+    assert b'0 bad file descriptor sector' in lines
     assert b'0 clusters in file structure but not in allocation map' in lines
     assert b'0 previously allocated cluster found' in lines
     baseline=subprocess.run(['os9','dcheck',str(pristine)],capture_output=True,check=True)
