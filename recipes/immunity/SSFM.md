@@ -20,6 +20,7 @@ nothing can be seen there.
 | `0` | Nothing changes (the default). |
 | `1` | One extra V9958 text screen, `/V9`, next to the VDG consoles. CLEAR and SHIFT-CLEAR switch between all of them. |
 | `2` | `/Term` and `/V1` ... `/V7` are all V9958 screens (up to 8). The VDG only shows the boot messages. |
+| `3` | Like `1`, but `/V9` is a bitmap screen with the CoCo 3 CoWin/GFX2 graphics commands: see [SSFM3.md](SSFM3.md). |
 
 CoVDG stays the module that VTIO links; with `SSFM` > 0 it gets a second
 "personality" for the V9958 screens (VTIO links a module named `CoVDG` for
