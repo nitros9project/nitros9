@@ -710,6 +710,9 @@ V9OWEnd             ldd       <V9.OvTop,u
                     leay      OpOvEnd,pcr
                     lbsr      VdpDo
                     lbsr      V9SetPag
+                  IFEQ    SSFM-3
+                    lbsr      V9ApplyR7 ; the border, back to the parent's
+                  ENDC
                     clrb
                     rts
 V9Oe8               comb
@@ -1454,8 +1457,12 @@ V9ApplyR7
                     lda       <V9.R7,u
                   IFEQ    SSFM-3
                     ldb       <V9.Brd,u ; a border of its own (R#7 bits 3-0)
-                    beq       V9Ab1
-                    anda      #$F0
+                    bne       V9Ab2
+                    ldb       <V9.OvTop,u ; else it follows the device window's
+                    orb       <V9.OvTop+1,u ; background, not an overlay's:
+                    bne       V9Ab3     ; left alone while one is open
+                    bra       V9Ab1
+V9Ab2               anda      #$F0
                     andb      #$0F
                     pshs      b
                     ora       ,s+
@@ -1463,6 +1470,9 @@ V9Ab1
                   ENDC
                     ldb       #7
                     lbsr      VdpReg
+                  IFEQ    SSFM-3
+V9Ab3
+                  ENDC
                     lda       <V9.R12,u
                     ldb       #12
                     lbsr      VdpReg
