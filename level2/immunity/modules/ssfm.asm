@@ -127,6 +127,11 @@ V9I1
                     sta       <V9.Cols,u
                     lda       #V9COL
                     sta       <V9.R7,u  ; default text / background colours
+                  IFEQ    SSFM-3
+                    anda      #$0F      ; the border follows the background from
+                    ora       #$10      ; the start (VdpSelPage, V9ApplyR7)
+                    sta       V9.R7Hw,u
+                  ENDC
                     lda       #V9ALT
                     sta       <V9.R12,u ; default alternate colours
                     lda       #V9CWCLR
