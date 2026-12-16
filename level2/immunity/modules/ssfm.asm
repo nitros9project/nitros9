@@ -1489,12 +1489,16 @@ V9ApplyR7
                     lbsr      VdpOpen
                   IFEQ    SSFM-3
                     lda       V9.R7Hw,u ; (only bits 3-0, the border, count)
+                    beq       V9Ab4     ; none worked out yet: leave R#7 alone
                     anda      #$0F
                   ELSE
                     lda       <V9.R7,u
                   ENDC
                     ldb       #7
                     lbsr      VdpReg
+                  IFEQ    SSFM-3
+V9Ab4
+                  ENDC
                     lda       <V9.R12,u
                     ldb       #12
                     lbsr      VdpReg
