@@ -88,7 +88,9 @@ V9.RFPtr            equ       VD.ScrnE  2 bytes: ... for the flag bytes
 V9.RFl              equ       VD.Alpha  1 = flag bytes are transferred too
 V9.CwClr            equ       VD.TFlg1  1 = CWArea clears the whole window
 V9.Brd              equ       VD.NChr2+2 SSFM=3: border colour + $10 (0 = it follows the background)
-V9.R7Hw             equ       VD.NChr2+3 SSFM=3: the border R#7 should show + $10 (0 = not yet set)
+V9.R7Hw             equ       VD.CrsrA  SSFM=3: the border R#7 should show + $10 (0 = not yet set)
+*                                       (VD.CrsrA is CoVDG's VDG cursor; from $80
+*                                       up is VTIO's keyboard buffer, ReadBuf)
 V9.T1               equ       VD.HR2    scratch, 2 bytes
 V9.T2               equ       VD.HR3    scratch, 2 bytes
 V9.T4               equ       VD.PixBt  scratch, 1 byte
