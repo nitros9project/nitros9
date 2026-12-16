@@ -104,7 +104,7 @@
 tylg                set       Drivr+Objct
 atrv                set       ReEnt+rev
 rev                 set       0
-edition             set       4
+edition             set       5
 
 * LCB NOTE: Need to change this so that code always uses V.ULCASE static mem keyboard mouse flag,
 * but code will copy current state to all terminals if Global settings is on (and this could
@@ -1438,10 +1438,12 @@ SetStat             ldx       PD.RGS,y
                     beq       SSSig
                     cmpa      #SS.MsSig
                     beq       SSMsSig
+                    cmpa      #SS.PRel
+                    lbeq      ReleaseAppScreens
                     cmpa      #SS.Relea
                     beq       SSRelea
                     cmpa      #SS.Mouse
-                    beq       SSMouse
+                    lbeq      SSMouse
                     cmpa      #SS.GIP
                     lbeq      SSGIP
                     cmpa      #SS.GIP2
@@ -1497,6 +1499,33 @@ SSRelea             lda       PD.CPR,y            get curr proc #
 L0807               cmpa      <V.MSigID,u         same as mouse?
                     bne       L083D               no, return
                     clr       <V.MSigID,u         else clear process ID & return
+                    rts
+
+* SS.PRel is voluntary, and IOMan sends it on the owner's last device
+* path close (including F$Exit). Ordinary terminal writes never acquire
+* application-screen ownership. Restore visible video before freeing RAM.
+ReleaseAppScreens   pshs      cc,d,x,y
+                    lda       PD.CPR,y
+                    beq       ReleaseAppDone
+                    cmpa      <HRS.Owner,u
+                    bne       ReleaseAppDone
+                    ldx       >WGlobal+G.HRSEnt
+                    beq       ReleaseAppDone
+                    pshs      x
+                    orcc      #IntMasks
+                    tst       >HRS.DGBuf,u
+                    beq       ReleaseAppFree
+                    clr       >HRS.DGBuf,u
+                    inc       <HRS.Chg,u
+                    ldx       <D.CCMem
+                    cmpu      <G.CurDev,x
+                    bne       ReleaseAppFree                inactive device has no hardware to restore
+                    clra
+                    lbsr      L05E7                         synchronously restore CoWin/CoVDG screen
+ReleaseAppFree      puls      x
+                    jsr       H$Term,x
+ReleaseAppDone      puls      cc,d,x,y
+                    clrb
                     rts
 
 * SS.Mouse - set mouse sample rate and button timeout
