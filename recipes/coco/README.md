@@ -2,6 +2,8 @@
 
 This document covers building shared CoCo 1/2 targets from this repository.
 
+[The Interbank Incident](interbank/README.md) boots from a single 360 KB disk on a 64K CoCo 2.
+
 ## Creating Your Own Recipe (Copy Workflow)
 
 You can clone the base recipe folder with minimal makefile edits.
