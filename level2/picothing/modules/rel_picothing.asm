@@ -829,7 +829,7 @@ READLS              tst       DrvWire,pcr drivewire?
 * receives 256 bytes, exchanges checksum, retries with
 * OP_REREADEX on a crc error or a timeout (dwread puts
 * the link back in step after a timeout), DWTries times
-* in all.
+* in all.  gives up at once if dwread finds the link out of step.
 *
 * entry: b = lsn bits 23-16
 *        x = lsn bits 15-0
@@ -857,7 +857,7 @@ dw_r2@              ldb       1,s       lsn[23:16]
                     ldx       4,s       sector buffer (saved y)
                     ldy       #256
                     lbsr      DWRead    read sector from server
-                    bcs       dw_err@   framing error
+                    bcs       dw_err@   the link is out of step
                     bne       dw_rt@    timeout
 * send 2-byte checksum returned by dwread in y
                     pshs      y         push checksum
@@ -868,7 +868,7 @@ dw_r2@              ldb       1,s       lsn[23:16]
                     leax      ,s        reuse checksum area for response
                     ldy       #1
                     lbsr      DWRead    read error code
-                    bcs       dw_ack@   framing error, accept data
+                    bcs       dw_dd@    the link is out of step, give up
                     bne       dw_ce@    timeout on error code
                     lda       ,s        get error code byte
                     leas      2,s       clean checksum area
@@ -882,13 +882,13 @@ dw_rt@              dec       ,s        count this attempt
                     beq       dw_err@   none left
                     lda       #OP_REREADEX
                     bra       dw_r2@
-dw_ack@             leas      2,s       clean checksum area
 dw_ok@              leas      1,s       drop the attempt count
                     puls      b,x,y     restore registers
                     clrb                clear carry, success
                     rts
 dw_ce@              leas      2,s       clean checksum area
                     bra       dw_rt@    and retry
+dw_dd@              leas      2,s       clean checksum area
 dw_err@             leas      1,s       drop the attempt count
                     puls      b,x,y     restore registers
                     comb                set carry, error
@@ -897,6 +897,9 @@ dw_err@             leas      1,s       drop the attempt count
 *------------------------------------------------------------
 * DWRead / DWWrite - drivewire byte transport via auxiliary acia
 *
+DWSyncU             macro
+                    leau      DWSync,pcr the transport's link state
+                    endm
                     use       dwread/dwread_picothing.asm
                     use       dwwrite/dwwrite_picothing.asm
 
@@ -1168,6 +1171,7 @@ CPUType             fcb       0         non-zero once in 6309 native mode
 * readcf working variables
 SegPtr              fdb       0         current position in segbuf
 CurLSN              fcb       0,0,0     current 3-byte lsn being read
+DWSync              fcb       0         drivewire link state (see dwread_picothing.asm)
 SegCnt              fdb       0         remaining sectors in segment
 RCDest              fdb       0         destination buffer pointer
 

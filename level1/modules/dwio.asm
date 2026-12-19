@@ -73,6 +73,14 @@ Term
                     clrb                          clear Carry
                     rts
 
+                    ifne      picothing
+* the transport keeps its link state in the statics page
+DWSyncU             macro
+                    ldu       >D.DWStat the statics page
+                    leau      DW.Sync,u the flag in it
+                    endm
+                    endc
+
 Read
                     ifne      atari
                     jmp       [$FFE0]
