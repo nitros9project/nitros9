@@ -335,6 +335,12 @@ $(MODDIR)/zero.dd: nzdesc.asm | $(MODDIR)
 $(MODDIR)/dwio.sb: dwio.asm | $(MODDIR)
 	$(AS) $(AFLAGS) -Dpicothing=1 $(ASOUT)$@ $<
 
+# dwio and REL assemble the transport in with "use", which make cannot
+# see, so name the files here: a change to one must rebuild both
+DW_TRANSPORT = dwread/dwread_picothing.asm dwwrite/dwwrite_picothing.asm \
+           dwinit/dwinit_picothing.asm
+$(MODDIR)/dwio.sb $(REL) $(REL).srec: $(DW_TRANSPORT)
+
 # DriveWire RBF descriptors
 $(MODDIR)/ddx0.dd: dwdesc.asm | $(MODDIR)
 	$(AS) $< $(ASOUT)$@ $(AFLAGS) -DDD=1 -DDNum=0
