@@ -52,6 +52,8 @@ DWProbeMs           equ       3000      give up on a server that has answered be
 DWFirstMs           equ       250       give up on a server that never has after this
 DWSettleMs          equ       50        quiet that ends the server's answer to the resync
 DWProbe             equ       '#        OP_TIME, which the server always answers
+DWTimeLen           equ       6         bytes in the server's answer to OP_TIME
+DWProbes            equ       3         probes a resync sends before it gives up
 DWFallbk            equ       8         samples a millisecond is taken to last without a counter
 
 DWRead              pshs      d,x,u
@@ -114,19 +116,27 @@ exit@               tfr       x,y       return checksum in Y
 * DWResync - resynchronise the link after a timed-out read
 *
 * The late reply may still be on its way, and the server may be waiting
-* for the two checksum bytes of a sector it has sent.  Send two OP_NOP
-* bytes (they complete a checksum the server is waiting for, and are
-* ignored if it is idle) and then OP_TIME, which it always answers.
-* The server answers in order, so its answer to OP_TIME comes after
-* everything it still owed: once that has arrived and the link has gone
-* quiet, nothing late is left to be taken for the answer to a retry.
+* for the two checksum bytes of a sector it has sent.  First discard
+* whatever is still arriving, so that an answer owed from before cannot
+* be taken for the answer to the probe.  Then send two OP_NOP bytes
+* (they complete a checksum the server is waiting for, and are ignored
+* if it is idle) and OP_TIME, which it always answers, and count what
+* comes back until the link goes quiet.  The server answers in order,
+* so anything it still owed arrives ahead of the answer to OP_TIME:
+* only when exactly the DWTimeLen bytes of that answer come back was
+* nothing else owed, and the link is in step.  If anything else came
+* too, probe again, up to DWProbes times.
 *
 * Answered or not, the link state is left to say which.
 *
 * Exit:
-*    CC = carry set if the server did not answer in time
+*    CC = carry set if the link could not be shown to be in step
 *    D, X, Y and U are clobbered
-DWResync            clra                OP_NOP
+DWResync            ldy       #DWSettleMs quiet that shows nothing more is arriving
+                    bsr       DWQuiet   discard what is left of earlier answers
+                    lda       #DWProbes probes to send before giving up
+                    pshs      a
+probe@              clra                OP_NOP
                     lbsr      DWSend    the first byte of a checksum the server may want
                     clra                OP_NOP
                     lbsr      DWSend    and the second
@@ -140,17 +150,24 @@ DWResync            clra                OP_NOP
 wait@               bsr       DWWait    discard the first byte to arrive
                     bcs       none@     nothing came
                     ldy       #DWSettleMs the short wait, for the answer to finish
-                    bsr       DWQuiet   discard the rest of it
+                    bsr       DWQuiet   discard the rest of it, counting the bytes
+                    cmpx      #DWTimeLen-1 was that the answer to OP_TIME and nothing else?
+                    beq       sync@     yes, the link is in step
+                    dec       ,s        count this probe
+                    bne       probe@    something else came first, so ask again
+none@               leas      1,s       discard the probe count
+                    DWSyncU             point U at the link state
+                    lda       ,u        the link state
+                    ora       #%00000001 out of step
+                    sta       ,u        remember it
+                    orcc      #Carry    the link is not known to be in step
+                    rts
+sync@               leas      1,s       discard the probe count
                     DWSyncU             point U at the link state
                     lda       ,u        the link state
                     anda      #%11111110 in step again
                     sta       ,u        remember it
-                    rts                 carry is clear
-none@               DWSyncU             point U at the link state
-                    lda       ,u        the link state
-                    ora       #%00000001 out of step
-                    sta       ,u        remember it
-                    orcc      #Carry    the server did not answer
+                    andcc     #~Carry   the server answered
                     rts
 
 ********************************************************************
@@ -161,10 +178,14 @@ none@               DWSyncU             point U at the link state
 *
 * Exit:
 *    CC = carry clear
+*    X  = number of bytes discarded
 *    D is clobbered
-DWQuiet             bsr       DWWait    discard a byte, or time out
-                    bcc       DWQuiet   a byte came: start the quiet period again
-                    andcc     #~Carry   quiet for long enough
+DWQuiet             ldx       #$0000    nothing discarded yet
+loop@               bsr       DWWait    discard a byte, or time out
+                    bcs       done@     quiet for long enough
+                    leax      1,x       count the byte
+                    bra       loop@     and start the quiet period again
+done@               andcc     #~Carry   carry clear
                     rts
 
 ********************************************************************
