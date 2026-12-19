@@ -286,6 +286,7 @@ L2                  PSHS      U,Y,X,DP,D,CC ; Push emulation mode machine state
 *
 OP_READEX           equ       'R+128    read sector with checksum
 OP_REREADEX         equ       'r+128    re-read after crc error
+DWTries             equ       4         attempts at each sector before giving up
 E_CRC               equ       $F3       crc error code
 
 * Boot buffer addresses
@@ -825,8 +826,10 @@ READLS              tst       DrvWire,pcr drivewire?
 * DWSecRd - read one sector via drivewire (OP_READEX)
 *
 * sends 5-byte command (opcode, drive, 3-byte lsn),
-* receives 256 bytes, exchanges checksum, retries on
-* crc error with OP_REREADEX.
+* receives 256 bytes, exchanges checksum, retries with
+* OP_REREADEX on a crc error or a timeout (dwread puts
+* the link back in step after a timeout), DWTries times
+* in all.
 *
 * entry: b = lsn bits 23-16
 *        x = lsn bits 15-0
@@ -834,26 +837,28 @@ READLS              tst       DrvWire,pcr drivewire?
 * exit:  y preserved, cc cs on error, cc cc on success
 *
 DWSecRd             pshs      b,x,y     save 24-bit lsn and buffer
-* stack: [lsn23-16:0] [lsn15-8:1] [lsn7-0:2] [buf_hi:3] [buf_lo:4]
+                    ldb       #DWTries  attempts allowed
+                    pshs      b         keep the count with them
+* stack: [tries:0] [lsn23-16:1] [lsn15-8:2] [lsn7-0:3] [buf_hi:4] [buf_lo:5]
                     lda       #OP_READEX
-dw_r2@              ldb       ,s        lsn[23:16]
-                    ldx       1,s       lsn[15:0]
+dw_r2@              ldb       1,s       lsn[23:16]
+                    ldx       2,s       lsn[15:0]
                     pshs      x         push lsn[15:0]
                     pshs      b         push lsn[23:16]
                     clrb                drive 0
                     pshs      d         push opcode + drive
-* stack: [op:0] [drv:1] [lsn23-16:2] [lsn15-8:3] [lsn7-0:4] [saved:5-9]
+* stack: [op:0] [drv:1] [lsn23-16:2] [lsn15-8:3] [lsn7-0:4] [saved:5-10]
                     leax      ,s
                     ldy       #5
                     lbsr      DWWrite   send 5-byte command
                     leas      5,s       clean command
-* stack: [lsn23-16:0] [lsn15-8:1] [lsn7-0:2] [buf_hi:3] [buf_lo:4]
+* stack: [tries:0] [lsn23-16:1] [lsn15-8:2] [lsn7-0:3] [buf_hi:4] [buf_lo:5]
 * receive 256 bytes of sector data
-                    ldx       3,s       sector buffer (saved y)
+                    ldx       4,s       sector buffer (saved y)
                     ldy       #256
                     lbsr      DWRead    read sector from server
                     bcs       dw_err@   framing error
-                    bne       dw_err@   timeout
+                    bne       dw_rt@    timeout
 * send 2-byte checksum returned by dwread in y
                     pshs      y         push checksum
                     leax      ,s
@@ -867,20 +872,25 @@ dw_r2@              ldb       ,s        lsn[23:16]
                     bne       dw_ce@    timeout on error code
                     lda       ,s        get error code byte
                     leas      2,s       clean checksum area
-* stack: [lsn23-16:0] [lsn15-8:1] [lsn7-0:2] [buf_hi:3] [buf_lo:4]
+* stack: [tries:0] [lsn23-16:1] [lsn15-8:2] [lsn7-0:3] [buf_hi:4] [buf_lo:5]
                     tsta
                     beq       dw_ok@    0 = success
                     cmpa      #E_CRC
                     bne       dw_err@   non-crc error
-* crc error, retry with reread
+* crc error or timeout, retry with reread while attempts are left
+dw_rt@              dec       ,s        count this attempt
+                    beq       dw_err@   none left
                     lda       #OP_REREADEX
                     bra       dw_r2@
 dw_ack@             leas      2,s       clean checksum area
-dw_ok@              puls      b,x,y     restore registers
+dw_ok@              leas      1,s       drop the attempt count
+                    puls      b,x,y     restore registers
                     clrb                clear carry, success
                     rts
 dw_ce@              leas      2,s       clean checksum area
-dw_err@             puls      b,x,y     restore registers
+                    bra       dw_rt@    and retry
+dw_err@             leas      1,s       drop the attempt count
+                    puls      b,x,y     restore registers
                     comb                set carry, error
                     rts
 
