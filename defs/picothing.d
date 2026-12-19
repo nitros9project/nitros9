@@ -96,6 +96,16 @@ TICK.Stat           EQU       IO.Base+$C9 read: bit 7 = IRQ pending; cleared on 
 WatchCtl            EQU       IO.Base+$CA hardware vector watchpoint control
 
 *
+* Millisecond counter (Pico at $FFCE)
+*
+* The low byte of a count of milliseconds that wraps every 256 ms.  Its
+* value means nothing on its own: time the difference between two reads,
+* (new - old) & $FF, and read at least once every 255 ms.  Reading has no
+* side effect and writes are ignored.  $FFCF is reserved for a high byte.
+*
+MsCount             EQU       IO.Base+$CE millisecond counter, low byte
+
+*
 * PATA Hard Disk (in I/O space $FF00-$FFBF)
 *
 * Note: the Pico maps the 16-bit ATA data word at PTIDEBase+0, shifting
