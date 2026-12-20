@@ -6,8 +6,9 @@
 * CoCoDV nitros9-code repository), put in the order of the CoCoDV's own
 * font, so that Disk BASIC's text is right after `reboot`, with this font
 * still loaded: $00-$1F capitals (ASCII $40-$5F), $20-$3F punctuation and
-* digits (as ASCII), $40-$5F lower case (ASCII $60-$7F). $60-$7F are not
-* used: a second set of punctuation and digits from the original file.
+* digits (as ASCII), $40-$5F lower case (ASCII $60-$7F). $60-$7E are not
+* used: a second set of punctuation and digits from the original file. $7F
+* is the cursor, a solid block.
 
                     fcb       $38,$44,$04,$34,$4C,$4C,$38,$00 $00
                     fcb       $10,$28,$44,$44,$7C,$44,$44,$00 $01
@@ -136,5 +137,5 @@
                     fcb       $08,$10,$20,$40,$20,$10,$08,$00 $7C
                     fcb       $00,$00,$7C,$00,$7C,$00,$00,$00 $7D
                     fcb       $20,$10,$08,$04,$08,$10,$20,$00 $7E
-                    fcb       $38,$44,$04,$08,$10,$00,$10,$00 $7F
+                    fcb       $FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF $7F
                     end
