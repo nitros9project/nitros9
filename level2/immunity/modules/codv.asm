@@ -61,7 +61,7 @@ Cols                equ       80
 Rows                equ       30
 ScrSize             equ       Cols*Rows character bytes
 VidSize             equ       6144      whole 6R screen (characters + colours)
-VSpace              equ       $60       VDG code for a space
+VSpace              equ       $20       character code for a space
 FontBuf             equ       4096      font file buffer: the colour area
 ScrBase             equ       $2000     screens are mapped in system slot 1
 ScrSlot             equ       1
@@ -172,22 +172,13 @@ WriteIn             cmpa      #$0E
                     lbls      NoOp
                     tsta
                     bmi       PutChr    ; high bit chars go straight through
-                    cmpa      #'|
-                    bne       Wr1
-                    lda       #$21
+                    cmpa      #$40      ; punctuation/digits: $20-$3F, as they are
+                    blo       PutChr
+                    cmpa      #$60
+                    blo       Wr1
+                    suba      #$20      ; lower case: $40-$5F
                     bra       PutChr
-Wr1                 cmpa      #'~
-                    bne       Wr2
-                    lda       #$2D
-                    bra       PutChr
-Wr2                 cmpa      #$60      ; lower case: $00-$1F
-                    blo       Wr3
-                    suba      #$60
-                    bra       PutChr
-Wr3                 cmpa      #$40      ; upper case: $40-$5F
-                    blo       Wr4
-                    suba      #$40
-Wr4                 eora      #$40      ; punctuation/digits: $60-$7F
+Wr1                 suba      #$40      ; capitals: $00-$1F
 PutChr              ldx       <VD.CrsrA,u
                     sta       ,x+
                     stx       <VD.CrsrA,u
@@ -445,27 +436,15 @@ Rt.Cursr            pshs      x
                     std       R$X,x
                     puls      b
                     std       R$Y,x
-                    lda       <VD.CChar,u ; back from VDG code to ASCII
+                    lda       <VD.CChar,u ; back from the screen code to ASCII
                     bmi       CursrA
                     cmpa      #$20
-                    blo       CursrLo
-                    cmpa      #$40
-                    blo       CursrPD
-                    cmpa      #$60
                     blo       CursrUp
-                    eora      #$40      ; $60-$7F: punctuation/digits
+                    cmpa      #$40
+                    blo       CursrA    ; $20-$3F: punctuation/digits
+                    adda      #$20      ; $40-$5F: lower case
                     bra       CursrA
-CursrLo             adda      #$60      ; $00-$1F: lower case
-                    bra       CursrA
-CursrUp             bra       CursrA    ; $40-$5F: upper case
-CursrPD             adda      #$40      ; $20-$3F: inverse punctuation
-                    cmpa      #$61
-                    bne       CursrP1
-                    lda       #'|
-                    bra       CursrA
-CursrP1             cmpa      #$6D
-                    bne       CursrA
-                    lda       #'~
+CursrUp             adda      #$40      ; $00-$1F: capitals
 CursrA              sta       R$A,x
                     clrb
                     rts
@@ -618,15 +597,15 @@ DVFontLp            ldd       ,x++
                     clra                ; css = 0: character/sprite RAM
                     bsr       Config
 DVNoFont            equ       *
-* 3. 80x30 tile text mode
-                    bsr       ClrVid
+* 3. 80x30 tile text mode (code 0 is "@", so fill the text with spaces)
+                    bsr       ClrVid    ; characters and colours (colour 0)
+                    lbsr      ClrScrn
                     leax      DVSetR,pcr
                     ldb       #DVSetRL
                     bsr       CopyVid
                     lda       #$08
                     bsr       Config
-                    bsr       ClrVid    ; characters and colours (colour 0)
-                    lbsr      SetVid
+                    lbsr      SetVid    ; init clears the registers off the screen
                     puls      cc,pc
 
 * One CoCoDV transfer from the start of the screen (as SUBS.BAS does it)
