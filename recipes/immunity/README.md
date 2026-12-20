@@ -72,6 +72,9 @@ the module name `CoVDG`, so `mdir` lists it as CoVDG:
 - The CoCoDV is programmed the way the manual's BASIC examples do it: each
   unlock value is held about 1ms, with timed waits. The faster sequence of the
   Level 1 driver did not work on the i-MMU-nity machine.
+- `reboot` puts the CoCoDV back to its power-on display settings before it
+  returns to Disk BASIC. The RESET button can't, so BASIC stays in tile mode
+  after it: type `DOS` to boot again, or turn the machine off and on.
 - There are no graphics display codes ($0F-$1F) on CoDV screens.
 - `COCODV=1` can't be combined with `HIRES` or `SSFM`.
 
