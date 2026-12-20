@@ -22,6 +22,21 @@ cc1 puts the finished program in your execution directory (/dd/cmds),
 so wstat runs from anywhere, and leaves behind c.com, the command file
 it ran; delete it when you like.
 
+The mega images carry a second C compiler, c3 (C-Cubed).  Its libraries
+are not on the disk: build them once, which takes a while, before the
+first compile:
+
+  chd /dd/c3/src
+  shell <mklibs
+
+Then build wstat with c3:
+
+  chd /dd/play
+  c3 wstat.c
+  wstat sample.txt
+
+c3 also puts the program in /dd/cmds.
+
 Ideas for changing wstat:
 
   - Treat an apostrophe as part of a word, so "don't" is one word.
