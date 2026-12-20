@@ -5,8 +5,8 @@
 * shared level2/cmds/reboot.asm, which it is a copy of. The difference: the
 * CoCoDV keeps its settings through a reset, so Disk BASIC would come up in
 * CoDV's 80x30 tile mode. CoDVOff (below) puts it back to its power-on
-* display settings first. CoDV's font stays in the character RAM: there is
-* no copy of the original.
+* display settings first. CoDV's font stays in the character RAM; it is in
+* the order of the CoCoDV's own font, so Disk BASIC's text is right.
 *
 * Edt/Rev  YYYY/MM/DD  Modified by
 * Comment
