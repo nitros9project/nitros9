@@ -334,6 +334,13 @@ endif
 $(MODDIR)/term_vdg.dt: term_vdg.asm | $(MODDIR)
 	$(AS) $(AFLAGS) $< $(ASOUT)$@ $(TERM_VDG_FLAGS) $(AFLAGS_VDG)
 
+# With a CoCoDV, reboot also turns its tile mode off (a copy of
+# level2/cmds/reboot.asm in level2/immunity/modules)
+ifeq ($(COCODV),1)
+$(MODDIR)/reboot: rebootdv.asm | $(MODDIR)
+	$(AS) $(AFLAGS) $< $(ASOUT)$@
+endif
+
 # CoCoDV font (raw 1024 bytes), loaded by CoDV from /DD/FONT/CODVFONT
 CODVFONT: codvfont.asm
 	$(ASROM) $< $(ASOUT)$@
