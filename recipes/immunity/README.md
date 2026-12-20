@@ -68,7 +68,9 @@ the module name `CoVDG`, so `mdir` lists it as CoVDG:
   SHIFT-CLEAR switch between them.
 - The font is `FONT/CODVFONT` on the disk (from `codvfont.asm`). The first
   screen loads it into the CoCoDV's tile RAM and switches on tile mode when
-  `/term` is opened. Without the file the text is not readable.
+  `/term` is opened. Without the file CoDV uses the font that is in the
+  CoCoDV. The characters are in the order of the CoCoDV's own font, so Disk
+  BASIC's text is right after `reboot`, with this font still loaded.
 - The CoCoDV is programmed the way the manual's BASIC examples do it: each
   unlock value is held about 1ms, with timed waits. The faster sequence of the
   Level 1 driver did not work on the i-MMU-nity machine.
