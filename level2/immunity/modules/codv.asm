@@ -62,6 +62,7 @@ Rows                equ       30
 ScrSize             equ       Cols*Rows character bytes
 VidSize             equ       6144      whole 6R screen (characters + colours)
 VSpace              equ       $20       character code for a space
+VCursr              equ       $7F       character code for the cursor: a solid block
 FontBuf             equ       4096      font file buffer: the colour area
 ScrBase             equ       $2000     screens are mapped in system slot 1
 ScrSlot             equ       1
@@ -105,7 +106,7 @@ NoOp                clrb
 **************************************************
 * Init: get a screen, set up the CoCoDV, clear the screen
 Init                pshs      u,y,x
-                    lda       #$AF      ; blue block cursor, as CoVDG
+                    lda       #VCursr   ; block cursor
                     sta       <VD.CColr,u
                     lbsr      GetBlk    ; b = VDG pool block
                     lbcs      InitRts
@@ -332,7 +333,7 @@ HideCrsr            ldx       <VD.CrsrA,u
                     clrb
                     rts
 
-* $05 xx - cursor off (xx=$20), default ($21), black ($22), colour
+* $05 xx - cursor off (xx=$20) or on ($21-$2A: CoVDG's cursor colours)
 CrsrSw              lda       <VD.NChar,u
                     suba      #C$SPAC
                     bne       CrsrSw1
@@ -340,21 +341,8 @@ CrsrSw              lda       <VD.NChar,u
                     bra       HideCrsr
 CrsrSw1             cmpa      #$0B
                     bge       RtsOk
-                    cmpa      #$01
-                    bgt       CrsrSw2
-                    lda       #$AF
-                    bra       CrsrSw4
-CrsrSw2             cmpa      #$02
-                    bgt       CrsrSw3
-                    lda       #$A0
-                    bra       CrsrSw4
-CrsrSw3             suba      #$03
-                    lsla
-                    lsla
-                    lsla
-                    lsla
-                    ora       #$8F
-CrsrSw4             sta       <VD.CColr,u
+                    lda       #VCursr   ; one colour: every cursor is the block
+                    sta       <VD.CColr,u
                     ldx       <VD.CrsrA,u
                     lbra      PutCrsr
 
