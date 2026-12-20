@@ -17,6 +17,9 @@ Sources here override same-named files elsewhere on the recipe vpath
 - `codv.asm`, `codvfont.asm`: CoDV, the 80x30 console for a CoCoDV board
   (`COCODV=1`), and its font. It replaces CoVDG and keeps the module name
   `CoVDG`, so VTIO links it unchanged.
+- `rebootdv.asm`: built as the `reboot` command with `COCODV=1`. A copy of
+  `level2/cmds/reboot.asm` that also puts the CoCoDV back to its power-on
+  settings before it returns to Disk BASIC.
 - `vdgwin.asm`: the `/V1`-`/V7` VDG window descriptors, one source assembled
   with `-DWNUM=1..7`.
 - `cohr.asm`: the hi-res text consoles, used instead of CoVDG with the recipe's
