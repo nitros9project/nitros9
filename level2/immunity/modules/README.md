@@ -26,8 +26,14 @@ Sources here override same-named files elsewhere on the recipe vpath
   pick buff, black on green, and a CoCoDV colour setup.
 - `co42font.asm`: Co42's 5x8 font, a byte per pixel line (`use`d by
   `cohr.asm`).
+- `vtio.asm`: VTIO, a copy of the CoCo 3 port's
+  `level2/coco3/modules/vtio.asm`. The CoCo 1/2 and Dragon have no CTRL
+  key, so CLEAR does double duty: held with another key it is CTRL (as in
+  the Level 1 VTIO), and pressed and released by itself it selects the next
+  window (SHIFT-CLEAR the previous one). The window switch happens on the
+  release. The changes are marked "i-MMU-nity CLEAR".
 
-All the video modules are here except VTIO, which is the CoCo 3 port's. Both
+Both
 descriptors take `-DPLAIN6847=1` for a plain MC6847: CoVDG then uses its
 inverse lower case mode instead of 6847T1 true lower case.
 
