@@ -279,8 +279,9 @@ run: $(DSKIMAGE)
 # ---------------------------------------------------------------------------
 # Rules for sources that exist in more than one vpath directory
 
-# CoCo 3 Level 2 VTIO (level1/modules/vtio.asm would win on the vpath)
-$(MODDIR)/vtio.dr: $(LEVEL2)/coco3/modules/vtio.asm | $(MODDIR)
+# VTIO: our copy of the CoCo 3 Level 2 one, with CLEAR as CTRL too
+# (level1/modules/vtio.asm would win on the vpath)
+$(MODDIR)/vtio.dr: $(L2PMD)/vtio.asm | $(MODDIR)
 	$(AS) $(AFLAGS) $< $(ASOUT)$@
 
 # Level 2 CoHR and Co42, from one source (level1/coco1/modules has the
