@@ -690,8 +690,14 @@ GAMMA_BLK           equ       VICKY_BLK
 * Text lookup definitions
 *
 TEXT_LUT_BLK        equ       VICKY_BLK
+ ifne jr+k
+TEXT_LUT_BLK        equ       $C0
+TEXT_LUT_FG         equ       $FF00
+TEXT_LUT_BG         equ       $FF40
+ else
 TEXT_LUT_FG         equ       $1700
 TEXT_LUT_BG         equ       $1740
+ endc
 
 ********************************************************************
 * Font definitions
@@ -791,12 +797,27 @@ VKY_TXT_CURSOR_CTRL_REG rmb   1                   cursor control; Vky_Cursor_* b
 VKY_TXT_START_ADD_PTR rmb     1                   legacy name; reserved in rc16
 VKY_TXT_CURSOR_CHAR_REG rmb   1
 VKY_TXT_CURSOR_COLR_REG rmb   1
+ ifne jr+k
+VKY_TXT_CURSOR_X_REG_L rmb    1
+VKY_TXT_CURSOR_X_REG_H rmb    1
+VKY_TXT_CURSOR_Y_REG_L rmb    1
+VKY_TXT_CURSOR_Y_REG_H rmb    1
+ else
 VKY_TXT_CURSOR_X_REG_H rmb    1
 VKY_TXT_CURSOR_X_REG_L rmb    1
 VKY_TXT_CURSOR_Y_REG_H rmb    1
 VKY_TXT_CURSOR_Y_REG_L rmb    1
+ endc
 ; Line interrupt
 VKY_LINE_IRQ_CTRL_REG rmb     1                   [0] - enable line 0 - write only
+ ifne jr+k
+VKY_LINE_CMP_VALUE_LO rmb     1
+VKY_LINE_CMP_VALUE_HI rmb     1
+VKY_PIXEL_X_POS_LO equ VKY_LINE_IRQ_CTRL_REG
+VKY_PIXEL_X_POS_HI equ VKY_LINE_CMP_VALUE_LO
+VKY_LINE_Y_POS_LO equ VKY_LINE_CMP_VALUE_HI
+VKY_LINE_Y_POS_HI rmb 1
+ else
 VKY_LINE_CMP_VALUE_HI rmb     1                   write: compare bits 11:8
 VKY_LINE_CMP_VALUE_LO rmb     1                   write: compare bits 7:0
 
@@ -808,6 +829,7 @@ VKY_VERSION_LO      equ       $1C                 read: core version low byte
 VKY_VERSION_HI      equ       $1D                 read: core version high byte
 VKY_SUBVER_LO       equ       $1E                 read: core subversion low byte
 VKY_SUBVER_HI       equ       $1F                 read: core subversion high byte
+ endc
 * Cursor X/Y writes are big-endian; readback swaps each byte pair.
 
 * Text control bit definitions
