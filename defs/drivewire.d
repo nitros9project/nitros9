@@ -223,6 +223,9 @@ DW.StatCnt          equ       15+16
 DW.StatTbl          rmb       DW.StatCnt          page pointers for terminal device static storage
 DW.VIRQPkt          rmb       Vi.PkSz
 DW.VIRQNOP          rmb       1
+                    IFNE      picothing
+DW.Sync             rmb       1                   Pico-Thing link state (see dwread_picothing.asm)
+                    ENDC
 
 
 *****************************************

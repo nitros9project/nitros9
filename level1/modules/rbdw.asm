@@ -231,7 +231,11 @@ Read2
                     ldy       #$0100
                     jsr       DW$Read,u
                     bcs       ReadEr1
+                    ifne      picothing
+                    bne       ReadRt              timed out: dwread has resynchronised the link, so try again
+                    else
                     bne       ReadEr1
+                    endc
                     pshs      y
                     leax      ,s
                     ldy       #$0002
@@ -243,13 +247,17 @@ Read2
                     jsr       DW$Read,u
                     puls      d
                     bcs       ReadEr0             branch if we timed out
+                    ifne      picothing
+                    bne       ReadRt              timed out: dwread has resynchronised the link, so try again
+                    else
                     bne       ReadEr0
+                    endc
                     tfr       a,b                 transfer byte to B (in case of error)
                     tstb                          is it zero?
                     beq       ReadEx              if not, exit with error
                     cmpb      #E$CRC
                     bne       ReadEr2
-                    ldu       7,s                 get U from stack
+ReadRt              ldu       7,s                 get U from stack
                     dec       retries,u           decrement retries
                     beq       ReadEr1
 
@@ -320,18 +328,26 @@ Write15
                     ldy       #$0001
                     jsr       DW$Read,u           read ack byte from server
                     bcs       WritEx0
+                    ifne      picothing
+                    bne       WritRt              timed out: dwread has resynchronised the link, so try again
+                    else
                     bne       WritEx0
+                    endc
                     puls      d
                     tsta
                     beq       WritEx              yep
                     tfr       a,b
                     cmpb      #E$CRC              checksum error?
                     bne       WritEx2
-                    ldu       7,s                 get U from stack
+WritRe              ldu       7,s                 get U from stack
                     dec       retries,u           decrement retries
                     beq       WritEx1             exit with error if no more
                     lda       #OP_REWRIT          else resend
                     bra       Write15
+                    ifne      picothing
+WritRt              puls      d                   drop the ack area
+                    bra       WritRe              and resend the sector
+                    endc
 WritEx0             puls      d
 WritEx1             ldb       #E$Write
 WritEx2             lda       9,s
