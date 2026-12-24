@@ -46,10 +46,20 @@ HIRES ?= 0
 HIRES_BUFF ?= 0
 HIRES_INVERSE ?= 0
 HIRES_CODV ?= 0
+# COCODV=1: the console is an 80x30 text screen on a CoCoDV digital video
+# board (CoDV instead of CoVDG; its font is FONT/CODVFONT on the disk).
+# Not with HIRES or SSFM.
+COCODV ?= 0
 # VDG_WINDOWS=n adds /V1../Vn, extra screens (CLEAR/SHIFT-CLEAR switch
 # between them; start a shell with "shell i=/v1&"). 32x16, 0 to 7; with
-# HIRES, 0 to 4 (each takes one of the 5 VDG pool blocks).
-ifeq ($(HIRES),51)
+# HIRES or COCODV, 0 to 4 (each takes one of the 5 VDG pool blocks).
+ifeq ($(COCODV),1)
+ifneq ($(HIRES),0)
+$(error COCODV=1 and HIRES=$(HIRES) can't be used together)
+endif
+VDGCO = codv.io
+AFLAGS_VDG = -DCOCODV=1
+else ifeq ($(HIRES),51)
 VDGCO = cohr.io
 AFLAGS_VDG = -DUSECOHR=1
 else ifeq ($(HIRES),42)
@@ -61,12 +71,12 @@ AFLAGS_VDG =
 else
 $(error Unsupported HIRES "$(HIRES)"; use HIRES=0, 42 or 51)
 endif
-ifeq ($(HIRES),0)
+ifeq ($(HIRES)$(COCODV),00)
 VDG_WINDOWS ?= 7
 else
 VDG_WINDOWS ?= 4
 ifneq ($(filter-out 0 1 2 3 4,$(VDG_WINDOWS)),)
-$(error VDG_WINDOWS=$(VDG_WINDOWS): HIRES allows 0 to 4)
+$(error VDG_WINDOWS=$(VDG_WINDOWS): HIRES and COCODV allow 0 to 4)
 endif
 endif
 # SSFM=2 makes /Term and /V1../V7 (VDG_WINDOWS, at most 7) V9958 text
@@ -93,6 +103,9 @@ SSFM_SLOTSW ?= 0
 SSFM_SLOT ?= 0
 SSFM_DEBUG ?= 0
 ifneq ($(SSFM),0)
+ifeq ($(COCODV),1)
+$(error COCODV=1 and SSFM=$(SSFM) can't be used together)
+endif
 # SSFM_FAST=1 (SSFM=3): the CPU runs at 1.78 MHz while the V9958 console
 # works (drawing, fills, GPLoad), back to 0.89 MHz when it returns. The
 # VDG screen is garbled meanwhile. Leave it 0 if the machine runs at double
@@ -192,7 +205,7 @@ BOOTMODS ?= krnp2 ioman init \
 	$(CLOCK) \
 	$(BOOTMODS_EXTRA)
 
-$(addprefix $(MODDIR)/,vtio.dr covdg.io cohr.io co42.io): $(DEFSDIR)/cocovtio.d
+$(addprefix $(MODDIR)/,vtio.dr covdg.io cohr.io co42.io codv.io): $(DEFSDIR)/cocovtio.d
 
 # ---------------------------------------------------------------------------
 # Disk contents
@@ -243,7 +256,11 @@ kernelfile: $(addprefix $(MODDIR)/,$(KERNEL_TRACK))
 bootfile: $(addprefix $(MODDIR)/,$(BOOTMODS))
 	$(MERGE) $(addprefix $(MODDIR)/,$(BOOTMODS))>$@
 
-$(DSKIMAGE): libs kernelfile bootfile $(MODDIR)/sysgo_dd $(GEN_DEPS) $(addprefix $(MODDIR)/,$(CMDS)) $(STARTUPFILE) | $(SYSDIR)
+ifeq ($(COCODV),1)
+FONTFILES = CODVFONT
+endif
+
+$(DSKIMAGE): libs kernelfile bootfile $(MODDIR)/sysgo_dd $(GEN_DEPS) $(addprefix $(MODDIR)/,$(CMDS)) $(STARTUPFILE) $(FONTFILES) | $(SYSDIR)
 	$(RM) $@
 	$(OS9FORMAT_CMD) -q $@ -n"NitrOS-9/$(CPU) Level $(LEVEL)"
 	$(GEN_PRE)
@@ -264,6 +281,10 @@ endif
 	$(OS9COPY) $(addprefix $(MODDIR)/,$(CMDS)) $@,CMDS
 	$(OS9ATTR_EXEC) $(foreach file,$(CMDS),$@,CMDS/$(file))
 	$(OS9COPY) $(MODDIR)/sysgo_dd $@,sysgo
+ifneq ($(FONTFILES),)
+	$(MAKDIR) $@,FONT
+	$(OS9COPY) $(FONTFILES) $@,FONT
+endif
 	$(OS9ATTR_EXEC) $@,sysgo
 	$(CPL) $(STARTUPFILE) $@,startup
 	$(OS9ATTR_TEXT) $@,startup
@@ -313,6 +334,18 @@ TERM_VDG_FLAGS = -DPLAIN6847=1
 endif
 $(MODDIR)/term_vdg.dt: term_vdg.asm | $(MODDIR)
 	$(AS) $(AFLAGS) $< $(ASOUT)$@ $(TERM_VDG_FLAGS) $(AFLAGS_VDG)
+
+# With a CoCoDV, reboot also turns its tile mode off (a copy of
+# level2/cmds/reboot.asm in level2/immunity/modules)
+ifeq ($(COCODV),1)
+$(MODDIR)/reboot: rebootdv.asm | $(MODDIR)
+	$(AS) $(AFLAGS) $< $(ASOUT)$@
+endif
+
+# CoCoDV font (raw 1024 bytes), loaded by CoDV from /DD/FONT/CODVFONT
+CODVFONT: codvfont.asm
+	$(ASROM) $< $(ASOUT)$@
+CLEAN_EXTRA += CODVFONT
 
 # /V1-/V7 from one source (level2/immunity/modules/vdgwin.asm)
 $(MODDIR)/v%.dw: vdgwin.asm | $(MODDIR)
