@@ -191,6 +191,8 @@ SetPals             pshs      u,y,x,d             puts palette data in.
                     beq       L00FF               0 = not active, exit without updating hardware
                     leax      <VD.Palet,u         point X to palette table
                     ldy       #$FFB0              point Y to palette register
+                    tst       >HRS.DGBuf,u        application screens use raw GIME palette values
+                    lbne      L00E6
                     lda       >WGlobal+G.MonTyp   Universal RGB/CMP 0 = CMP, 1 = RGB, 2 = MONO
                     bne       L00E6               if not composite, set U vector to not re-map colors
                     leau      <L00F6,pcr          else do re-map colors to composite

@@ -50,6 +50,10 @@
 * Pre-merge baseline: edition=13  M$Revs=$86 (rev=6)  size=$0A25  md5=99355bc3c404bf5653784e78c86917a1
 * Post-merge:         edition=13  M$Revs=$86 (rev=6)  size=$0A25  md5=99355bc3c404bf5653784e78c86917a1 (unchanged)
 
+*  14      2026/12/01  Boisy G. Pitre
+* Notify sequential drivers when a process closes its last device path,
+* including inherited paths in use by another process during F$Exit.
+*
                     nam       IOMan
                     ttl       OS-9 I/O Manager module
 
@@ -60,7 +64,7 @@
 tylg                set       Systm+Objct
 atrv                set       ReEnt+rev
 rev                 set       $06
-edition             set       13
+edition             set       14
 
                     mod       eom,name,tylg,atrv,IOManEnt,size
 
@@ -1447,6 +1451,9 @@ CloseReturn         rts                 ; return close status
 SIClose             lda       R$A,u     ; get callers path #
 CloseSystemPath     lbsr      GetPDesc  ; get path dsc
                     bcs       CloseReturn ; if error, return with it
+                  IFGT    Level-1
+                    lbsr      ReleaseProcessDevice ; notify even when another process holds this path
+                  ENDC
                     dec       PD.CNT,y  ; dec # of open paths
                     tst       PD.CPR,y  ; is there a process currently accessing this path?
                     bne       CloseIfLastPath ; yes, skip ahead
@@ -1454,6 +1461,49 @@ CloseSystemPath     lbsr      GetPDesc  ; get path dsc
 CloseIfLastPath     tst       PD.CNT,y  ; how many open paths now?
                     bne       CloseReturn ; still some left, return
                     lbra      CleanupPathDesc ; none, Detach the device and return 64 byte path dsc mem to system
+
+                  IFGT    Level-1
+* A process releases a sequential device when its last local path to that
+* device closes. Do not wait for PD.CPR: a parent can be blocked reading an
+* inherited path while its child exits. SS.PRel is a nonblocking driver
+* notification, not a file-manager request. Preserve the active caller's
+* path state and mask interrupts while lending it the closing PID.
+ReleaseProcessDevice pshs     cc,d,x,y,u
+                    tst       PD.DTP,y                      SCF device?
+                    bne       ReleaseProcessDone
+                    ldx       PD.DEV,y
+                    pshs      x,y                           device entry and closing path
+                    ldu       <D.Proc
+                    leau      P$Path,u
+                    ldb       #NumPaths
+                    pshs      b
+ReleaseProcessScan  lda       ,u+
+                    beq       ReleaseProcessNext
+                    ldx       <D.PthDBT
+                    os9       F$Find64
+                    bcs       ReleaseProcessNext
+                    ldx       PD.DEV,y
+                    cmpx      1,s
+                    beq       ReleaseProcessKeep            another local path still uses it
+ReleaseProcessNext  dec       ,s
+                    bne       ReleaseProcessScan
+                    ldy       3,s
+                    ldu       <D.Proc
+                    lda       P$ID,u
+                    orcc      #IntMasks
+                    ldb       PD.CPR,y
+                    pshs      b,y                           retain the other process's path state
+                    sta       PD.CPR,y
+                    ldx       PD.DEV,y
+                    ldu       V$STAT,x
+                    ldx       V$DRIVEX,x
+                    lda       #SS.PRel
+                    jsr       D$PSTA,x
+                    puls      b,y
+                    stb       PD.CPR,y
+ReleaseProcessKeep  leas      5,s
+ReleaseProcessDone  puls      cc,d,x,y,u,pc
+                  ENDC
 
 * F$IRQ - Add or remove IRQ device from IRQ polling table
 FIRQ                ldx       R$X,u     ; get ptr to IRQ packet
