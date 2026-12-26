@@ -421,7 +421,7 @@ WVdrn               lda       >VID.Stat
                     cmpa      #$87
                     bhi       WVdrn     ; f9-F12 - reserved, drop
                     suba      #$80      ; f1-F8 -> window 0..7 (0 = root/panel)
-                    bsr       WSwitch   ; switch focus and display
+                    lbsr      WSwitch   ; switch focus and display
                     bra       WVdrn
 * An ordinary byte: act on the focused window's interrupt, quit and pause
 * characters - signal the window's last process, or pause its echo device.
@@ -477,6 +477,9 @@ WVring              ldb       <GbHead   ; current head
                     bra       WVdrn
 WVsig               tst       <GbSigS   ; did the last key send abort/interrupt?
                     bne       WVx       ; yes - that signal is the wake-up
+                    lda       <GbHead   ; is anything in the ring?
+                    cmpa      <GbTail   ; the head meets the tail when it is empty
+                    beq       WVx       ; no - a window switch alone is not data
                     lda       <GbFocus  ; anyone focused?
                     cmpa      #$FF
                     beq       WVx       ; no
