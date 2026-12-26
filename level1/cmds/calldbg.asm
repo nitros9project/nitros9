@@ -11,7 +11,7 @@
                     ttl       Calls the debugger
 
                     ifp1
-                    use       defsfile
+                    use       defsfile        ; the system definitions
                     endc
 
 tylg                set       Prgrm+Objct
@@ -19,28 +19,26 @@ atrv                set       ReEnt+rev
 rev                 set       $00
 edition             set       1
 
-                    mod       eom,name,tylg,atrv,start,size
+                    mod       eom,name,tylg,atrv,start,size ; module header
 
-                    org       0
-                    rmb       450
-size                equ       .
+                    org       0               ; the data area
+                    rmb       450             ; room for the stack
+size                equ       .               ; the size of the data area
 
-name                fcs       /CallDBG/
-                    fcb       edition
+name                fcs       /CallDBG/       ; module name
+                    fcb       edition         ; edition number
 
-start
-                    ldb       #$01
-                    lda       #$02
-                    os9       F$Debug             call debugger
-* swi
-                    lda       #$03
-                    ldb       #$04
-                    leax      start,pcr
+start               ldb       #$01            ; put known values in the registers to look for in the debugger
+                    lda       #$02            ; a different one in A
+                    os9       F$Debug         ; call the debugger
+* a swi here would enter the debugger as a breakpoint instead
+                    lda       #$03            ; change the registers to see that stepping works
+                    ldb       #$04            ; a different one in B
+                    leax      start,pcr       ; the address of the program in X
 
-exit                clrb
-                    os9       F$Exit
+exit                clrb                      ; no error
+                    os9       F$Exit          ; exit
 
-                    emod
-eom                 equ       *
-                    end
-
+                    emod                      ; module CRC
+eom                 equ       *               ; the end of the module
+                    end                       ; end of the source
