@@ -15,177 +15,179 @@
 *   5      2003/09/06
 * Added -z option to read files from stdin
 
- nam Merge
- ttl Merge files into one file
+                    nam       Merge
+                    ttl       Merge files into one file
 
- ifp1
- use defsfile
- endc
+                    ifp1
+                    use       defsfile        ; the system definitions
+                    endc
 
-tylg set Prgrm+Objct
-atrv set ReEnt+rev
-rev set $00
-edition set 5
+tylg                set       Prgrm+Objct
+atrv                set       ReEnt+rev
+rev                 set       $00
+edition             set       5
 
 * Here are some tweakable options
-STACKSZ set 128 estimated stack size in bytes
-PARMSZ set 256 estimated parameter size in bytes
+STACKSZ             set       128             ; the stack size to allow for in bytes
+PARMSZ              set       256             ; the parameter size to allow for in bytes
 
- mod eom,name,tylg,atrv,start,size
+                    mod       eom,name,tylg,atrv,start,size ; module header
 
- org 0
-path rmb 1
-param rmb 2
-d.ptr rmb 2
-d.size rmb 2
-d.buff rmb 128
-d.buffer rmb 2496 should reserve 7k, leaving some room for parameters
-* Finally the stack for any PSHS/PULS/BSR/LBSRs that we might do
- rmb STACKSZ+PARMSZ
-size equ .
+                    org       0               ; the data area
 
-name fcs /Merge/
- fcb edition change to 6, as merge 5 has problems?
+* the data area. Only the stack comes after the copy buffer, so the
+* buffer takes up all the memory that the process is given beyond the
+* least it asks for
+path                rmb       1               ; the path of the file being copied
+param               rmb       2               ; where the next name in the parameters starts
+d.ptr               rmb       2               ; the start of the copy buffer
+d.size              rmb       2               ; the size of the copy buffer
+d.buff              rmb       128             ; a line of file names from standard input
+d.buffer            rmb       2496            ; the copy buffer at its smallest
+                    rmb       STACKSZ+PARMSZ  ; room for the stack and the parameters
+size                equ       .               ; the size of the data area
 
-* Here's how registers are set when this process is forked:
-*
-*   +-----------------+  <--  Y          (highest address)
-*   !   Parameter     !
-*   !     Area        !
-*   +-----------------+  <-- X, SP
-*   !   Data Area     !
-*   +-----------------+
-*   !   Direct Page   !
-*   +-----------------+  <-- U, DP       (lowest address)
-*
-*   D = parameter area size
-*  PC = module entry point abs. address
-*  CC = F=0, I=0, others undefined
+name                fcs       /Merge/         ; the module name
+                    fcb       edition         ; the edition number
 
-* The start of the program is here.
-start subd #$0001 if this becomes zero,
- beq Exit we have no parameters
+* work out how large the copy buffer can be. On entry U is the start
+* of the data area, X and S are its end and the start of the
+* parameters, Y is the end of the parameters and D is their size
+start               subd      #$0001          ; one byte is just the carriage return
+                    beq       Exit            ; branch if there are no parameters
 
- leay d.buffer,u point Y to buffer offset in U
- stx <param and parameter area start
- tfr s,d place top of stack in D
- pshs y save Y on stack
- subd ,s++ get size of space between buff and X
- subd #STACKSZ+PARMSZ subtract out our stack/param size
- std <d.size save size of data buffer
- leay d.buffer,u point to some data
- sty <d.ptr
+                    leay      d.buffer,u      ; point at the copy buffer
+                    stx       <param          ; save where the parameters start
+                    tfr       s,d             ; take the end of the data area
+                    pshs      y               ; save the start of the buffer
+                    subd      ,s++            ; get the room between the two
+                    subd      #STACKSZ+PARMSZ ; leave space for the stack
+                    std       <d.size         ; save the size of the buffer
+                    leay      d.buffer,u      ; point at the copy buffer again
+                    sty       <d.ptr          ; save where it starts
 
-do.opts ldx <param get first option
-do.opts2 lbsr space
+* look for an option anywhere among the parameters
+do.opts             ldx       <param          ; point at the parameters
+do.opts2            lbsr      space           ; skip the spaces
 
- cmpa #C$CR was the character a CR?
- beq do.file yes, parse files
+                    cmpa      #C$CR           ; is this the end of the line
+                    beq       do.file         ; branch if so to copy the files named
 
- cmpa #'- was the character a dash?
- beq do.dash yes, parse option
- lbsr nonspace else skip nonspace chars
+                    cmpa      #'-             ; is this an option
+                    beq       do.dash         ; branch if so
+                    lbsr      nonspace        ; skip the file name
 
- cmpa #C$CR end of line?
- beq do.file branch if so
- bra do.opts2 else continue parsing for options
+                    cmpa      #C$CR           ; is this the end of the line
+                    beq       do.file         ; branch if so to copy the files named
+                    bra       do.opts2        ; look at the next word
 
-do.file ldx <param
- bsr  space
+* copy each file named in the parameters
+do.file             ldx       <param          ; point at the next name
+                    bsr       space           ; skip the spaces before it
 
- cmpa #C$CR CR?
- beq Exit exit if so
+                    cmpa      #C$CR           ; is this the end of the line
+                    beq       Exit            ; branch if so as all are done
 
- cmpa #'- option?
- bne itsfile
+                    cmpa      #'-             ; is this an option
+                    bne       itsfile         ; branch if not
 
- bsr nonspace
+                    bsr       nonspace        ; skip the option
 
- cmpa #C$CR CR?
- beq Exit exit if so
+                    cmpa      #C$CR           ; is this the end of the line
+                    beq       Exit            ; branch if so as all are done
 
-itsfile bsr readfile
- bcs Error
- bra do.file
+itsfile             bsr       readfile        ; copy the file
+                    bcs       Error           ; branch if that failed
+                    bra       do.file         ; go on to the next name
 
-readfile lda #READ.
- os9 I$Open open the file for reading
- bcs read.ex crap out if error
- sta <path save path number
- stx <param and save new address of parameter area
+* copy a file to standard output. X points at its name. On return
+* param points past the name, and carry is set with an error code in B
+* if the copy failed
+readfile            lda       #READ.          ; the file is only read
+                    os9       I$Open          ; open the file
+                    bcs       read.ex         ; branch if that failed
+                    sta       <path           ; save its path
+                    stx       <param          ; save where the next name starts
 
-read.lp lda <path get the current path number
- ldy <d.size and size of data to read
- ldx <d.ptr and pointer to data buffer
- os9 I$Read read data into the buffer
- bcs chk.err check errors
+read.lp             lda       <path           ; get the path of the file
+                    ldy       <d.size         ; read as much as the buffer holds
+                    ldx       <d.ptr          ; point at the buffer
+                    os9       I$Read          ; read a part of the file
+                    bcs       chk.err         ; branch if there was no more or it failed
 
- lda #$01 to STDOUT
- os9 I$Write dump it out in one shot
- bcc read.lp loop if no errors
-read.ex rts
+                    lda       #$01            ; write to standard output
+                    os9       I$Write         ; write as much as was read
+                    bcc       read.lp         ; go on to the next part if it was written
+read.ex             rts                       ; return with the error
 
-chk.err cmpb #E$EOF end of the file?
- bne read.ex no, error out
+chk.err             cmpb      #E$EOF          ; was it just the end of the file
+                    bne       read.ex         ; branch if not to return the error
 
- lda <path otherwise get the current path number
- os9 I$Close close it
- rts return to caller
+                    lda       <path           ; get the path of the file
+                    os9       I$Close         ; close the file
+                    rts                       ; return to the caller
 
-Error coma set carry
- fcb $21 skip next byte
-Exit clrb
- os9 F$Exit and exit
+* leave the program. The byte $21 is the opcode of brn, which takes
+* the clrb after it as its offset, so the error code in B is kept
+Error               coma                      ; set carry to show an error
+                    fcb       $21             ; skip the next instruction
+Exit                clrb                      ; there was no error
+                    os9       F$Exit          ; leave the program
 
-do.dash leax 1,x skip over dash
- lda ,x+ get char after dash
- cmpa #C$CR CR?
- beq Exit yes, exit
+* take the option. Only z is known, and any other one ends the program
+* without a message
+do.dash             leax      1,x             ; step past the dash
+                    lda       ,x+             ; get the letter after it
+                    cmpa      #C$CR           ; is there no letter
+                    beq       Exit            ; branch if so to leave
 
- anda #$DF make uppercase
- cmpa #'Z input from stdin?
- bne Exit
+                    anda      #$DF            ; make it upper case
+                    cmpa      #'Z             ; is it the option to read the names from standard input
+                    bne       Exit            ; leave if it is any other option
 
-* read from stdin until eof or blank line
-* skip lines that begin with * (these are comments)
-do.z leax d.buff,u
- ldy #127
- clra stdin
- os9 I$ReadLn
- bcc do.z2
- cmpb #E$EOF end-of-file?
- beq Exit nope, exit with error
- bra Error
+* copy the files named on standard input, one name to a line. A line
+* that starts with an asterisk is a comment. An empty line or the end
+* of the file stops it
+do.z                leax      d.buff,u        ; point at the line buffer
+                    ldy       #127            ; leave a byte of it unused
+                    clra                      ; read from standard input
+                    os9       I$ReadLn        ; read a line
+                    bcc       do.z2           ; branch if there was one
+                    cmpb      #E$EOF          ; was it the end of the file
+                    beq       Exit            ; branch if so as all are done
+                    bra       Error           ; leave with the error
 
-do.z2 lda ,x
- cmpa #'* asterisk? (comment)
- beq do.z yep, ignore and get next line
- bsr space skip space at X
- cmpa #C$CR end of line?
- beq Exit yup, we're done
+do.z2               lda       ,x              ; get the first character of the line
+                    cmpa      #'*             ; is the line a comment
+                    beq       do.z            ; branch if so to read the next one
+                    bsr       space           ; skip the spaces before the name
+                    cmpa      #C$CR           ; is the line empty
+                    beq       Exit            ; branch if so as all are done
 
-* X points to a filename...
- pshs x
- bsr readfile read contents of file and send to stdout
- puls x
- bcc do.z branch if ok
- bra Error
+                    pshs      x               ; save the pointer to the name
+                    bsr       readfile        ; copy the file to standard output
+                    puls      x               ; drop the pointer
+                    bcc       do.z            ; read the next line if it was copied
+                    bra       Error           ; leave with the error
 
+* skip spaces. X points at the text. On return A is the first
+* character that is not a space and X points at it
+space               lda       ,x+             ; get a character
+                    cmpa      #C$SPAC         ; is it a space
+                    beq       space           ; branch if so to skip it
+                    leax      -1,x            ; point back at the character
+                    rts                       ; return to the caller
 
-space lda ,x+ grab a character
- cmpa #C$SPAC space?
- beq space yes, skip it
- leax -1,x otherwise point to last non-space
- rts
+* skip a word. X points at the text. On return A is the space or the
+* carriage return after the word and X points at it
+nonspace            lda       ,x+             ; get a character
+                    cmpa      #C$CR           ; is it the end of the line
+                    beq       nospacex        ; branch if so
+                    cmpa      #C$SPAC         ; is it a space
+                    bne       nonspace        ; branch if not to skip it
+nospacex            leax      -1,x            ; point back at the character
+                    rts                       ; return to the caller
 
-nonspace lda ,x+ grab a character
- cmpa #C$CR cr?
- beq nospacex yes, skip it
- cmpa #C$SPAC nonspace?
- bne nonspace yes, skip it
-nospacex leax -1,x otherwise point to last space
- rts
-
- emod
-eom equ *
- end
+                    emod                      ; module CRC
+eom                 equ       *               ; the end of the module
+                    end                       ; end of the source
