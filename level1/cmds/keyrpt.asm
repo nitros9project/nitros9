@@ -14,112 +14,131 @@
 *          2026/05/29  Codex
 * Annotated source and normalized comments.
 
-                    nam       KeyRpt    ; name this OS-9 module
-                    ttl       Set CoCo keyboard repeat timing ; describe the module
+                    nam       KeyRpt
+                    ttl       Set CoCo keyboard repeat timing
 
-                  ifp1
-                    use       defsfile  ; include system definitions on pass 1
-                  endc
-
-DOHELP              set       0         ; set non-zero to include built-in usage text
-
-tylg                set       Prgrm+Objct ; mark module as an executable program
-atrv                set       ReEnt+rev ; mark module re-entrant and revisioned
-rev                 set       $00       ; set module revision byte
-edition             set       1         ; set module edition byte
-
-                    mod       eom,name,tylg,atrv,start,size ; emit OS-9 module header
-
-                    org       0         ; begin direct-page storage
-got                 rmb       1         ; remember whether the parser saw any digits
-                    rmb       128       ; reserve process stack space
-size                equ       .         ; compute required data area size
-
-name                fcs       /KeyRpt/            ; store module name in OS-9 string format
-                    fcb       edition   ; append module edition byte
-
-start               bsr       ParseByte ; parse repeat start delay into B
-                    bcs       Usage     ; show usage when the first byte is invalid
-                    pshs      b         ; save start delay while parsing speed
-                    bsr       ParseByte ; parse repeat speed into B
-                    bcs       UsagePull ; discard saved delay before reporting syntax error
-                    tfr       b,a       ; move speed to A temporarily
-                    ldb       ,s+       ; restore start delay into B
-                    exg       a,b       ; arrange D as start delay in A, speed in B
-                    tfr       d,y       ; pass repeat parameters in Y for SS.GIP
-                    bsr       SkipSep   ; skip any trailing spaces or commas
-                    cmpa      #C$CR     ; require end of command line after two values
-                    bne       Usage     ; reject extra trailing text
-                    clra                ; select standard input path 0
-                    ldb       #SS.GIP   ; request global input parameter SetStat
-                    os9       I$SetStt  ; ask VTIO to update keyboard repeat timing
-Exit                clrb                ; return success status in B and clear carry
-                    os9       F$Exit    ; terminate process with B as status
-
-UsagePull           leas      1,s       ; drop saved start delay after second parse failed
-Usage               equ       *         ; common syntax-error exit path
-                    ifne      DOHELP
-                    leax      <UsageMsg,pcr ; point X at usage text
-                    ldy       #UsageLen ; set number of bytes to write
-                    lda       #2        ; write usage text to standard error
-                    os9       I$WritLn  ; display the usage line
-                    endc
-                    bra       Exit      ; exit with the SetStat status in B
-
-ParseByte           bsr       SkipSep   ; move X to the next candidate byte
-                    cmpa      #C$CR     ; detect missing value at end of line
-                    beq       BadNum    ; fail when no number follows
-                    clr       <got      ; clear digit-seen flag
-                    clrb                ; clear accumulated byte value
-ParseLoop           lda       ,x        ; fetch next parameter character
-                    suba      #'0       ; convert ASCII digit candidate to binary
-                    bcs       EndNum    ; stop when character is below '0'
-                    cmpa      #9        ; test for digit above '9'
-                    bhi       EndNum    ; stop when character is not decimal
-                    leax      1,x       ; consume this digit
-                    pshs      a         ; save digit while multiplying accumulator
-                    lda       #10       ; prepare decimal base for multiply
-                    mul                 ; multiply accumulated value in B by 10
-                    tsta                ; detect overflow above one byte
-                    bne       BadPull   ; reject values greater than 255
-                    addb      ,s+       ; add saved digit to accumulator
-                    bcs       BadNum    ; reject byte overflow after adding digit
-                    inc       <got      ; record that at least one digit was parsed
-                    bra       ParseLoop ; continue scanning decimal digits
-
-BadPull             leas      1,s       ; discard saved digit before returning failure
-BadNum              orcc      #Carry    ; return with carry set for parse failure
-                    rts                 ; return to caller
-
-EndNum              tst       <got      ; check whether any digits were consumed
-                    beq       BadNum    ; reject an empty field
-                    lda       ,x        ; inspect delimiter after the number
-                    cmpa      #C$SPAC   ; accept a space separator
-                    beq       GoodNum   ; return successful parse
-                    cmpa      #C$COMA   ; accept a comma separator
-                    beq       GoodNum   ; return successful parse
-                    cmpa      #C$CR     ; accept command-line terminator
-                    beq       GoodNum   ; return successful parse
-                    bra       BadNum    ; reject any other trailing character
-
-GoodNum             andcc     #^Carry   ; return with carry clear for parse success
-                    rts                 ; return to caller
-
-SkipSep             lda       ,x        ; read current parameter character
-                    cmpa      #C$SPAC   ; check for a space separator
-                    beq       SkipNext  ; skip spaces between values
-                    cmpa      #C$COMA   ; check for a comma separator
-                    bne       SkipDone  ; stop at the first non-separator
-SkipNext            leax      1,x       ; advance past a separator
-                    bra       SkipSep   ; continue skipping separators
-SkipDone            rts                 ; return with A holding first non-separator
-
-                    ifne      DOHELP
-UsageMsg            fcc       "Usage: keyrpt <start> <speed>" ; usage text for bad arguments
-                    fcb       C$CR      ; terminate usage line with carriage return
-UsageLen            equ       *-UsageMsg ; compute usage message length
+                    ifp1
+                    use       defsfile        ; the system definitions
                     endc
 
-                    emod
-eom                 equ       *         ; mark end of module
-                    end
+DOHELP              set       0               ; set this to 1 to include the help text
+
+tylg                set       Prgrm+Objct
+atrv                set       ReEnt+rev
+rev                 set       $00
+edition             set       1
+
+                    mod       eom,name,tylg,atrv,start,size ; module header
+
+                    org       0               ; the data area
+got                 rmb       1               ; not zero once the number has a digit
+                    rmb       128             ; room for the stack
+size                equ       .               ; the size of the data area
+
+* the module name and edition
+name                fcs       /KeyRpt/        ; the module name
+                    fcb       edition         ; the edition number
+
+* the program entry. X points at the parameters. Read the two numbers
+* and hand them to the driver on standard input. The start delay goes
+* in the high byte of Y and the repeat speed in the low byte. The
+* driver leaves a setting alone when its value is 255
+start               bsr       ParseByte       ; get the start delay in B
+                    bcs       Usage           ; branch if it is missing or bad
+                    pshs      b               ; save the start delay
+                    bsr       ParseByte       ; get the repeat speed in B
+                    bcs       UsagePull       ; branch if it is missing or bad
+                    tfr       b,a             ; hold the speed in A for a moment
+                    ldb       ,s+             ; take the start delay off the stack
+                    exg       a,b             ; put the delay in A and the speed in B
+                    tfr       d,y             ; the driver takes both from Y
+                    bsr       SkipSep         ; skip anything between the last number and the end
+                    cmpa      #C$CR           ; is that all there is on the line
+                    bne       Usage           ; branch if not as only two numbers are allowed
+                    clra                      ; use the path of standard input
+                    ldb       #SS.GIP         ; the global input parameters call
+                    os9       I$SetStt        ; set the delay and the speed
+
+* every way out ends here. The clrb means that no error is ever
+* reported, not even one from the driver
+Exit                clrb                      ; no error
+                    os9       F$Exit          ; end the program
+
+UsagePull           leas      1,s             ; drop the start delay
+
+* the parameters are wrong. Show the help text if it is included
+Usage               equ       *               ; the parameters are wrong
+                    ifne      DOHELP          ; show the help text if it is included
+                    leax      <UsageMsg,pcr   ; point at the help text
+                    ldy       #UsageLen       ; the length of the help text
+                    lda       #2              ; write to standard error
+                    os9       I$WritLn        ; write the help text
+                    endc
+                    bra       Exit            ; finish without an error
+
+* convert the decimal number at X to a byte. It must end at a space, a
+* comma or the end of the line. Returns the value in B with carry
+* clear and X at the character that ended it, or carry set if there is
+* no number, it is over 255 or it has other characters in it
+ParseByte           bsr       SkipSep         ; move to the start of the number
+                    cmpa      #C$CR           ; is there nothing left on the line
+                    beq       BadNum          ; branch if so as a number is needed
+                    clr       <got            ; no digits yet
+                    clrb                      ; start the value at zero
+ParseLoop           lda       ,x              ; get the next character
+                    suba      #'0             ; turn a digit into its value
+                    bcs       EndNum          ; branch if it is below the digits
+                    cmpa      #9              ; is it above the digits
+                    bhi       EndNum          ; branch if so as the number has ended
+                    leax      1,x             ; step past the digit
+                    pshs      a               ; save the digit
+                    lda       #10             ; the decimal base
+                    mul                       ; move the value up one decimal place
+                    tsta                      ; did that go over one byte
+                    bne       BadPull         ; branch if so as the number is too big
+                    addb      ,s+             ; add the new digit
+                    bcs       BadNum          ; branch if that went over 255
+                    inc       <got            ; there is at least one digit
+                    bra       ParseLoop       ; go on to the next character
+
+BadPull             leas      1,s             ; drop the digit
+BadNum              orcc      #Carry          ; report a bad number
+                    rts                       ; return to the caller
+
+EndNum              tst       <got            ; were there any digits
+                    beq       BadNum          ; branch if not as there is no number
+                    lda       ,x              ; get the character that ended the number
+                    cmpa      #C$SPAC         ; is it a space
+                    beq       GoodNum         ; branch if so as the number is good
+                    cmpa      #C$COMA         ; is it a comma
+                    beq       GoodNum         ; branch if so as the number is good
+                    cmpa      #C$CR           ; is it the end of the line
+                    beq       GoodNum         ; branch if so as the number is good
+                    bra       BadNum          ; anything else makes the number bad
+
+GoodNum             andcc     #^Carry         ; report a good number
+                    rts                       ; return to the caller
+
+* skip the spaces and commas at X. Returns with X at the next other
+* character and that character in A
+SkipSep             lda       ,x              ; get the next character
+                    cmpa      #C$SPAC         ; is it a space
+                    beq       SkipNext        ; branch if so to skip it
+                    cmpa      #C$COMA         ; is it a comma
+                    bne       SkipDone        ; branch if not as this is where the next item starts
+SkipNext            leax      1,x             ; step past the separator
+                    bra       SkipSep         ; look at the next character
+
+SkipDone            rts                       ; return with the character in A
+
+                    ifne      DOHELP          ; include the help text if it is wanted
+
+* the help text, only present when DOHELP is set
+UsageMsg            fcc       "Usage: keyrpt <start> <speed>" ; the syntax line
+                    fcb       C$CR            ; end the help text
+UsageLen            equ       *-UsageMsg      ; the length of the help text
+                    endc
+
+                    emod                      ; module CRC
+eom                 equ       *               ; the end of the module
+                    end                       ; end of the source
