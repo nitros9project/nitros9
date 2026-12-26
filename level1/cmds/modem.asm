@@ -23,7 +23,7 @@
 * Use Echo >/dev for writing
 
                     ifp1
-                    use       defsfile
+                    use       defsfile        ; the system definitions
                     endc
 
 tylg                set       Prgrm+Objct
@@ -32,314 +32,322 @@ rev                 set       $00
 edition             set       8
 
 * Here are some tweakable options
-STACKSZ             set       256                 estimated stack size in bytes
-PARMSZ              set       256                 estimated parameter size in bytes
+STACKSZ             set       256             ; the stack size to allow for in bytes
+PARMSZ              set       256             ; the parameter size to allow for in bytes
 
-                    mod       eom,name,tylg,atrv,start,size
+                    mod       eom,name,tylg,atrv,start,size ; module header
 
-                    org       0
-path                rmb       1
-cfgpath             rmb       1
-param               rmb       2
-d.linestoread       rmb       1
-linestoread         rmb       1
-d.ptr               rmb       2
-d.size              rmb       2
-timeout             rmb       1
-d.timeout           rmb       1
-d.time1             rmb       6
-d.time2             rmb       6
-d.buff              rmb       128
-d.pathname          rmb       128                 custom filename using aliasdir
-d.buffer            rmb       2496                should reserve 7k, leaving some room for parameters
-* Finally the stack for any PSHS/PULS/BSR/LBSRs that we might do
-                    rmb       STACKSZ+PARMSZ
-size                equ       .
+                    org       0               ; the data area
 
-name                fcs       /Modem/
-                    fcb       edition             change to 6, as merge 5 has problems?
+* the data area
+path                rmb       1               ; the path of the device
+cfgpath             rmb       1               ; not used
+param               rmb       2               ; where the next word of the parameters starts
+d.linestoread       rmb       1               ; the number of lines to read as set by the options
+linestoread         rmb       1               ; the lines still to read
+d.ptr               rmb       2               ; the start of the buffer
+d.size              rmb       2               ; the size of the buffer which is not used
+timeout             rmb       1               ; the periods still to wait
+d.timeout           rmb       1               ; the periods to wait as set by the options or zero for ever
+d.time1             rmb       6               ; not used
+d.time2             rmb       6               ; not used
+d.buff              rmb       128             ; a line of names from standard input
+d.pathname          rmb       128             ; not used
+d.buffer            rmb       2496            ; the buffer at its smallest
+                    rmb       STACKSZ+PARMSZ  ; room for the stack and the parameters
+size                equ       .               ; the size of the data area
 
-devicestr           fcs       "/wz"
-crlf                fcb       13,10,0
-aliasdir            fcs       "/dd/sys/modem.conf"
+name                fcs       /Modem/         ; the module name
+                    fcb       edition         ; the edition number
 
-* Here's how registers are set when this process is forked:
-*
-*   +-----------------+  <--  Y          (highest address)
-*   !   Parameter     !
-*   !     Area        !
-*   +-----------------+  <-- X, SP
-*   !   Data Area     !
-*   +-----------------+
-*   !   Direct Page   !
-*   +-----------------+  <-- U, DP       (lowest address)
-*
-*   D = parameter area size
-*  PC = module entry point abs. address
-*  CC = F=0, I=0, others undefined
+* text. Only do.string uses the first two, and nothing uses the last
+devicestr           fcs       "/wz"           ; the device that do.string writes to
+crlf                fcb       13,10,0         ; the end of a line for the modem
+aliasdir            fcs       "/dd/sys/modem.conf" ; the name of a settings file
 
-* The start of the program is here.
-start               subd      #$0001              if this becomes zero,
-                    lbeq       Exit               we have no parameters
+* the start of the program. On entry U is the start of the data area,
+* X and S are its end and the start of the parameters, Y is the end of
+* the parameters and D is their size. The least is one byte, for a
+* carriage return
+start               subd      #$0001          ; one byte is just the carriage return
+                    lbeq      Exit            ; branch if there are no parameters
 
-                *     clra
-                *     clrb
-                *     std       <d.device           |
-                *     std       <d.device+2         | clear device name string space (5 chars)
-                *     stb       <d.device+4         |
-                
-                    ldb       #1
-                    stb       <d.linestoread
-                    ldb       #1
-                    stb       <d.timeout
-                    leay      d.buffer,u          point Y to buffer offset in U
-                    stx       <param              and parameter area start
-                    tfr       s,d                 place top of stack in D
-                    pshs      y                   save Y on stack
-                    subd      ,s++                get size of space between buff and X
-                    subd      #STACKSZ+PARMSZ     subtract out our stack/param size
-                    std       <d.size             save size of data buffer
-                    leay      d.buffer,u          point to some data
-                    sty       <d.ptr
-                    bra       do.opts
+                    ldb       #1              ; read one line
+                    stb       <d.linestoread  ; unless an option says otherwise
+                    ldb       #1              ; wait for one period
+                    stb       <d.timeout      ; unless an option says otherwise
+                    leay      d.buffer,u      ; point at the buffer
+                    stx       <param          ; save where the parameters start
+                    tfr       s,d             ; take the end of the data area
+                    pshs      y               ; save the start of the buffer
+                    subd      ,s++            ; get the room between the two
+                    subd      #STACKSZ+PARMSZ ; leave space for the stack
+                    std       <d.size         ; save the size of the buffer
+                    leay      d.buffer,u      ; point at the buffer again
+                    sty       <d.ptr          ; save where it starts
+                    bra       do.opts         ; take the options
 
-quote               lda       ,x+                 grab a character
-                    cmpa      #34                 Double Quote?
-                    beq       quote               yes, skip it
-                    leax      -1,x                otherwise point to last non-space
-                    rts
+* skip double quotes. X points at the text. On return A is the first
+* other character and X points at it. Nothing calls this
+quote               lda       ,x+             ; get a character
+                    cmpa      #'"             ; is it a double quote
+                    beq       quote           ; branch if so to skip it
+                    leax      -1,x            ; point back at the character
+                    rts                       ; return to the caller
 
-space               lda       ,x+                 grab a character
-                    cmpa      #C$SPAC             space?
-                    beq       space               yes, skip it
-                    leax      -1,x                otherwise point to last non-space
-                    rts
+* skip spaces. X points at the text. On return A is the first
+* character that is not a space and X points at it
+space               lda       ,x+             ; get a character
+                    cmpa      #C$SPAC         ; is it a space
+                    beq       space           ; branch if so to skip it
+                    leax      -1,x            ; point back at the character
+                    rts                       ; return to the caller
 
-nonspace            lda       ,x+                 grab a character
-                    cmpa      #C$CR               cr?
-                    beq       nospacex            yes, skip it
-                    cmpa      #C$SPAC             nonspace?
-                    bne       nonspace            yes, skip it
-nospacex            leax      -1,x                otherwise point to last space
-                    rts
+* skip a word. X points at the text. On return A is the space or the
+* carriage return after the word and X points at it. Nothing calls
+* this
+nonspace            lda       ,x+             ; get a character
+                    cmpa      #C$CR           ; is it the end of the line
+                    beq       nospacex        ; branch if so
+                    cmpa      #C$SPAC         ; is it a space
+                    bne       nonspace        ; branch if not to skip it
+nospacex            leax      -1,x            ; point back at the character
+                    rts                       ; return to the caller
 
+* take the next word of the parameters. It is an option if it starts
+* with a dash and the name of a device if not
+do.opts             ldx       <param          ; point at the next word
+do.opts2            lbsr      space           ; skip the spaces before it
+                    stx       <param          ; save where it starts
 
-********************************************************************
-do.opts             ldx       <param              get first option
-do.opts2            lbsr      space
-                    stx       <param
+                    cmpa      #$00            ; is it a null
+                    lbeq      Exit            ; branch if so as all is done
 
-                    cmpa      #$00
-                    lbeq      Exit
+                    cmpa      #C$CR           ; is it the end of the line
+                    lbeq      Exit            ; branch if so as all is done
 
-                    cmpa      #C$CR               Was the character a CR?
-                    lbeq      Exit                Yes
+                    cmpa      #'-             ; is it an option
+                    lbne      do.readfile     ; branch if not to read the device
 
-                    cmpa      #'-                 Was the character a dash?
-                    lbne      do.readfile         No, assume is devicename
+                    leax      1,x             ; step past the dash
+                    lda       ,x+             ; get the letter after it
+                    anda      #$DF            ; make it upper case
+                    cmpa      #'L             ; is it the option for the number of lines
+                    beq       do.l            ; branch if so
+                    cmpa      #'W             ; is it the option to wait for ever
+                    beq       do.w            ; branch if so
+                    cmpa      #'T             ; is it the option for the time to wait
+                    beq       do.t            ; branch if so
+                    cmpa      #'R             ; is it the option to reset the buffers
+                    beq       do.reset        ; branch if so
+                    cmpa      #'Z             ; is it the option to take names from standard input
+                    lbeq      do.z            ; branch if so
+                    ldb       #E$IllArg       ; the option is not known
+                    lbra      Error           ; leave with the error
 
-                    leax      1,x                 skip over dash
-                    lda       ,x+                 get char after dash
-                    anda      #$DF                make uppercase
-                    cmpa      #'L
-                    beq       do.l
-                    cmpa      #'W
-                    beq       do.w
-                    cmpa      #'T
-                    beq       do.t
-                    cmpa      #'R
-                    beq       do.reset
-                    cmpa      #'Z                 input from stdin?
-                    lbeq      do.z
-                    ldb       #187              Bad argument
-                    lbra      Error
+* the option to wait for ever for the first character
+do.w                clr       <d.timeout      ; zero stands for no limit
+                    bra       do.opts2        ; take the next word
 
-do.w                clr       <d.timeout         Make sure the listener waits forever for input
-                    bra       do.opts2           update opts pointer and go to next
+* the option for the time to wait. The unit is the time that 4096
+* looks at the device take, so it depends on the speed of the machine
+do.t                lbsr      ASC2Int         ; get the number
+                    stb       <d.timeout      ; save it
+                    bra       do.opts2        ; take the next word
 
-do.t                lbsr      ASC2Int            get timeout seconds
-                    stb       <d.timeout
-                    bra       do.opts2           update opts pointer and go to next
+* the option for the number of lines, which counts only when there is
+* no limit on the time
+do.l                lbsr      ASC2Int         ; get the number
+                    tstb                      ; is it zero
+                    bne       do.l1           ; branch if not
+                    ldb       #1              ; read at least one line
+do.l1               stb       <d.linestoread  ; save it
+                    bra       do.opts2        ; take the next word
 
-do.l                lbsr      ASC2Int            get # of lines to read 0-255
-                    tstb
-                    bne       do.l1
-                    ldb       #1
-do.l1               stb       <d.linestoread
-                    bra       do.opts2           update opts pointer and go to next
+* the option to reset the first in first out buffers of the WizFi360.
+* It sets the reset bit for a moment and leaves the resets of the chip
+* and the serial port as they are
+do.reset            lda       WizFi.Base+WizFi_ResetReg ; get the reset register
+                    anda      #WizFi.ChipRst|WizFi.FifoRst|WizFi.UartRst ; keep the three reset bits
+                    ora       #WizFi.FifoRst  ; set the one for the buffers
+                    sta       WizFi.Base+WizFi_ResetReg ; start the reset
+                    exg       a,a             ; wait a little
+                    exg       a,a             ; wait a little more
+                    anda      #^WizFi.FifoRst ; clear the bit
+                    sta       WizFi.Base+WizFi_ResetReg ; end the reset
+                    bra       do.opts2        ; take the next word
 
-do.reset            lda       WizFi.Base+WizFi_ResetReg
-                    anda      #WizFi.ChipRst|WizFi.FifoRst|WizFi.UartRst
-                    ora       #WizFi.FifoRst
-                    sta       WizFi.Base+WizFi_ResetReg
-                    exg       a,a
-                    exg       a,a
-                    anda      #^WizFi.FifoRst
-                    sta       WizFi.Base+WizFi_ResetReg
-                    bra       do.opts2           update opts pointer and go to next
+* send a string to the modem, then a carriage return and a line feed.
+* X points at the double quote before the string. A second double
+* quote, a null or a carriage return ends it. Two double quotes stand
+* for one, and a backslash takes the next character as it is. Nothing
+* branches here now, as echo does this job
+do.string           leax      1,x             ; step past the double quote
+                    pshs      x               ; save the pointer to the string
+                    leax      devicestr,pcr   ; point at the device name
+                    lda       #WRITE.         ; the device is only written
+                    os9       I$Open          ; open it
+                    lbcs      read.ex         ; branch if that failed
+                    sta       <path           ; save its path
+                    puls      x               ; point at the string
+do.sw               ldd       ,x              ; get the next two characters
+                    cmpd      #'"*256+'"      ; are they two double quotes
+                    beq       do.esc          ; branch if so to send one
+                    cmpa      #'"             ; is it the end of the string
+                    beq       do.sx           ; branch if so
+                    cmpa      #$00            ; is it a null
+                    lbeq      do.sx           ; branch if so
+                    cmpa      #C$CR           ; is it the end of the line
+                    lbeq      do.sx           ; branch if so
+                    cmpa      #'\             ; is it a backslash
+                    bne       do.chr          ; branch if not
+do.esc              leax      1,x             ; step to the character after it
+do.chr              ldy       #1              ; send one character
+                    lda       <path           ; get the path of the device
+                    os9       I$Write         ; send it
+                    lbcs      read.ex         ; branch if that failed
+                    leax      1,x             ; point at the next character
+                    bra       do.sw           ; go on with it
 
-do.string           leax      1,x
-                    pshs      x
-                    leax      devicestr,pcr
-                    lda       #WRITE.
-                    os9       I$Open              open the file for reading
-                    lbcs      read.ex             crap out if error
-                    sta       <path
-                    puls      x
-do.sw               ldd       ,x
-                    cmpd      #$2222
-                    beq       do.esc
-                    cmpa      #34
-                    beq       do.sx
-                    cmpa      #$00
-                    lbeq      do.sx
-                    cmpa      #C$CR
-                    lbeq      do.sx
-                    cmpa      #'\
-                    bne       do.chr
-do.esc              leax      1,x
-do.chr              ldy       #1
-                    lda       <path
-                    os9       I$Write
-                    lbcs      read.ex             crap out if error
-                    leax      1,x
-                    bra       do.sw
-do.sx               leax      crlf,pcr
-                    ldy       #2
-                    lda       <path
-                    os9       I$Write
-                    lbcs      read.ex             crap out if error
-                    ldx       #0
-do.delay            mul
-                    leax      -1,x
-                    bne       do.delay
-                    lda       <path               get the current path number
-                    os9       I$Close             close it
-                    lbra      Exit
+do.sx               leax      crlf,pcr        ; point at the end of a line
+                    ldy       #2              ; send both characters of it
+                    lda       <path           ; get the path of the device
+                    os9       I$Write         ; send them
+                    lbcs      read.ex         ; branch if that failed
+                    ldx       #0              ; count 65536 times
+do.delay            mul                       ; use up some time
+                    leax      -1,x            ; count down
+                    bne       do.delay        ; branch if there is more time to wait
+                    lda       <path           ; get the path of the device
+                    os9       I$Close         ; close it
+                    lbra      Exit            ; leave the program
 
-do.readfile         lbsr      space
-                    ldb       <d.timeout
-                    stb       <timeout
-                    ldb       <d.linestoread      restore: end the dump after N
-                    stb       <linestoread        complete lines (default 1)
-                    ldx       <param
-                    lda       #READ.
-                    os9       I$Open              open the file for reading
-                    lbcs      read.ex             crap out if error
-                    sta       <path               save path number
-                    stx       <param              and save next address on command line
-do.readfile2        bsr       do.listen           Go listen for string
-                    lbcs      Error
-                    lda       <path               get the current path number
-                    os9       I$Close             close it
-                    lbra      do.opts             Pick back up just after the device name which is updated earlier
+* read from the device named in the parameters and show what comes.
+* This ends with a jump to do.opts and not with a return, and the name
+* always comes from the parameters, so it is of no use to do.z
+do.readfile         lbsr      space           ; skip the spaces before the name
+                    ldb       <d.timeout      ; get the time to wait
+                    stb       <timeout        ; start with all of it
+                    ldb       <d.linestoread  ; get the number of lines
+                    stb       <linestoread    ; start with all of them
+                    ldx       <param          ; point at the name
+                    lda       #READ.          ; the device is only read
+                    os9       I$Open          ; open it
+                    lbcs      read.ex         ; branch if that failed
+                    sta       <path           ; save its path
+                    stx       <param          ; save where the next word starts
+do.readfile2        bsr       do.listen       ; show what comes from it
+                    lbcs      Error           ; branch if that failed
+                    lda       <path           ; get the path of the device
+                    os9       I$Close         ; close it
+                    lbra      do.opts         ; take the next word
 
-do.listen           tst       <timeout            Wait forever for 1st byte?
-                    bne       do.gather           No, go into timeout-based loop
-                    lda       <path               get the current path number
-                    ldb       #SS.Ready
-                    pshs      x
-                    os9       I$GetStt
-                    puls      x
-                    bcs       do.listen           Loop until we see first char
-                    bra       d@                  Go send 1st char to stdout and listen for rest of string
-do.gather           ldx       #4096
-l@                  lda       <path               get the current path number
-                    ldb       #SS.Ready
-                    pshs      x
-                    os9       I$GetStt
-                    puls      x
-                    bcc       d@                  got data, branch to read it
-rfdel               leax      -1,x
-                    bne       l@
-                    dec       <timeout
-                    bne       do.gather
-                    clrb
-                    bra       read.ex
-d@                  lda       <path
-                    ldy       #1                  Read 1 byte
-                    ldx       <d.ptr              from device into data buffer
-                    os9       I$Read              Go read byte
-                    bcs       read.ex
-                    ldy       #1                  Write 1 byte
-                    lda       #$01                to STDOUT
-                    ldx       <d.ptr              from data buffer
-                    os9       I$Write
-                    bcs       read.ex
-* Restored line counting (lost in the 2026/04/12 rework) - but ONLY in
-* wait-forever mode (-t0/-w), whose callers (wizlog1) want the connect
-* banner line and then control back. Timed mode (default/-tN) dumps
-* until quiet with no line limit, as always.
-                    tst       <d.timeout          timed mode?
-                    bne       do.gather           yes: no line limit
-                    lda       ,x                  the byte just displayed (X=d.ptr)
-                    cmpa      #$0A                end of a line?
-                    bne       do.gather
-                    dec       <linestoread        read the requested line count?
-                    bne       do.gather
-                    clrb                          yes: done, no error
-read.ex             rts
+* show what comes from the device. With no limit on the time this
+* waits for the first character, and ends after the number of lines
+* asked for or after 256 empty periods. wizlog1 waits in this way for
+* the line that announces a connection. With a limit it goes on until
+* that many periods were empty, with no count of the lines. A
+* character starts a new period but does not give back the empty ones.
+* On return carry is set with an error code in B if a read or a write
+* failed
+do.listen           tst       <timeout        ; is there a limit on the time
+                    bne       do.gather       ; branch if so
+                    lda       <path           ; get the path of the device
+                    ldb       #SS.Ready       ; ask if there is a character
+                    pshs      x               ; save the register
+                    os9       I$GetStt        ; look at the device
+                    puls      x               ; get the register back
+                    bcs       do.listen       ; branch if there is nothing yet
+                    bra       d@              ; go and read it
+do.gather           ldx       #4096           ; look this many times in a period
+l@                  lda       <path           ; get the path of the device
+                    ldb       #SS.Ready       ; ask if there is a character
+                    pshs      x               ; save the counter
+                    os9       I$GetStt        ; look at the device
+                    puls      x               ; get the counter back
+                    bcc       d@              ; branch if there is one
+rfdel               leax      -1,x            ; count down the looks
+                    bne       l@              ; branch if there are more in this period
+                    dec       <timeout        ; count down the periods
+                    bne       do.gather       ; branch if there are more
+                    clrb                      ; nothing more came and that is no error
+                    bra       read.ex         ; return to the caller
+d@                  lda       <path           ; get the path of the device
+                    ldy       #1              ; read one character
+                    ldx       <d.ptr          ; point at the buffer
+                    os9       I$Read          ; read it
+                    bcs       read.ex         ; branch if that failed
+                    ldy       #1              ; write one character
+                    lda       #1              ; write to standard output
+                    ldx       <d.ptr          ; point at the buffer
+                    os9       I$Write         ; write it
+                    bcs       read.ex         ; branch if that failed
+                    tst       <d.timeout      ; is there a limit on the time
+                    bne       do.gather       ; branch if so as the lines do not count
+                    lda       ,x              ; get the character
+                    cmpa      #C$LF           ; is it the end of a line
+                    bne       do.gather       ; branch if not
+                    dec       <linestoread    ; count down the lines
+                    bne       do.gather       ; branch if there are more to read
+                    clrb                      ; all the lines have come
+read.ex             rts                       ; return to the caller
 
-chk.err             cmpb      #E$EOF              end of the file?
-                    bne       read.ex             no, error out
+* close the file at its end. Nothing branches here
+chk.err             cmpb      #E$EOF          ; was it just the end of the file
+                    bne       read.ex         ; branch if not to return the error
 
-                    lda       <path               otherwise get the current path number
-                    os9       I$Close             close it
-                    rts                           return to caller
+                    lda       <path           ; get the path of the file
+                    os9       I$Close         ; close it
+                    rts                       ; return to the caller
 
-Error               coma                          set carry
-                    fcb       $21                 skip next byte
-Exit                clrb
-                    os9       F$Exit              and exit
+* leave the program. The byte $21 is the opcode of brn, which takes
+* the clrb after it as its offset, so the error code in B is kept
+Error               coma                      ; set carry to show an error
+                    fcb       $21             ; skip the next instruction
+Exit                clrb                      ; there was no error
+                    os9       F$Exit          ; leave the program
 
-********************************************************************
-* read from stdin until eof or blank line
-* skip lines that begin with * (these are comments)
-do.z                leax      d.buff,u
-                    ldy       #127
-                    clra                          stdin
-                    os9       I$ReadLn
-                    bcc       do.z2
-                    cmpb      #E$EOF              end-of-file?
-                    beq       Exit                nope, exit with error
-                    bra       Error
-do.z2               lda       ,x
-                    cmpa      #'*                 asterisk? (comment)
-                    beq       do.z                yep, ignore and get next line
-                    lbsr      space               skip space at X
-                    cmpa      #C$CR               end of line?
-                    beq       Exit                yup, we're done
-* X points to a filename...
-                    pshs      x
-                    lbsr      do.readfile         read contents of file and send to stdout
-                    puls      x
-                    bcc       do.z                branch if ok
-                    bra       Error
+* read the devices named on standard input, one to a line. A line that
+* starts with an asterisk is a comment. An empty line or the end of
+* the file stops it. This does not work, as do.readfile takes the name
+* from param, which still points at the option
+do.z                leax      d.buff,u        ; point at the line buffer
+                    ldy       #127            ; leave a byte of it unused
+                    clra                      ; read from standard input
+                    os9       I$ReadLn        ; read a line
+                    bcc       do.z2           ; branch if there was one
+                    cmpb      #E$EOF          ; was it the end of the file
+                    beq       Exit            ; branch if so as all are done
+                    bra       Error           ; leave with the error
 
-********************************************************************
-* ASC2Int
-*   Convert Ascii Number (0-255) to Binary
-*
-* In:  (X)=Ascii String ptr
-* Out: (A)=next char After Number
-*      (B)=Number
-*      (X)=updated Past Number
-*      CC=set if Error
-*
-ASC2Int             clrb
-shgn10              lda       ,x+
-                    suba      #'0                 convert ascii to binary
-                    cmpa      #9                  valid decimal digit?
-                    bhi       shgn20              ..no; end of number
-                    pshs      a                   save digit
-                    lda       #10
-                    mul                           MULTIPLY Partial result times 10
-                    addb      ,s+                 add in next digit
-                    bcc       shgn10              get next digit if no overflow
-shgn20              rts
+do.z2               lda       ,x              ; get the first character of the line
+                    cmpa      #'*             ; is the line a comment
+                    beq       do.z            ; branch if so to read the next one
+                    lbsr      space           ; skip the spaces before the name
+                    cmpa      #C$CR           ; is the line empty
+                    beq       Exit            ; branch if so as all are done
+                    pshs      x               ; save the pointer to the name
+                    lbsr      do.readfile     ; read the device
+                    puls      x               ; drop the pointer
+                    bcc       do.z            ; read the next line if that worked
+                    bra       Error           ; leave with the error
 
+* get the decimal number at X in B. X ends past the character after
+* the number, even if that is the carriage return at the end of the
+* parameters. Only the low byte of a number above 255 is kept, and A
+* is that character less the digit zero
+ASC2Int             clrb                      ; start with zero
+shgn10              lda       ,x+             ; get a character
+                    suba      #'0             ; make a digit of it
+                    cmpa      #9              ; is it a digit
+                    bhi       shgn20          ; branch if not as the number has ended
+                    pshs      a               ; save the digit
+                    lda       #10             ; ten times
+                    mul                       ; what there is so far
+                    addb      ,s+             ; add the digit
+                    bcc       shgn10          ; go on unless the sum is too large
+shgn20              rts                       ; return with the number
 
-                    emod
-eom                 equ       *
-                    end
-
+                    emod                      ; module CRC
+eom                 equ       *               ; the end of the module
+                    end                       ; end of the source
