@@ -17,351 +17,389 @@
                     ttl       Show interrupt polling table
 
                     ifp1
-                    use       defsfile
+                    use       defsfile        ; the system definitions
                     endc
 
 rev                 set       $00
 edition             set       3
 
-MaxDEnts            set       32                  max device entries we will display
-MaxPEnts            set       32                  max polling entries we will display
+MaxDEnts            set       32              ; the most device table entries to look at
+MaxPEnts            set       32              ; the most polling table entries to look at
 
-                    mod       emod,name,prgrm+objct,reent+rev,start,endmem
+                    mod       eom,name,prgrm+objct,reent+rev,start,endmem ; module header
 
-                    org       0
-usaver              rmb       2
-narrow              rmb       1
-polcount            rmb       1                   number of polling entries in polling table
-devcount            rmb       1                   number of device entries in device table
-datptr              rmb       2                   pointer to DAT image in system proc descriptor
-notuse              rmb       2
-outptr              rmb       2                   points to next available char in buffer
-counter             rmb       1
-devptr              rmb       2
-tblptr              rmb       2
-dpvars              rmb       9
-rptbuf              rmb       80
-ddevtbl             rmb       2                   copy of D.DevTbl in globals
-dpoltbl             rmb       2                   copy of D.PolTbl in globals
-                    ifgt      Level-1
-poltable            rmb       32*POLSIZ
-devtable            rmb       32*DEVSIZ
-modulep             rmb       256
-syspdesc            rmb       P$Size
+                    org       0               ; the data area
+
+* the data area
+usaver              rmb       2               ; the start of the data area
+narrow              rmb       1               ; not zero when the screen is too narrow for the full headings
+polcount            rmb       1               ; the number of polling table entries to look at
+devcount            rmb       1               ; the number of device table entries to look at
+datptr              rmb       2               ; the address of the system DAT image in syspdesc
+notuse              rmb       2               ; not used
+outptr              rmb       2               ; the next free position in the output line
+counter             rmb       1               ; counts polling entries and also the width of a driver name
+devptr              rmb       2               ; not used
+tblptr              rmb       2               ; not used
+dpvars              rmb       9               ; not used
+rptbuf              rmb       80              ; the output line
+
+* these two must stay together as Level 2 fills them with one copy
+ddevtbl             rmb       2               ; the address of the device table
+dpoltbl             rmb       2               ; the address of the polling table
+                    ifgt      Level-1         ; Level 2 has to copy the system tables into its own memory
+poltable            rmb       32*POLSIZ       ; the copy of the polling table
+devtable            rmb       32*DEVSIZ       ; the copy of the device table
+modulep             rmb       256             ; the start of the driver module being shown
+syspdesc            rmb       P$Size          ; the copy of the system process descriptor
                     endc
-sstack              rmb       200
-endmem              equ       .
+sstack              rmb       200             ; room for the stack
+endmem              equ       .               ; the size of the data area
 
-name                fcs       "irqs"
-                    fcb       edition
+* the module name and edition
+name                fcs       "irqs"          ; the module name
+                    fcb       edition         ; the edition number
 
-PollHdr             fcc       "Polling Table at: "
-PollHdrL            equ       *-PollHdr
-Device              fcc       " Device Table at: "
-DeviceL             equ       *-Device
-NTopline            fcc       " Device    Drvr   IRQ   Flip"
-                    fcb       C$CR
-NToplineL           equ       *-NTopline
-NLine2              fcc       "Port Mem   Name   Vect  Mask Pr"
-                    fcb       C$CR
-NLine2L             equ       *-NLine2
-NLine3              fcc       "---- ----  -----------  ---- --"
-                    fcb       C$CR
-NLine3L             equ       *-NLine3
-Topline             fcc       " Device    Driver  IRQ   Flip     "
-                    fcb       C$CR
-ToplineL            equ       *-Topline
-Line2               fcc       "Port Mem   Name  Vector  &Mask Pty"
-                    fcb       C$CR
-Line2L              equ       *-Line2
-Line3               fcc       "---- ----  ------------  ----- ---"
-crtn                fcb       C$CR
-Line3L              equ       *-Line3
-Init                fcs       /Init/
+* the headings. The narrow set is for screens that cannot hold the
+* third line of the wide set
+PollHdr             fcc       "Polling Table at: " ; comes before the address of the polling table
+PollHdrL            equ       *-PollHdr       ; the length of that text
+Device              fcc       " Device Table at: " ; comes before the address of the device table
+DeviceL             equ       *-Device        ; the length of that text
+NTopline            fcc       " Device    Drvr   IRQ   Flip" ; the first line of the narrow heading
+                    fcb       C$CR            ; end the line
+NToplineL           equ       *-NTopline      ; the length of that line
+NLine2              fcc       "Port Mem   Name   Vect  Mask Pr" ; the second line of the narrow heading
+                    fcb       C$CR            ; end the line
+NLine2L             equ       *-NLine2        ; the length of that line
+NLine3              fcc       "---- ----  -----------  ---- --" ; the third line of the narrow heading
+                    fcb       C$CR            ; end the line
+NLine3L             equ       *-NLine3        ; the length of that line
+Topline             fcc       " Device    Driver  IRQ   Flip     " ; the first line of the wide heading
+                    fcb       C$CR            ; end the line
+ToplineL            equ       *-Topline       ; the length of that line
+Line2               fcc       "Port Mem   Name  Vector  &Mask Pty" ; the second line of the wide heading
+                    fcb       C$CR            ; end the line
+Line2L              equ       *-Line2         ; the length of that line
+Line3               fcc       "---- ----  ------------  ----- ---" ; the third line of the wide heading
+crtn                fcb       C$CR            ; end the line and also used alone as an empty line
+Line3L              equ       *-Line3         ; the length of that line
+Init                fcs       /Init/          ; the name of the system configuration module
 
-start               stu       <usaver             at 0000 in direct page
-* First things first: get Polling Table and Device Table counts in the
-* Init module
-                    lda       #MaxDEnts           get max dev ents
-                    sta       <devcount
-                    lda       #MaxPEnts           get max poll ents
-                    sta       <polcount
-                    clra                          module type/lang byte
-                    leax      Init,pcr            point to name
-                    os9       F$Link              link to it
-                    bcs       errexit             branch if error
-                    ldd       PollCnt,u           get poll count in A, dev count in B
-                    os9       F$UnLink            unlink it
-                    ldu       <usaver
-                    cmpa      <polcount           is actual size greater or equal than our max?
-                    bge       chkdev              branch if so
-                    sta       <polcount
-chkdev              cmpb      <devcount           is actual size greater or equal than our max?
-                    bge       cont                branch if so
-                    stb       <devcount
-cont                clr       <narrow
-                    lda       #$01
-                    ldb       #SS.ScSiz
-                    os9       I$GetStt
-                    bcs       cont2
-                    cmpx      #Line3L+1
-                    bge       cont2
-                    sta       <narrow             we're narrow
-cont2               leax      >crtn,pcr
-                    ldy       #$0001
-                    os9       I$WritLn            write a carriage return
-                    bcs       errexit
-                    leax      >PollHdr,pc
-                    ldy       #PollHdrL
-                    os9       I$Write             write polling table header
-                    bcs       errexit
-                    ifgt      Level-1
-                    lda       #$01                process ID #1 - system process
-                    leax      syspdesc,u          point to buffer
-                    os9       F$GPrDsc            get a copy of it
-                    bcs       errexit
-                    leax      P$DatImg,x          point to DAT image
-                    stx       <datptr             save off pointer for later
+* the program entry. The Init module gives the sizes of the polling
+* and device tables. Use those sizes, but never more than this program
+* has room to copy
+start               stu       <usaver         ; keep the start of the data area for after calls that change U
+                    lda       #MaxDEnts       ; start with the most device entries there is room for
+                    sta       <devcount       ; save that as the device count
+                    lda       #MaxPEnts       ; start with the most polling entries there is room for
+                    sta       <polcount       ; save that as the polling count
+                    clra                      ; any module type will do
+                    leax      Init,pcr        ; point at the module name
+                    os9       F$Link          ; find the Init module
+                    bcs       errexit         ; exit with the error if there is none
+                    ldd       PollCnt,u       ; get the polling count in A and the device count in B
+                    os9       F$UnLink        ; the module is no longer needed
+                    ldu       <usaver         ; point at the data area again
+                    cmpa      <polcount       ; is the polling table as large as the limit
+                    bge       chkdev          ; branch if so to keep the limit
+                    sta       <polcount       ; use the real size
+chkdev              cmpb      <devcount       ; is the device table as large as the limit
+                    bge       ChkWidth        ; branch if so to keep the limit
+                    stb       <devcount       ; use the real size
+
+* choose the narrow headings if the screen is not wide enough for the
+* wide ones. A device that cannot tell its size gets the wide ones
+ChkWidth            clr       <narrow         ; assume a wide screen
+                    lda       #1              ; ask about standard output
+                    ldb       #SS.ScSiz       ; the screen size call
+                    os9       I$GetStt        ; get the number of columns in X
+                    bcs       WriteHdr        ; branch if the device does not know
+                    cmpx      #Line3L+1       ; is there room for the widest line
+                    bge       WriteHdr        ; branch if so
+                    sta       <narrow         ; A is 1 so this selects the narrow headings
+
+* write an empty line and the first heading. A still holds the path
+* number
+WriteHdr            leax      >crtn,pcr       ; point at a carriage return
+                    ldy       #1              ; write one character
+                    os9       I$WritLn        ; write an empty line
+                    bcs       errexit         ; exit with the error if that failed
+                    leax      >PollHdr,pcr    ; point at the first heading
+                    ldy       #PollHdrL       ; the length of the heading
+                    os9       I$Write         ; write the heading
+                    bcs       errexit         ; exit with the error if that failed
+                    ifgt      Level-1         ; Level 2 needs the memory map of the system
+                    lda       #1              ; the system is process 1
+                    leax      syspdesc,u      ; point at the buffer
+                    os9       F$GPrDsc        ; copy the system process descriptor
+                    bcs       errexit         ; exit with the error if that failed
+                    leax      P$DatImg,x      ; point at the memory map in the copy
+                    stx       <datptr         ; save it for the copies from system memory
                     endc
-                    bra       z00C5
-okexit              clrb
-errexit             os9       F$Exit
-z00C5               leay      rptbuf,u
-                    sty       <outptr
-                    ifgt      Level-1
-                    leau      ddevtbl,u
-                    ldd       <datptr             get ptr P$datimg
-                    ldx       #D.DevTbl
-                    ldy       #$0004              include D.Poltbl 4 bytes to copy
-                    os9       F$CpyMem            get the two globals
-                    bcs       errexit
-                    ldu       <usaver             restore u
+                    bra       ShowAddrs       ; go on with the table addresses
+
+okexit              clrb                      ; no error
+errexit             os9       F$Exit          ; end the program
+
+* get the addresses of the two tables from the system globals and show
+* them, each after its heading
+ShowAddrs           leay      rptbuf,u        ; point at the output line
+                    sty       <outptr         ; start with an empty line
+                    ifgt      Level-1         ; Level 2 copies the globals from system memory
+                    leau      ddevtbl,u       ; point at the place for the two addresses
+                    ldd       <datptr         ; the memory map of the system
+                    ldx       #D.DevTbl       ; the first of the two addresses
+                    ldy       #4              ; copy D.DevTbl and D.PolTbl as they are together
+                    os9       F$CpyMem        ; copy the two addresses
+                    bcs       errexit         ; exit with the error if that failed
+                    ldu       <usaver         ; point at the data area again
                     else
-                    ldd       >D.DevTbl
-                    std       <ddevtbl
-                    ldd       >D.PolTbl
-                    std       <dpoltbl
+                    ldd       >D.DevTbl       ; get the device table address
+                    std       <ddevtbl        ; save it
+                    ldd       >D.PolTbl       ; get the polling table address
+                    std       <dpoltbl        ; save it
                     endc
-                    ldd       <dpoltbl
-                    lbsr      OutHex              cnvrt 4 dgts of poll tbl addr
-                    lbsr      z01B1               output poll tbl address in ASCII
-* troubleshooting printout
-                    leax      >Device,pcr
-                    ldy       #DeviceL
-                    lda       #1
-                    os9       I$Write
-                    leax      rptbuf,u
-                    stx       <outptr
-                    ldd       <ddevtbl
-                    lbsr      OutHex
-                    lbsr      z01B1
-* to here
-                    lda       #1
-                    leax      >crtn,pcr           stick another \n on it
-                    ldy       #$0001
-                    os9       I$WritLn
-                    bcs       errexit
-                    leax      >Topline,pcr
-                    ldy       #ToplineL
-                    tst       <narrow
-                    beq       branch1
-                    leax      >NTopline,pcr
-                    ldy       #NToplineL
-branch1             os9       I$WritLn
-                    bcs       errexit
-                    leax      >Line2,pcr
-                    ldy       #Line2L
-                    tst       <narrow
-                    beq       branch2
-                    leax      >NLine2,pcr
-                    ldy       #NLine2L
-branch2             os9       I$WritLn
-                    bcs       errexit
-                    leax      >Line3,pcr
-                    ldy       #Line3L
-                    tst       <narrow
-                    beq       branch3
-                    leax      >NLine3,pcr
-                    ldy       #NLine3L
-branch3             os9       I$WritLn
-                    lbcs      errexit
-                    ifgt      Level-1
-* Copy polling table
-                    lda       <polcount
-                    ldb       #POLSIZ
-                    mul
-                    tfr       d,y
-                    ldx       <dpoltbl
-                    ldd       <datptr
-                    leau      poltable,u
-                    os9       F$CpyMem
-                    ldu       <usaver
-                    lbcs      errexit
-* Copy device table
-                    lda       <devcount
-                    ldb       #DEVSIZ
-                    mul
-                    tfr       d,y
-                    ldx       <ddevtbl
-                    ldd       <datptr
-                    leau      devtable,u
-                    os9       F$CpyMem
-                    ldu       <usaver
-                    lbcs      errexit
+                    ldd       <dpoltbl        ; get the polling table address
+                    lbsr      OutHex          ; add it to the line in hexadecimal
+                    lbsr      WriteReport     ; write the line
+                    leax      >Device,pcr     ; point at the second heading
+                    ldy       #DeviceL        ; the length of the heading
+                    lda       #1              ; write to standard output
+                    os9       I$Write         ; write the heading
+                    leax      rptbuf,u        ; point at the output line
+                    stx       <outptr         ; start again with an empty line
+                    ldd       <ddevtbl        ; get the device table address
+                    lbsr      OutHex          ; add it to the line in hexadecimal
+                    lbsr      WriteReport     ; write the line
+                    lda       #1              ; write to standard output
+                    leax      >crtn,pcr       ; point at a carriage return
+                    ldy       #1              ; write one character
+                    os9       I$WritLn        ; write an empty line
+                    bcs       errexit         ; exit with the error if that failed
+
+* write the three heading lines, wide or narrow
+                    leax      >Topline,pcr    ; point at the wide first line
+                    ldy       #ToplineL       ; its length
+                    tst       <narrow         ; is the screen narrow
+                    beq       WriteTopline    ; branch if not
+                    leax      >NTopline,pcr   ; point at the narrow first line
+                    ldy       #NToplineL      ; its length
+WriteTopline        os9       I$WritLn        ; write the first line
+                    bcs       errexit         ; exit with the error if that failed
+                    leax      >Line2,pcr      ; point at the wide second line
+                    ldy       #Line2L         ; its length
+                    tst       <narrow         ; is the screen narrow
+                    beq       WriteLine2      ; branch if not
+                    leax      >NLine2,pcr     ; point at the narrow second line
+                    ldy       #NLine2L        ; its length
+WriteLine2          os9       I$WritLn        ; write the second line
+                    bcs       errexit         ; exit with the error if that failed
+                    leax      >Line3,pcr      ; point at the wide third line
+                    ldy       #Line3L         ; its length
+                    tst       <narrow         ; is the screen narrow
+                    beq       WriteLine3      ; branch if not
+                    leax      >NLine3,pcr     ; point at the narrow third line
+                    ldy       #NLine3L        ; its length
+WriteLine3          os9       I$WritLn        ; write the third line
+                    lbcs      errexit         ; exit with the error if that failed
+                    ifgt      Level-1         ; Level 2 works on copies of the tables
+
+* copy the polling table from system memory
+                    lda       <polcount       ; the number of polling entries
+                    ldb       #POLSIZ         ; the size of one entry
+                    mul                       ; the size of the table
+                    tfr       d,y             ; the number of bytes to copy
+                    ldx       <dpoltbl        ; the address in system memory
+                    ldd       <datptr         ; the memory map of the system
+                    leau      poltable,u      ; point at the place for the copy
+                    os9       F$CpyMem        ; copy the polling table
+                    ldu       <usaver         ; point at the data area again
+                    lbcs      errexit         ; exit with the error if that failed
+
+* copy the device table from system memory
+                    lda       <devcount       ; the number of device entries
+                    ldb       #DEVSIZ         ; the size of one entry
+                    mul                       ; the size of the table
+                    tfr       d,y             ; the number of bytes to copy
+                    ldx       <ddevtbl        ; the address in system memory
+                    ldd       <datptr         ; the memory map of the system
+                    leau      devtable,u      ; point at the place for the copy
+                    os9       F$CpyMem        ; copy the device table
+                    ldu       <usaver         ; point at the data area again
+                    lbcs      errexit         ; exit with the error if that failed
                     endc
 
-* Go through IRQ polling table until we find a non-empty slot or the end
-                    ldb       <polcount           get polling count
-                    stb       <counter            save off in our counter variable
-                    ifgt      Level-1
-                    leax      poltable,u          point X to polling table we copied
+* show every polling table entry that is in use. An entry with no
+* static storage address is empty. OutDriver uses counter as well and
+* leaves it at 8, or 7 on a narrow screen. So after an entry with a
+* known driver the loop looks at seven or six more entries, whatever
+* the size of the table
+                    ldb       <polcount       ; the number of entries to look at
+                    stb       <counter        ; count them down here
+                    ifgt      Level-1         ; Level 2 reads its copy of the table
+                    leax      poltable,u      ; point at the first entry of the copy
                     else
-                    ldx       <dpoltbl
+                    ldx       <dpoltbl        ; point at the first entry
                     endc
-z0165               ldd       Q$STAT,x            get static pointer
-                    beq       z016B               branch if empty
-                    bsr       ShowIRQ             else process it
-z016B               dec       <counter            decrement couunter
-                    lbeq      okexit              exit if end
-                    leax      POLSIZ,x            else advance X
-                    bra       z0165               and get some more
+PollLoop            ldd       Q$STAT,x        ; get the static storage address
+                    beq       NextPoll        ; branch if the entry is empty
+                    bsr       ShowIRQ         ; show the entry
+NextPoll            dec       <counter        ; one entry fewer to go
+                    lbeq      okexit          ; finish if that was the last
+                    leax      POLSIZ,x        ; step to the next entry
+                    bra       PollLoop        ; look at it
 
-* Here we process the IRQ polling entry at X
-ShowIRQ             leay      rptbuf,u
-                    sty       <outptr             reset output buffer pointer
-                    ldd       Q$POLL,x
-                    lbsr      OutHex              convert 2 bytes port addr->ascii
-                    ldd       Q$STAT,x
-                    lbsr      OutHex              convert 2 bytes memsiz->ascii
-                    lbsr      OutSpace            extra space in line
-                    bsr       z01CA               now do name
-                    ldd       Q$SERV,x            get irq vector
-                    lbsr      OutHex              convert it to ascii
-                    lbsr      OutSpace            extra space
-                    lda       Q$FLIP,x            get flip
-                    lbsr      z0247               convert 1 byte
-                    tst       <narrow
-                    bne       branch4
-                    lbsr      OutSpace            space
-branch4             lda       Q$MASK,x            get mask
-                    lbsr      z0241               convert 1 byte + space
-                    tst       <narrow
-                    bne       branch5
-                    lbsr      OutSpace            extra space
-branch5             lda       Q$PRTY,x            get priority byte
-                    lbsr      z0247               convert 1 byte
-z01B1               pshs      x
-                    ldx       <outptr
-                    lda       #C$CR               terminate this line
-                    sta       ,x
-                    leax      rptbuf,u            ptr to outbuff
-                    ldy       #80                 max 80 chars
-                    lda       #$01                stdout
-                    os9       I$WritLn
-                    lbcs      errexit
-                    puls      x,pc
+* show the polling table entry at X as one line: the port address, the
+* static storage address, the driver name, the service routine
+* address, the flip byte, the mask byte and the priority. Falls into
+* WriteReport and returns with X unchanged
+ShowIRQ             leay      rptbuf,u        ; point at the output line
+                    sty       <outptr         ; start with an empty line
+                    ldd       Q$POLL,x        ; get the address of the status port
+                    lbsr      OutHex          ; add it to the line
+                    ldd       Q$STAT,x        ; get the static storage address
+                    lbsr      OutHex          ; add it to the line
+                    lbsr      OutSpace        ; leave a wider gap before the name
+                    bsr       OutDriver       ; add the name of the driver
+                    ldd       Q$SERV,x        ; get the address of the service routine
+                    lbsr      OutHex          ; add it to the line
+                    lbsr      OutSpace        ; leave a wider gap
+                    lda       Q$FLIP,x        ; get the flip byte
+                    lbsr      OutByte         ; add it to the line
+                    tst       <narrow         ; is the screen narrow
+                    bne       ShowMask        ; branch if so to save the space
+                    lbsr      OutSpace        ; leave a gap before the mask
+ShowMask            lda       Q$MASK,x        ; get the mask byte
+                    lbsr      OutByteSpace    ; add it to the line with a space
+                    tst       <narrow         ; is the screen narrow
+                    bne       ShowPrty        ; branch if so to save the space
+                    lbsr      OutSpace        ; leave a wider gap
+ShowPrty            lda       Q$PRTY,x        ; get the priority
+                    lbsr      OutByte         ; add it to the line
 
-z01CA               pshs      x                   on entry, x points to which poltbl entry to display
-                    ldb       <devcount
-                    pshs      b
-* now we make an assumption that data
-* areas for the same driver will be
-* in the same page of memory, so compare
-* only the high bytes of the address
-                    ldb       Q$STAT,x            get irq dat addr
-                    ifgt      Level-1
-                    leax      devtable,u          devtbl buffer
+* end the output line with a carriage return and write it. Keeps X
+WriteReport         pshs      x               ; save the polling table entry
+                    ldx       <outptr         ; the end of the line
+                    lda       #C$CR           ; a carriage return
+                    sta       ,x              ; end the line
+                    leax      rptbuf,u        ; point at the start of the line
+                    ldy       #80             ; the most that can be written
+                    lda       #1              ; write to standard output
+                    os9       I$WritLn        ; write the line
+                    lbcs      errexit         ; exit with the error if that failed
+                    puls      x,pc            ; return to the caller
+
+* add the driver name for the polling table entry at X. The device
+* table is searched for a device whose static storage starts in the
+* same page of memory, which is enough because storage is given out in
+* whole pages. If there is none the name from the line before is left
+* in place, as the entry is likely to be a second one of the same
+* driver
+OutDriver           pshs      x               ; save the polling table entry
+                    ldb       <devcount       ; the number of devices to look at
+                    pshs      b               ; count them down on the stack
+                    ldb       Q$STAT,x        ; get the page of the static storage
+                    ifgt      Level-1         ; Level 2 reads its copy of the table
+                    leax      devtable,u      ; point at the first device of the copy
                     else
-                    ldx       <ddevtbl
+                    ldx       <ddevtbl        ; point at the first device
                     endc
-z01D6               cmpb      V$STAT,x
-                    beq       Match               if match, found device
-                    leax      DEVSIZ,x            else inc to next tbl entry
-                    dec       ,s                  and decrement coounter
-                    bne       z01D6               continue if more
-                    leas      $01,s               get rid of stack data
-                    ldy       <outptr
-                    leay      8,y                 this leaves name visible
-                    sty       <outptr             until new one found
-                    puls      x,pc
+FindDevLoop         cmpb      V$STAT,x        ; is the storage of this device in the same page
+                    beq       Match           ; branch if so as this is the driver
+                    leax      DEVSIZ,x        ; step to the next device
+                    dec       ,s              ; one device fewer to go
+                    bne       FindDevLoop     ; loop until all have been looked at
+                    leas      1,s             ; drop the count
+                    ldy       <outptr         ; the place for the name
+                    leay      8,y             ; step over the name left by the line before
+                    sty       <outptr         ; go on after it
+                    puls      x,pc            ; return to the caller
 
-z01E9               ldy       <outptr
-                    ldb       #08
-                    lda       #C$SPAC             a space
-z01EA               sta       ,y+
-                    decb
-                    bne       z01EA
-                    sty       <outptr
-                    rts
+* the device has no driver module, so leave the name empty. The entry
+* pushed by OutDriver is still on the stack here, so the rts goes to
+* the wrong place
+BlankName           ldy       <outptr         ; the place for the name
+                    ldb       #8              ; the width of a name
+                    lda       #C$SPAC         ; a space
+BlankLoop           sta       ,y+             ; add a space
+                    decb                      ; one space fewer to go
+                    bne       BlankLoop       ; loop until the name is filled
+                    sty       <outptr         ; go on after it
+                    rts                       ; return to the caller
 
-Match               puls      b                   fix stack
-                    ldx       V$DRIV,x            get driver module pointer
-                    beq       z01E9               branch if none
-                    ifgt      Level-1
-                    pshs      u
-                    leau      modulep,u
-                    ldd       <datptr
-* hopefully the driver name is in the 1st 256 bytes
-                    ldy       #256
-                    os9       F$CpyMem
-                    puls      u
-                    lbcs      errexit
-                    leax      modulep,u
+* the device is found. Get the name of its driver from the module
+* header, and show it cut or filled up to seven characters and a
+* space, or six and a space on a narrow screen
+Match               puls      b               ; drop the device count
+                    ldx       V$DRIV,x        ; get the address of the driver module
+                    beq       BlankName       ; branch if there is none
+                    ifgt      Level-1         ; Level 2 copies the start of the driver module
+                    pshs      u               ; save the start of the data area
+                    leau      modulep,u       ; point at the place for the copy
+                    ldd       <datptr         ; the memory map of the system
+                    ldy       #256            ; hope that the name is in the first 256 bytes
+                    os9       F$CpyMem        ; copy the start of the module
+                    puls      u               ; point at the data area again
+                    lbcs      errexit         ; exit with the error if that failed
+                    leax      modulep,u       ; point at the copy
                     endc
-                    ldd       M$Name,x
-                    leax      d,x
-                    lda       #8
-                    tst       <narrow
-                    beq       storeit
-                    lda       #7
-storeit             sta       <counter
-                    clrb
-                    bra       z0220
-z021D               bsr       z025B
-z0220               incb
-                    cmpb      <counter
-                    bcc       z0232
-                    lda       ,x+
-                    bpl       z021D
-                    anda      #$7F
-                    bsr       z025B
-                    cmpb      <counter
-                    bcc       z023A
-z0232               bsr       OutSpace
-                    incb
-                    cmpb      <counter
-                    bcs       z0232
-z023A               puls      x,pc
+                    ldd       M$Name,x        ; get the offset of the name
+                    leax      d,x             ; point at the name
+                    lda       #8              ; the width on a wide screen
+                    tst       <narrow         ; is the screen narrow
+                    beq       storeit         ; branch if not
+                    lda       #7              ; the width on a narrow screen
+storeit             sta       <counter        ; save the width
+                    clrb                      ; no characters so far
+                    bra       NameLoop        ; start with the first character
 
-* HexCvt
-* Entry:
-*   D = number to convert to hex
-*   X = pointer to buffer where hex string is stored
-* Exit
-OutHex              pshs      b                   convert to ascii
-                    bsr       z0247               make 2 digits
-                    puls      a
-z0241               bsr       z0247               make 2 more
-OutSpace            lda       #C$SPAC
-                    bra       z025B
-z0247               tfr       a,b
-                    lsra
-                    lsra
-                    lsra
-                    lsra
-                    bsr       z0251
-                    tfr       b,a
-z0251               anda      #$0F
-                    cmpa      #$0A
-                    bcs       z0259
-                    adda      #$07
-z0259               adda      #$30
-z025B               pshs      x
-                    ldx       <outptr             get outbuf ptr
-                    sta       ,x+
-                    stx       <outptr
-                    puls      pc,x
+OutNameChar         bsr       OutChar         ; add the character to the line
+NameLoop            incb                      ; count the character
+                    cmpb      <counter        ; is there room for it and a space
+                    bcc       PadLoop         ; branch if not to cut the name here
+                    lda       ,x+             ; get the next character of the name
+                    bpl       OutNameChar     ; branch if it is not the last
+                    anda      #$7F            ; take off the end mark
+                    bsr       OutChar         ; add the last character to the line
+                    cmpb      <counter        ; is the name filled up already
+                    bcc       NameDone        ; branch if so
+PadLoop             bsr       OutSpace        ; add a space
+                    incb                      ; count the space
+                    cmpb      <counter        ; is the name filled up
+                    bcs       PadLoop         ; loop until it is
+NameDone            puls      x,pc            ; return to the caller
 
-                    emod
-emod                equ       *
-                    end
+* add numbers and characters to the output line. OutHex adds D as four
+* digits and a space, OutByteSpace adds A as two digits and a space,
+* OutByte adds A as two digits, OutDigit adds the low half of A as one
+* digit and OutChar adds the character in A. Each one falls into the
+* next where that saves code. X is kept
+OutHex              pshs      b               ; save the low byte
+                    bsr       OutByte         ; add the high byte
+                    puls      a               ; get the low byte
+OutByteSpace        bsr       OutByte         ; add the two digits
+OutSpace            lda       #C$SPAC         ; a space
+                    bra       OutChar         ; add it and return
+
+OutByte             tfr       a,b             ; save the byte
+                    lsra                      ; move the high half down
+                    lsra                      ; two places
+                    lsra                      ; three places
+                    lsra                      ; all four places
+                    bsr       OutDigit        ; add the first digit
+                    tfr       b,a             ; get the byte again for the second digit
+OutDigit            anda      #$0F            ; keep one digit
+                    cmpa      #10             ; is it a decimal digit
+                    bcs       MakeAscii       ; branch if so
+                    adda      #7              ; step over the characters between 9 and A
+MakeAscii           adda      #'0             ; make it a character
+OutChar             pshs      x               ; save X for the caller
+                    ldx       <outptr         ; the next free position in the line
+                    sta       ,x+             ; add the character
+                    stx       <outptr         ; move the position on
+                    puls      pc,x            ; return to the caller
+
+                    emod                      ; module CRC
+eom                 equ       *               ; the end of the module
+                    end                       ; end of the source
