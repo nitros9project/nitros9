@@ -141,420 +141,353 @@
                     ttl       Line processing utility
 
                     ifp1
-                    use       defsfile
+                    use       defsfile        ; the system definitions
                     endc
 
-                    mod       Size,Name,Prgrm+Objct,ReEnt+1,Start,Finish
+                    mod       Size,Name,Prgrm+Objct,ReEnt+1,Start,Finish ; module header
 
-Name                fcs       /bawk/
-Ed                  fcb       3                   Edition #3
+Name                fcs       /bawk/          ; module name
+Ed                  fcb       3               ; edition number
 
-Anchor              rmb       1
-Path                rmb       1
-IncFlag             rmb       1                   Inclusion Flag
-FileFlag            rmb       1                   Show File Flag
-ForkFlag            rmb       1                   Fork Shell Flag
-FEFlag              rmb       1                   Fork Shell and Echo Flag
-Delim               rmb       1                   Delimiter storage
-FileBuff            rmb       60                  Filename buffer
-Format              rmb       250                 Format buffer
-Line                rmb       250                 Line buffer
-ExpLine             rmb       4096                Expanded line buffer
-Stack               rmb       200
-Params              rmb       200
-Finish              equ       .
+Anchor              rmb       1               ; the column to start each line at or zero for the first
+Path                rmb       1               ; the path to the current input file
+IncFlag             rmb       1               ; nonzero to print lines that lack a field
+FileFlag            rmb       1               ; nonzero to print the name of each file
+ForkFlag            rmb       1               ; nonzero to run each line in a shell without printing it
+FEFlag              rmb       1               ; nonzero to run each line in a shell and print it too
+Delim               rmb       1               ; a second character that separates fields besides the space
+FileBuff            rmb       60              ; the name of the current file
+Format              rmb       250             ; the format string
+Line                rmb       250             ; the line of input
+ExpLine             rmb       4096            ; the line of output
+Stack               rmb       200             ; room for the stack
+Params              rmb       200             ; room for the parameters
+Finish              equ       .               ; the size of the data area
 
+HelpMess            fcc       /Usage:  BAWK [-d? -i -l -a# -f -F] "format_string" [file] [...]/ ; the options
+                    fcb       C$CR            ; end of the message
 
-HelpMess            fcc       /Usage:  BAWK [-d? -i -l -a# -f -F] "format_string" [file] [...]/
-                    fcb       C$CR
+Shell               fcc       "Shell"         ; the program that runs the lines
+                    fcb       C$CR            ; end of the name
 
-Shell               fcc       "Shell"
-                    fcb       C$CR
+FileHead            fdb       C$LF,C$CR       ; start on a new line though this sends each code after a zero byte
+                    fcc       "*** File: "    ; goes before the file name
+FileHLen            equ       *-FileHead      ; the length of the text before the name
 
-FileHead            fdb       C$LF,C$CR
-                    fcc       "*** File: "
-FileHLen            equ       *-FileHead
+* convert a decimal number to a byte, which wraps round above 255
+* entry: X = the first digit
+* exit: B = the number, or 0 if there is no digit
+*       X = the character after the last digit
+Str2Byte            clrb                      ; start from zero
+cnvloop             lda       ,x+             ; get the next character
+                    cmpa      #'9             ; is it above 9
+                    bhi       cnvdone         ; branch if so as the number is over
+                    suba      #'0             ; make it a digit
+                    blo       cnvdone         ; branch if it was below 0 as the number is over
+                    pshs      a               ; save the digit
+                    lda       #10             ; each digit so far is worth ten times more
+                    mul                       ; multiply the number so far by it
+                    addb      ,s+             ; add the digit
+                    bra       cnvloop         ; go back for the next one
 
-****************************************
-* Subroutines
+cnvdone             leax      -1,x            ; step back to the character that ended the number
+                    rts                       ; return with the number in B
 
-****************************************
-* Str2Byte - Converts an ASCII string to a single byte
-*
-* Entry: X - Address of first char in string
-*
-* Exit:  B - Converted byte
-*        X - Last number in string + 1
-*
+* copy a file name to FileBuff
+* entry: X = the name, which ends with a space or carriage return
+* exit: X is kept
+SaveFile            pshs      x               ; save the start of the name
+                    leay      FileBuff,u      ; point at the buffer
+SaveF2              lda       ,x+             ; get the next character
+                    cmpa      #C$SPAC         ; is it the end of the name
+                    bne       SaveF3          ; branch if not
+                    lda       #C$CR           ; end the copy with a carriage return
+SaveF3              sta       ,y+             ; store the character
+                    cmpa      #C$CR           ; was that the end
+                    bne       SaveF2          ; loop back if not
+                    puls      x               ; go back to the start of the name
+                    rts                       ; return
 
-Str2Byte            clrb
-cnvloop             lda       ,x+
-                    cmpa      #'9
-                    bhi       cnvdone
-                    suba      #'0
-                    blo       cnvdone
-                    pshs      a
-                    lda       #10
-                    mul
-                    addb      ,s+
-                    bra       cnvloop
-cnvdone             leax      -1,x
-                    rts
+* move to the column that lines start at
+* entry: X = the line
+* exit: X = the character in that column, or the carriage return if the line is
+*       shorter than that, and B is kept
+AncLine             pshs      b               ; save the field number
+                    tst       Anchor          ; is there a column to start at
+                    beq       Return          ; branch if not to start at the first
+AncLoop             ldb       Anchor          ; get the column
+Anc2                lda       ,x+             ; get the next character
+                    cmpa      #C$CR           ; is it the end of the line
+                    beq       BackUp          ; branch if so as the line is too short
+                    decb                      ; one column less to go
+                    bne       Anc2            ; loop back until the column is reached
+BackUp              leax      -1,x            ; step back to the character just read
+Return              puls      b               ; restore the field number
+                    rts                       ; return
 
-****************************************
-* Saves filename in buffer and print it
-*
-* Entry: X - Address where filename is
-*
-* Exit:  None.  File is stored in FileBuff
-*
+* print the name of the file, with a heading, to standard output. X is kept
+PrnFile             pshs      x               ; save the command line pointer
+                    leax      FileHead,pcr    ; point at the text before the name
+                    lda       #1              ; standard output
+                    ldy       #FileHLen       ; all of it
+                    os9       I$Write         ; write it as it is
+                    lbcs      Error           ; exit if that failed
+                    leax      FileBuff,u      ; point at the file name
+                    lda       #1              ; standard output
+                    ldy       #Format-FileBuff ; no more than the buffer holds
+                    os9       I$WritLn        ; write the name
+                    lbcs      Error           ; exit if that failed
+                    puls      x               ; restore the command line pointer
+                    rts                       ; return
 
-SaveFile            pshs      x
-                    leay      FileBuff,u
-SaveF2              lda       ,x+
-                    cmpa      #C$SPAC
-                    bne       SaveF3
-                    lda       #C$CR
-SaveF3              sta       ,y+
-                    cmpa      #C$CR
-                    bne       SaveF2
-                    puls      x
-                    rts
+* skip spaces
+* entry: X = the text
+* exit: X = the first character that is not a space, and A is kept
+EatSpace            pshs      a               ; save the A of the caller
+Eat2                lda       ,x+             ; get the next character
+                    cmpa      #C$SPAC         ; is it a space
+                    beq       Eat2            ; skip it if so
+                    leax      -1,x            ; step back to the character that is not a space
+                    puls      a               ; restore A
+                    rts                       ; return
 
-****************************************
-* Sets the anchor
-*
-* Entry: X - Address of line
-*
-* Exit:  X - Points to the EOLN char at the
-*            end of the line
-*
+* the start of the program
+Start               decb                      ; is there only a carriage return
+                    lbeq      Help            ; show the help if so
 
-AncLine             pshs      b                   save counter
-                    tst       Anchor              Anchor to a column other than 1 or 0?
-                    beq       Return              Nope, process at first column
-AncLoop             ldb       Anchor              else move X to anchor point
-Anc2                lda       ,x+
-                    cmpa      #C$CR
-                    beq       BackUp
-                    decb
-                    bne       Anc2
-BackUp              leax      -1,x
-Return              puls      b
-                    rts
+                    clr       Path            ; read standard input unless a file is named
+                    clr       IncFlag         ; skip lines that lack a field
+                    clr       FileFlag        ; do not print file names
+                    clr       Anchor          ; start at the first column
+                    clr       FEFlag          ; do not run and print the lines
+                    clr       ForkFlag        ; do not run the lines
+                    lda       #C$SPAC         ; the space is a separator anyway
+                    sta       Delim           ; so there is no second one yet
 
-****************************************
-* Prints filename to StdOut
-*
-* Entry:  None
-*
-* Exit:   None
-*
-* Prints a file header to StdOut along with
-* the filename.
-*
+* read the command line
+Parse               bsr       EatSpace        ; skip any spaces
+                    lda       ,x+             ; get the next character
+                    cmpa      #C$CR           ; is it the end of the line
+                    beq       Help            ; show the help if so as there is no format string
+                    cmpa      #'-             ; is it an option
+                    bne       IsItQ           ; branch if not
+* an option
+                    lda       ,x+             ; get the option letter
+                    cmpa      #'a             ; is it the column to start at
+                    bne       IsItF           ; branch if not
+                    lbsr      Str2Byte        ; get the column number
+                    stb       Anchor          ; save it
+                    bra       Parse           ; look for another option
 
-PrnFile             pshs      x
-                    leax      FileHead,pcr
-                    lda       #1
-                    ldy       #FileHLen
-                    os9       I$Write
-                    lbcs      Error
-                    leax      FileBuff,u
-                    lda       #1
-                    ldy       #60
-                    os9       I$WritLn
-                    lbcs      Error
-                    puls      x
-                    rts
+IsItF               cmpa      #'f             ; is it to run the lines
+                    bne       IsItUpF         ; branch if not
+                    lda       #$ff            ; any nonzero value will do
+                    sta       ForkFlag        ; run each line
+                    bra       Parse           ; look for another option
 
-****************************************
-* Strips leading spaces
-*
-* Entry: X - Address of line
-*
-* Exit:  X - Points to first non-space character
+IsItUpF             cmpa      #'F             ; is it to run and print the lines
+                    bne       IsItL           ; branch if not
+                    lda       #$ff            ; any nonzero value will do
+                    sta       FEFlag          ; run and print each line
+                    bra       Parse           ; look for another option
 
-EatSpace            pshs      a
-Eat2                lda       ,x+
-                    cmpa      #C$SPAC
-                    beq       Eat2
-                    leax      -1,x
-                    puls      a
-                    rts
+IsItL               cmpa      #'l             ; is it to print the file names
+                    bne       IsItI           ; branch if not
+                    lda       #$FF            ; any nonzero value will do
+                    sta       FileFlag        ; print the name of each file
+                    bra       Parse           ; look for another option
 
-****************************************
-* Entry of program
+IsItI               cmpa      #'i             ; is it to keep lines that lack a field
+                    bne       IsItD           ; branch if not
+                    lda       #$ff            ; any nonzero value will do
+                    sta       IncFlag         ; print every line
+                    bra       Parse           ; look for another option
 
-Start               decb                          any params?
-                    lbeq      Help                nope, exit w/ error
+IsItD               cmpa      #'d             ; is it the separator
+                    bne       Help            ; show the help if not as there are no other options
+                    lda       ,x+             ; get the character after the letter
+                    sta       Delim           ; make it the second separator
+                    bra       Parse           ; look for another option
 
-                    clr       Path                assume stdin upon entry
-                    clr       IncFlag             Clear (OFF) inclusion flag
-                    clr       FileFlag            Clear printing of filenames
-                    clr       Anchor              Anchor to first column
-                    clr       FEFlag              Clear Fork/Echo flag
-                    clr       ForkFlag            Clear Fork flag
-                    lda       #C$SPAC             put space as extra delimiter
-                    sta       Delim
+* anything else must be the format string
+IsItQ               cmpa      #'"             ; does the format string start here
+                    bne       Help            ; show the help if not
 
-****************************************
-* Command line parsing is done here
+* save the format string
+SaveFmat            leay      Format,u        ; point at the buffer for it
+SaveFmt2            lda       ,x+             ; get the next character
+                    cmpa      #C$CR           ; is it the end of the line
+                    beq       Help            ; show the help if so as the closing quote is missing
+                    cmpa      #'"             ; is it the closing quote
+                    bne       SaveFmt3        ; branch if not
+                    lda       #C$CR           ; end the copy with a carriage return
+                    sta       ,y              ; store it
+                    bra       ChkFile         ; look for a file name
 
-Parse               bsr       EatSpace
-                    lda       ,x+
-                    cmpa      #C$CR
-                    beq       Help
-                    cmpa      #'-
-                    bne       IsItQ
-* Dash options parsed here
-                    lda       ,x+                 load A with char
-                    cmpa      #'a                 is it the anchor option?
-                    bne       IsItF
-                    lbsr      Str2Byte
-                    stb       Anchor
-                    bra       Parse
-IsItF               cmpa      #'f
-                    bne       IsItUpF
-                    lda       #$ff
-                    sta       ForkFlag
-                    bra       Parse
-IsItUpF             cmpa      #'F
-                    bne       IsItL
-                    lda       #$ff
-                    sta       FEFlag
-                    bra       Parse
-IsItL               cmpa      #'l
-                    bne       IsItI
-                    lda       #$FF
-                    sta       FileFlag
-                    bra       Parse
-IsItI               cmpa      #'i                 is it the inclusion option?
-                    bne       IsItD
-                    lda       #$ff                set Inclusion Flag
-                    sta       IncFlag
-                    bra       Parse
-IsItD               cmpa      #'d                 delimiter?
-                    bne       Help                bad option -- error out
-                    lda       ,x+                 else load character after the 'D'
-                    sta       Delim               save it...
-                    bra       Parse               then go back to parsing the line
-* Format String detected here
-IsItQ               cmpa      #'"                 Is it a '"' format string?
-                    bne       Help                nope, must be an error
+SaveFmt3            sta       ,y+             ; store the character
+                    bra       SaveFmt2        ; go back for the next one
 
-* Save the format string
-SaveFmat            leay      Format,u
-SaveFmt2            lda       ,x+                 Point to char after first '"'
-                    cmpa      #C$CR
-                    beq       Help
-                    cmpa      #'"                 is it the second '"'?
-                    bne       SaveFmt3            no, save char
-                    lda       #C$CR
-                    sta       ,y
-                    bra       ChkFile
-SaveFmt3            sta       ,y+                 else save char
-                    bra       SaveFmt2
-ChkFile             lbsr      EatSpace            Check after last '"' for a filename
-                    lda       ,x
-                    cmpa      #C$CR               if no filename, execute from StdIn
-                    beq       MainLine
-                    bra       OpenFile
+ChkFile             lbsr      EatSpace        ; skip the spaces after the quote
+                    lda       ,x              ; get the next character
+                    cmpa      #C$CR           ; is there a file name
+                    beq       MainLine        ; branch if not to read standard input
+                    bra       OpenFile        ; open the first file
 
-****************************************
-* Help Routine
-*
+* show the help
+Help                leax      HelpMess,pcr    ; point at the help
+                    lda       #2              ; standard error
+                    os9       I$WritLn        ; print it
+                    bra       Done            ; exit with no error
 
-Help                leax      HelpMess,pcr        Show Help message
-                    lda       #2
-                    os9       I$WritLn
-                    bra       Done
+* a read failed, which may only be the end of the file
+EOF                 cmpb      #E$EOF          ; is it the end of the file
+                    bne       Error           ; exit with the error if not
+                    lda       Path            ; get the path to the file
+                    os9       I$Close         ; close it
+                    puls      x               ; get back the command line pointer
+                    tst       Path            ; was it standard input
+                    beq       Done            ; branch if so as that is all there is
+                    bra       FilePrs         ; look for another file
 
-****************************************
-* Check for EOF
-*
+* exit
+Done                clrb                      ; no error
+Error               os9       F$Exit          ; exit with the status in B
 
-EOF                 cmpb      #E$EOF
-                    bne       Error
-                    lda       Path
-                    os9       I$Close             Close path
-                    puls      x                   and restore the cmd line pointer
-                    tst       Path
-                    beq       Done
-                    bra       FilePrs
+* open the next file on the command line
+FilePrs             lbsr      EatSpace        ; skip any spaces
+                    lda       ,x              ; get the next character
+                    cmpa      #C$CR           ; is it the end of the line
+                    beq       Done            ; branch if so as there are no more files
 
-****************************************
-* Exit Here
-*
+OpenFile            lbsr      SaveFile        ; save the name in case it is to be printed
+                    lda       #READ.          ; open it to read
+                    os9       I$Open          ; open the file
+                    bcs       Error           ; exit if that failed
+                    sta       Path            ; save the path
+                    tst       FileFlag        ; is its name to be printed
+                    beq       MainLine        ; branch if not
+                    lbsr      PrnFile         ; print it
 
-Done                clrb
-Error               os9       F$Exit
+* read each line, build the output line from the format string, and print or
+* run the result
+MainLine            pshs      x               ; save the command line pointer until the end of the file
 
+* read a line
+ReadLine            lda       Path            ; get the path to the file
+                    ldy       #ExpLine-Line   ; as many characters as the buffer holds
+                    leax      Line,u          ; point at the line buffer
+                    os9       I$ReadLn        ; read the next line
+                    bcs       EOF             ; branch if there is none
 
-****************************************
-* BAWK goes here if files are on the cmd line
-*
+* build the output line
+ProcLine            leax      Format,u        ; point at the format string
+                    leay      ExpLine,u       ; point at the output line
 
-FilePrs             lbsr      EatSpace            eat spaces
-                    lda       ,x                  check char
-                    cmpa      #C$CR               if CR,
-                    beq       Done
+ParseFmt            lda       ,x+             ; get the next character of the format
+                    cmpa      #'$             ; is it the start of a field number
+                    beq       FieldPar        ; branch if so
+PFmt2               sta       ,y+             ; add it to the output line
+                    cmpa      #C$CR           ; was that the end of the format
+                    bne       ParseFmt        ; loop back if not
+                    tst       ForkFlag        ; is the line only to be run
+                    bne       PFmt3           ; branch if so
+                    bsr       Print           ; print it
+                    tst       FEFlag          ; is it to be run as well
+                    beq       ReadLine        ; branch if not to do the next line
+PFmt3               lbsr      Fork            ; run it in a shell
+                    bra       ReadLine        ; do the next line
 
-OpenFile            lbsr      SaveFile
-                    lda       #READ.              else assume a file name
-                    os9       I$Open              and try to open it
-                    bcs       Error
-                    sta       Path
-                    tst       FileFlag
-                    beq       MainLine
-                    lbsr      PrnFile
+FieldPar            lda       ,x+             ; get the character after the dollar sign
+                    cmpa      #'$             ; is it another dollar sign
+                    beq       PFmt2           ; branch if so to add just one
+                    leax      -1,x            ; step back to the first digit
+FieldP2             lbsr      Str2Byte        ; get the field number
+                    tstb                      ; is it field zero
+                    bne       Field1          ; branch if not
 
-****************************************
-* The following lines are the "heart" of BAWK's processing
-*
+* $0 copies the whole line
+                    pshs      x               ; save the format pointer
+                    leax      Line,u          ; point at the line
+                    lbsr      AncLine         ; move to the column to start at
+CopyAll             lda       ,x+             ; get the next character
+                    cmpa      #C$CR           ; is it the end of the line
+                    beq       Field3          ; branch if so to go on with the format
+                    sta       ,y+             ; add it to the output line
+                    bra       CopyAll         ; go back for the next one
 
-MainLine            pshs      x                   save pointer to cmd line
+Field1              pshs      x               ; save the format pointer
+                    bsr       SetField        ; find the field
+                    tstb                      ; was it found
+                    beq       Field2          ; branch if so
+                    tst       IncFlag         ; are lines that lack a field wanted
+                    bne       Field2          ; branch if so though there is nothing to add
+                    puls      x               ; drop the format pointer
+                    bra       ReadLine        ; give up on this line and do the next one
 
-****************************************
-* The line of input is read from here.
-*
+Field2              bsr       Expand          ; add the field to the output line
+Field3              puls      x               ; get back the format pointer
+                    bra       ParseFmt        ; go on with the format
 
-ReadLine            lda       Path                get path
-                    ldy       #250                max chars per line
-                    leax      Line,u              point to line buffer
-                    os9       I$ReadLn            and read the line
-                    bcs       EOF                 check EOF if error
+* find a field in the line
+* entry: B = the number of the field
+* exit: B = 0 if it was found and nonzero if not
+*       X = the start of the field, or the carriage return if it was not found
+SetField            leax      Line,u          ; point at the line
+                    lbsr      AncLine         ; move to the column to start at
+Skip                lda       ,x+             ; get the next character
+                    cmpa      #C$SPAC         ; is it a space
+                    beq       Skip            ; skip it if so
+                    cmpa      Delim           ; is it the other separator
+                    beq       Skip            ; skip it if so
+                    cmpa      #C$CR           ; is it the end of the line
+                    beq       Leave2          ; branch if so as the field is missing
+                    decb                      ; this is the start of a field so count it
+                    beq       Leave           ; branch if it is the one wanted
+EatField            lda       ,x+             ; get the next character
+                    cmpa      #C$SPAC         ; does a space end the field
+                    beq       Skip            ; branch if so to look for the next one
+                    cmpa      Delim           ; does the other separator end it
+                    beq       Skip            ; branch if so to look for the next one
+                    cmpa      #C$CR           ; is it the end of the line
+                    beq       Leave2          ; branch if so as the field is missing
+                    bra       EatField        ; skip the rest of this field
 
-****************************************
-* The Process of Expansion starts here.
-*
+Leave               clrb                      ; the field was found
+Leave2              leax      -1,x            ; step back to its first character or the carriage return
+ExExit              rts                       ; return
 
-ProcLine            leax      Format,u
-                    leay      ExpLine,u           Position Y to expansion line
+* copy the field at X to the output line at Y
+Expand              lda       ,x+             ; get the next character
+                    cmpa      #C$SPAC         ; does a space end the field
+                    beq       ExExit          ; return if so
+                    cmpa      Delim           ; does the other separator end it
+                    beq       ExExit          ; return if so
+                    cmpa      #C$CR           ; is it the end of the line
+                    beq       ExExit          ; return if so
+                    sta       ,y+             ; add it to the output line
+                    bra       Expand          ; go back for the next one
 
-ParseFmt            lda       ,x+
-                    cmpa      #'$                 Is it the '$' field character?
-                    beq       FieldPar            Check Field Parameter
-PFmt2               sta       ,y+
-                    cmpa      #C$CR
-                    bne       ParseFmt
-                    tst       ForkFlag
-                    bne       PFmt3
-                    bsr       Print
-                    tst       FEFlag              see if the fork/echo flag is set
-                    beq       ReadLine
-PFmt3               lbsr      Fork
-                    bra       ReadLine
-FieldPar            lda       ,x+                 get char after '$'
-                    cmpa      #'$                 Is it another?
-                    beq       PFmt2               yep, store it
-                    leax      -1,x
-FieldP2             lbsr      Str2Byte            convert the number
-                    tstb                          check the number to see if it's 0
-                    bne       Field1
+* print the output line
+Print               leax      ExpLine,u       ; point at the output line
+                    ldy       #500            ; no more than 500 characters
+                    lda       #1              ; standard output
+                    os9       I$WritLn        ; write it as far as the carriage return
+                    lbcs      Error           ; exit if that failed
+                    rts                       ; return
 
-****************************************
-* The entire line is copied at the direction of $0
-*
+* run the output line in a shell and wait for it
+Fork                pshs      x,u             ; save the registers the calls use
+                    lda       #Prgrm+Objct    ; a program in machine code
+                    ldb       #16             ; give it 16 pages which is 4K of data
+                    leax      Shell,pcr       ; point at the name of the shell
+                    ldy       #Stack-ExpLine  ; pass the whole buffer as its parameters
+                    leau      ExpLine,u       ; the output line is the command to run
+                    os9       F$Fork          ; start the shell
+                    lbcs      Error           ; exit if that failed
+                    os9       F$Wait          ; wait for it to finish
+                    puls      x,u             ; restore the registers
+                    rts                       ; return
 
-                    pshs      x
-                    leax      Line,u              at this point we copy the entire...
-                    lbsr      AncLine             Anchor the line
-CopyAll             lda       ,x+                 and transfer the rest of the line
-                    cmpa      #C$CR               line since we've encountered a $0
-                    beq       Field3              and continue parsing
-                    sta       ,y+
-                    bra       CopyAll
-
-Field1              pshs      x                   save position in format string
-                    bsr       SetField            Position to the proper field
-                    tstb                          was there an error?
-                    beq       Field2              no, continue with expansion
-                    tst       IncFlag             is the inclusion flag set?
-                    bne       Field2
-                    puls      x
-                    bra       ReadLine
-Field2              bsr       Expand
-Field3              puls      x                   get position in format string
-                    bra       ParseFmt            and continue expanding...
-
-
-****************************************
-* SETFIELD - This routine positions the X pointer to the correct field
-*
-* Entry:  B - Number of the field
-*
-* Exit:   B - clear if field was found, set if it wasn't found
-*         X - Address of Bth field (Points to EOLN if B is set)
-*
-
-SetField            leax      Line,u
-                    lbsr      AncLine             Anchor the line
-Skip                lda       ,x+
-                    cmpa      #C$SPAC
-                    beq       Skip
-                    cmpa      Delim
-                    beq       Skip
-                    cmpa      #C$CR
-                    beq       Leave2
-                    decb
-                    beq       Leave
-EatField            lda       ,x+
-                    cmpa      #C$SPAC
-                    beq       Skip
-                    cmpa      Delim
-                    beq       Skip
-                    cmpa      #C$CR
-                    beq       Leave2
-                    bra       EatField
-Leave               clrb
-Leave2              leax      -1,x
-ExExit              rts
-
-
-****************************************
-* EXPAND - This routine "expands" the field into the expansion buffer
-*
-
-Expand              lda       ,x+
-                    cmpa      #C$SPAC
-                    beq       ExExit
-                    cmpa      Delim
-                    beq       ExExit
-                    cmpa      #C$CR
-                    beq       ExExit
-                    sta       ,y+
-                    bra       Expand
-
-
-****************************************
-* The expanded line is printed to StdOut here
-*
-
-Print               leax      ExpLine,u           Point X to the expanded line buffer
-                    ldy       #500                max chars 500
-                    lda       #1
-                    os9       I$WritLn            write to stdout
-                    lbcs      Error
-                    rts
-
-****************************************
-* The expanded line is used as a paramter to a shell
-*
-
-Fork                pshs      x,u
-                    lda       #Prgrm+Objct
-                    ldb       #16                 Use 16 pages (4K) of data
-                    leax      Shell,pcr           Point to name of Shell
-                    ldy       #4096
-                    leau      ExpLine,u           Point X to the expanded line buffer
-                    os9       F$Fork              Fork it!
-                    lbcs      Error
-                    os9       F$Wait
-                    puls      x,u
-                    rts
-
-                    emod
-Size                equ       *
-                    end
-
+                    emod                      ; module CRC
+Size                equ       *               ; the end of the module
+                    end                       ; end of the source
