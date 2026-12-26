@@ -33,3725 +33,3789 @@ atrv                set       ReEnt+rev
 rev                 set       $00
 edition             set       23
 
-                    mod       eom,name,tylg,atrv,start,size
+                    mod       eom,name,tylg,atrv,start,size ; module header
 
-u0000               rmb       1                   Path # for standard input
-u0001               rmb       1                   Path # for standard output
-u0002               rmb       1                   Path # for standard error
-u0003               rmb       1                   # of 256 byte pages of data mem for frked module
-u0004               rmb       2                   Temp ptr (current parse ptr, mem module ptr,etc)
-u0006               rmb       2                   Size of current group
-u0008               rmb       2                   Pointer to start of current group (past '(')
-u000A               rmb       2
-u000C               rmb       1                   Current char. being processed in command parser
-u000D               rmb       1                   # of command groups [ '()' groupings ]
-u000E               rmb       1                   unprocessed signal # (0=none waiting)
-u000F               rmb       1                   ??? Flag of some sort
-u0010               rmb       2                   ??? (ptr to some module name)
-u0012               rmb       1                   Current working DIR path #
-u0013               rmb       1                   Flag to kill parent process (1=Kill parent)
-u0014               rmb       1                   Flag: If set, a result must not be 0 ???
-u0015               rmb       1
-u0016               rmb       1
-u0017               rmb       1
-u0018               rmb       1                   Immortal shell (0=NO)
-* A clearing routine only does u0000 to u0018
-u0019               rmb       1
-u001A               rmb       2
-u001C               rmb       1                   Shell logging on flag (0=OFF)
-u001D               rmb       1                   Shell prompting (0=ON)
-u001E               rmb       1                   Echo input (0=OFF)
-u001F               rmb       1                   Variable expansion (0=ON)
-u0020               rmb       1                   Kill shell on error (0=OFF)
-u0021               rmb       1                   Process # to set priority on
-u0022               rmb       1                   Priority to set (0=don't change) (ours or fork)
-u0023               rmb       2
-u0025               rmb       2                   End of data mem ptr (top of stack)
-u0027               rmb       1
-u0028               rmb       1
-u0029               rmb       1
-u002A               rmb       2
-u002C               rmb       2
-u002E               rmb       1
-u002F               rmb       1
-u0030               rmb       1
-u0031               rmb       1
-u0032               rmb       2
-u0034               rmb       3
-u0037               rmb       1                   Flag: 0=Data dir .PWD invalid, 1=valid
-u0038               rmb       1                   Flag: 0=Exec dir .PXD invalid, 1=valid
-u0039               rmb       1
-u003A               rmb       1
-u003B               rmb       2
-u003D               rmb       1
-u003E               rmb       2
-u0040               rmb       2                   Ptr to start of filename (vs. pathname) ('/')
-* Shell prompt flag
-u0042               rmb       1                   Current working dir path already done flag
-u0043               rmb       1
-u0044               rmb       1
-u0045               rmb       1                   ??? <>0 means looking for GOTO label?
-u0046               rmb       1                   Flag: 1=GOTO label found?
-u0047               rmb       1                   Error code from ReadLn or signal
-u0048               rmb       2                   Ptr to 1st char after redirection symbols
-u004A               rmb       2                   Ptr to text message
-u004C               rmb       2                   Size of text message
-u004E               rmb       1
-u004F               rmb       1                   0=no pathname in parm line, else IS pathname
-u0050               rmb       2
-u0052               rmb       2                   Current expanded buffer size (max=2048)
-u0054               rmb       2                   Ptr to current char in wildcard filename we are
-*                               checking
-u0056               rmb       2                   Ptr to current pos in expanded buffer
-u0058               rmb       2                   Pointer to end of GOTO label name
-u005A               rmb       2                   User ID # from F$ID call
-u005C               rmb       1
-u005D               rmb       1
-u005E               rmb       1                   Device type: 0=SCF (keyboard),1=RBF (Scriptfile)
-u005F               rmb       1
-u0060               rmb       1                   Data module linked flag: 1= Yes
-u0061               rmb       2                   Ptr to data module name
-u0063               rmb       2                   Ptr to intercept routines data mem
-u0065               rmb       2                   Execution address of linked module
-u0067               rmb       2                   Start address of module
-u0069               rmb       2
-u006B               rmb       1                   Flag: 0=No module to unlink, <>0 module to unlink
-u006C               rmb       1
-u006D               rmb       1                   Start of device name buffer (start with '/')
-u006E               rmb       71                  Actual device name
-u00B5               rmb       20                  Start of another device name buffer ('/')
-u00C9               rmb       13
-u00D6               rmb       13                  Standard module header info (M$ID-M$Mem)
-u00E3               rmb       5                   Module name string (reserves 64 chars)
-u00E8               rmb       3
-u00EB               rmb       4
-u00EF               rmb       10                  Temp buffer (many uses)
-u00F9               rmb       6
-u00FF               rmb       37                  Place to point SP when CHAINing
-u0124               rmb       81                  Temporary buffer (used for several things)
-u0175               rmb       119                 Part of temp buffer for ReadLn (200 chars total)
-u01EC               rmb       2                   Least sig. 2 digits of process # (ASCII format)
-u01EE               rmb       1
-u01EF               rmb       2                   Holding area for 2 digit ASCII conversions
-* Shell prompt parsing flags
-u01F1               rmb       1                   Process ID # already done flag
-u01F2               rmb       1                   Standard output device name already done flag
-u01F3               rmb       1                   Quoting on flag in shell prompt string parsing
-u01F4               rmb       1                   Date already done flag
-u01F5               rmb       1                   Time already done flag
-u01F6               rmb       1                   Date OR time already done flag
-u01F7               rmb       2                   Size of expanded shell prompt
-u01F9               rmb       25                  Current shell prompt string
-u0212               rmb       1                   Lead in Line feed for expanded shell prompt
-u0213               rmb       199                 Expanded shell prompt
-u02DA               rmb       6                   Date/time packet
-u02E0               rmb       8                   Date string
-u02E8               rmb       1                   Space separating date & time (for shell init)
-u02E9               rmb       9                   Time string (and CR)
-u02F2               rmb       131
-u0375               rmb       131
-u03F8               rmb       29
-u0415               rmb       2
-u0417               rmb       1
-u0418               rmb       400                 Intercept routines memory area (not used)
-u05A8               rmb       810                 Shell variables (user?)
-u08D2               rmb       810                 Shell variables (shell sub?)
-u0BFC               rmb       80
-u0C4C               rmb       81                  Copy of GOTO label name
-u0C9D               rmb       32                  DIR Entry buffer
-u0CBD               rmb       32                  Shell logging filename (append mode '+')
-u0CDD               rmb       400                 PATH=Buffer (each entry CR terminated)
-u0E6D               rmb       2048                Fully expanded filenames buffer (for wildcards)
-* Actually,this next block appears to be generic buffers for various functions
-u166D               rmb       80                  Process descriptor copies go here (512 bytes)
-u16BD               rmb       1
-u16BE               rmb       80
-u170E               rmb       238
-u17FC               rmb       10
-u1806               rmb       2                   ??? Ptr to end of shell history buffers
-u1808               rmb       2                   Ptr to where next history entry will go
-u180A               rmb       2                   Ptr to start of shell history buffers
-u180C               rmb       1                   # of lines in history buffer (1-(u180C))
-u180D               rmb       1                   Current line # in history buffer
-u180E               rmb       1                   Original keyboard terminate char
-u180F               rmb       1                   Original keyboard interrupt char
-u1810               rmb       1
-u1811               rmb       1                   Original end of line NUL count
-u1812               rmb       1                   Flag to indicate if we have to restore PD.OPT
-u1813               rmb       2
-u1815               rmb       808                 Shell history copies start here
-u1B3D               rmb       963                 Local stack space, etc.
-size                equ       .
-name                equ       *
-L000D               fcs       /Shell/
-                    fcb       edition
-L0013               fcb       Prgrm+PCode
-                    fcs       'PascalS'
-                    fcb       Sbrtn+CblCode
-                    fcs       'RunC'
-                    fcb       Sbrtn+ICode
-L0021               fcs       'RunB'
-                    fcb       $00,$00,$00,$00,$00,$00,$00,$00,$00
-L002E               fcb       C$LF
-                    fcc       'Shell+ v2.2a '
-L003C               fcb       $00
-L003D               fcc       '{@|#}$:                 '
-L0055               fcc       '+++START+++'
-                    fcb       C$CR
-L0061               fcc       '+++END+++'
-                    fcb       C$CR
-* Intercept routine
-L006B               stb       <u000E              Save signal code & return
-* +++ BGP added for Hang Up
-* +++ Note we are exiting even if shell is immortal!
-                    cmpb      #S$HUP
-                    lbeq      exit
-* +++
-                    rti
+savedstdin          rmb       1               ; saved duplicate of standard input to restore after redirection
+savedstdout         rmb       1               ; saved duplicate of standard output to restore after redirection
+savedstderr         rmb       1               ; saved duplicate of standard error to restore after redirection
+datapages           rmb       1               ; number of 256 byte pages of data memory for the forked module
+cmdname             rmb       2               ; pointer to the name of the module or script to run
+paramsize           rmb       2               ; size of the parameters for the current command group
+paramptr            rmb       2               ; pointer to the parameters of the current command group
+progdatasize        rmb       2               ; data area size of the module run by a runtime language
+cmdchar             rmb       1               ; first character that was not a keyword
+groupdepth          rmb       1               ; nesting depth of parenthesised command groups
+lastsignal          rmb       1               ; signal caught by the intercept routine and not yet handled
+scriptmode          rmb       1               ; extra open mode bits for a script file
+filemodname         rmb       2               ; pointer to the module name read from a file header
+workpath            rmb       1               ; path number of the file or directory being worked on
+killparent          rmb       1               ; set by Z= to kill the parent process
+allowzero           rmb       1               ; set when a parsed number may be zero
+numcompare          rmb       1               ; set when IF compares numbers rather than strings
+leftlength          rmb       1               ; length of the left IF operand
+rightlength         rmb       1               ; length of the right IF operand
+immortalshell       rmb       1               ; nonzero for an immortal shell
+* PreParseLine clears only the 24 bytes from savedstdin to rightlength
+closemode           rmb       1               ; how the standard paths are closed or restored
+lastpath            rmb       2               ; last standard path number to close or restore
+logenabled          rmb       1               ; shell logging on when nonzero
+noprompt            rmb       1               ; prompting off when nonzero
+echoon              rmb       1               ; echo input lines when nonzero
+noexpand            rmb       1               ; variable expansion off when nonzero
+exitonerror         rmb       1               ; kill the shell on an error when nonzero
+priorityproc        rmb       1               ; process number for SETPR
+forkpriority        rmb       1               ; priority for the forked process or zero to inherit
+spare23             rmb       2               ; not used
+stacktop            rmb       2               ; stack pointer to restore after an error
+dataptr             rmb       1               ; start of the data area to restore after an error
+spare28             rmb       1               ; not used
+pwdmode             rmb       1               ; open mode for the directories walked by PWD or PXD
+pwdptr              rmb       2               ; start of the pathname being built by PWD
+dirlsn              rmb       2               ; sector of the directory being named
+dirlsnlow           rmb       1               ; low byte of the directory sector
+parentlsn           rmb       1               ; sector of the parent directory
+parentlsnmid        rmb       1               ; middle byte of the parent directory sector
+parentlsnlow        rmb       1               ; low byte of the parent directory sector
+childlsn            rmb       2               ; sector of the directory to find in its parent
+childlsnlow         rmb       3               ; low byte of the sector to find in the parent
+pwdvalid            rmb       1               ; nonzero when the cached data directory name is valid
+pxdvalid            rmb       1               ; nonzero when the cached execution directory name is valid
+pwdcache            rmb       1               ; pointer to the cached data directory name
+pwdcachelow         rmb       1               ; low byte of the cached data directory name pointer
+pxdcache            rmb       2               ; pointer to the cached execution directory name
+pwdquiet            rmb       1               ; nonzero to build the directory name without printing it
+pwdbufstart         rmb       2               ; start of the PWD buffer to stop an overflow
+pathptr             rmb       2               ; pointer to the pathname being opened
+* shell prompt flag
+cwdshown            rmb       1               ; prompt already holds the current directory
+ifstate             rmb       1               ; IF result zero true one ELSE two false
+iflevel             rmb       1               ; depth of nested IF lines being skipped
+seekinglabel        rmb       1               ; nonzero while GOTO looks for its label
+onerrgoto           rmb       1               ; nonzero when ONERR GOTO is set
+lasterror           rmb       1               ; last error code for the %* variable
+nextptr             rmb       2               ; pointer to resume parsing at
+messageptr          rmb       2               ; pointer to the message for a wildcard error
+messagesize         rmb       2               ; size of the message for a wildcard error
+createattr          rmb       1               ; attributes for a file created by redirection
+haspathname         rmb       1               ; nonzero when the wildcard has a pathname
+wildstack           rmb       2               ; stack pointer saved during wildcard expansion
+expandsize          rmb       2               ; bytes in the expanded line buffer
+filespec            rmb       2               ; pointer to the wildcard file specification
+expandpos           rmb       2               ; next free position in the expanded line buffer
+onerrend            rmb       2               ; pointer to the end of the ONERR GOTO label
+userid              rmb       2               ; user number from F$ID
+forcelog            rmb       1               ; log the line even with logging off
+nowait              rmb       1               ; nonzero when there is no child to wait for
+indevtype           rmb       1               ; device type of standard input zero for SCF
+ifoperator          rmb       1               ; IF comparison bits one equal two less four greater
+datamodule          rmb       1               ; links held on a data module being run
+datamodname         rmb       2               ; pointer to the name of the data module
+interceptptr        rmb       2               ; pointer to the intercept routine memory
+scriptpos           rmb       2               ; next line in the linked script module
+scriptmod           rmb       2               ; header of the linked script module
+scriptend           rmb       2               ; end of the text in the linked script module
+scriptlinked        rmb       1               ; nonzero when M= has linked a script module
+initdone            rmb       1               ; nonzero once the startup parameters are done
+devnamebuf          rmb       1               ; slash in front of the standard input device name
+devnametext         rmb       71              ; standard input device name
+pwddevname          rmb       20              ; device name for the start of a PWD pathname
+pwddevnametail      rmb       13              ; rest of the PWD device name buffer
+modheader           rmb       13              ; first bytes of a file to see if it is a module
+modname             rmb       5               ; module name read from the file
+sparee8             rmb       3               ; part of the module name buffer
+spareeb             rmb       4               ; part of the module name buffer
+rangechar           rmb       10              ; wildcard range character being tried
+sparef9             rmb       6               ; part of the module name buffer
+chainstack          rmb       37              ; stack top for F$Chain
+linebuf             rmb       81              ; input line and general work buffer
+operand2            rmb       119             ; second half of the line buffer for the right IF operand
+procnumtext         rmb       2               ; last two digits of the process number in ASCII
+spare1ee            rmb       1               ; not used
+twodigits           rmb       2               ; two ASCII digits from a byte conversion
+* shell prompt parsing flags
+pidshown            rmb       1               ; prompt already holds the process number
+devshown            rmb       1               ; prompt already holds the standard output device
+inquotes            rmb       1               ; inside quotes in the prompt string
+dateshown           rmb       1               ; prompt already holds the date
+timeshown           rmb       1               ; prompt already holds the time
+timeread            rmb       1               ; date and time already read for this prompt
+promptsize          rmb       2               ; size of the expanded prompt
+promptstr           rmb       25              ; prompt string as set by P=
+promptlf            rmb       1               ; line feed in front of the expanded prompt
+prompttext          rmb       199             ; expanded prompt
+timepacket          rmb       6               ; date and time packet from F$Time
+datetext            rmb       8               ; date as text
+datesep             rmb       1               ; end of the date then a space before the time
+timetext            rmb       9               ; time as text ending with a carriage return
+pwdbuf              rmb       131             ; data directory pathname built by PWD
+pxdbuf              rmb       131             ; execution directory pathname built by PXD
+pwdentry            rmb       29              ; directory entry read by PWD
+pwdentrylsn         rmb       2               ; file descriptor sector of that entry
+pwdlsnlow           rmb       1               ; low byte of that sector
+interceptarea       rmb       400             ; intercept memory reused to build parameters
+uservars            rmb       810             ; user shell variables 0 to 9 of 81 bytes each
+subvars             rmb       810             ; shellsub variables 0 to 9 of 81 bytes each
+gotolabel           rmb       80              ; label that GOTO is looking for
+onerrlabel          rmb       81              ; label for ONERR GOTO
+direntry            rmb       32              ; directory entry read for wildcards
+logpathname         rmb       32              ; shell log pathname opened for append
+execpaths           rmb       400             ; PATH= directories each ending with a carriage return
+expandbuf           rmb       2048            ; line after wildcard expansion 2048 bytes
+* this block is a work buffer shared by several functions
+workbuf             rmb       80              ; line and process descriptor work buffer
+leftnumend          rmb       1               ; end of the left IF number
+rightnumber         rmb       80              ; right IF number padded with zeros
+rightnumend         rmb       238             ; end of the right IF number
+workbufend          rmb       10              ; end of the line work buffer
+historyend          rmb       2               ; end of the history buffers
+historynext         rmb       2               ; where the next history line goes
+historystart        rmb       2               ; oldest history line
+historycount        rmb       1               ; number of lines in the history
+historyline         rmb       1               ; number of the history line being recalled
+savedquit           rmb       1               ; original keyboard quit character
+savedintr           rmb       1               ; original keyboard interrupt character
+spare1810           rmb       1               ; not used
+savednulls          rmb       1               ; original end of line null count
+keysaltered         rmb       1               ; nonzero when the path options must be restored
+historyptr          rmb       2               ; pointer to the history line being recalled
+historybuf          rmb       808             ; history line copies
+stackarea           rmb       963             ; stack space
+size                equ       .               ; size of the data area
+name                equ       *               ; start of the module name
+ShellName           fcs       /Shell/         ; module name
+                    fcb       edition         ; edition number
+LanguageTable       fcb       Prgrm+PCode     ; PascalS runs compiled Pascal modules
+                    fcs       'PascalS'       ; Pascal runtime
+                    fcb       Sbrtn+CblCode   ; RunC runs C intermediate code modules
+                    fcs       'RunC'          ; C runtime
+                    fcb       Sbrtn+ICode     ; RunB runs Basic09 intermediate code
+RunBName            fcs       'RunB'          ; Basic09 runtime
+                    fcb       $00,$00,$00,$00,$00,$00,$00,$00,$00 ; end of the table and room for more
+Banner              fcb       C$LF            ; line feed in front of the banner
+                    fcc       'Shell+ v2.2a ' ; banner text
+NulByte             fcb       $00             ; null byte also ends the banner
+DefaultPrompt       fcc       '{@|#}$:                 ' ; default prompt with device number and directory
+LogStartText        fcc       '+++START+++'   ; marks the start of a session in the log
+                    fcb       C$CR            ; end of the line
+LogEndText          fcc       '+++END+++'     ; marks the end of a session in the log
+                    fcb       C$CR            ; end of the line
+* intercept routine
+SignalIntercept     stb       <lastsignal     ; remember the signal for the main loop
+* added by Boisy Pitre for hang up
+* note: we exit even if the shell is immortal
+                    cmpb      #S$HUP          ; hang up signal
+                    lbeq      exit            ; exit even if the shell is immortal
+* end of the hang up addition by Boisy Pitre
+                    rti                       ; return to the interrupted code
 
-start               leas      -5,s                Make 5 byte buffer on stack
-                    pshs      y,x,d               Save Top/bottom of param area, and size of area
-                    leax      >u1815,u            Pointer to start of history buffer area
-                    stx       >u1808,u            Save ptr to where next history entry goes
-                    stx       >u180A,u            Save ptr to start of history buffers
-                    leax      >$0328,x            Setup up another pointer (end of history area?)
-                    stx       >u1806,u            Save it
-                    clr       >u1812,u            Clear flag that we have to restore PD.OPT
-                    clr       >u180D,u            Current line # of history buffer=0
-                    clr       >u180C,u            # lines in history buffer=0
-                    ldx       2,s                 Get back top of data area ptr
-                    ldb       #$FF                255 bytes to clear
-                    lbsr      L0412               Go clear direct page
-                    sts       <u0025              Save current stack ptr
-                    stu       <u0027              Save Data mem ptr (0)
-                    leax      >u0418,u            Point to intercept routines memory area
-                    stx       <u0063              Save a copy of it
-                    leax      <L006B,pc           Point to intercept routine
-                    os9       F$Icpt              Setup the intercept routine
-                    lbsr      L16A6               Get user #, and make 2 digit ASCII ver. @ 1EC
-                    lbsr      L1674               Make shell logging pathname @ CBD
-                    leax      <L003D,pc           Point to default shell prompt string
-                    lbsr      CmdPEq              Go create shell prompt string & prompt itself
-                    leax      >u05A8,u            Point to start of shell variables
-                    ldd       #C$CR*256+20        Carriage return (blank entries) & all 20 of them
-L009C               sta       ,x                  Mark shell variable as blank
-                    leax      <81,x               Point to next entry (81 bytes/entry)
-                    decb                          Do until all 20 are done (user & shell sub)
-                    bne       L009C
-                    sta       >u0CDD,u            Init 1st 2 entries of PATH= buffer to CR's
-                    sta       >u0CDD+1,u
-                    puls      x,d                 Get parameter ptr & parameter size
-                    std       <u0006              Save size of parameter area
-                    beq       L00BF               If no parameters, skip ahead
-                    lbsr      L041B               Pre-Parse parameters passed to this shell
-                    lbcs      L01FA               Error, go handle it
-                    tst       <u000C              Any char being processed in parser?
-                    lbne      L01F9               Yes, skip ahead
-L00BF               lbsr      L0225               Release any keyboard/mouse signals & get PD.OPT
-                    inc       <u006C              ??? Set flag
-                    lds       ,s++                Since parameters parsed, point SP to top of mem
-                    sts       <u0025              Save end of data mem ptr (top of stack)
-                    stu       <u0027              Save start of data mem ptr
-L00CC               leax      >L002E,pc           Point to Shellplus v2.2 message
-                    tst       <u001D              Shell prompting turned on?
-                    bne       L00EA               No, skip ahead
-                    ldy       #$000E              Length of message
-                    lda       #$01                Standard out
-                    os9       I$Write             Write it
-                    lbcs      L0200               If error writing, terminate Shellplus
-                    bsr       L00FB               Go create date & time strings
-                    lbsr      L021B               Write out date & time
-                    lbcs      L0200               If error writing, terminate Shellplus
-L00EA               clra
-                    sta       <u005C
-                    leax      >L0055,pc           Point to '+++START+++' for shell logging
-                    lbsr      L07E7               Go deal with logging if necessary
-                    tst       <u001D              Shell prompting turn on?
-                    bne       L0120               No, skip ahead
-                    bra       L010D               Yes, do something else first
+start               leas      -5,s            ; reserve five bytes of scratch on the stack
+                    pshs      y,x,d           ; save the parameter area pointers and size
+                    leax      >historybuf,u   ; point at the history buffer area
+                    stx       >historynext,u  ; the next history entry goes at its start
+                    stx       >historystart,u ; and so does the oldest entry
+                    leax      >stackarea-historybuf,x ; step to the end of the history area
+                    stx       >historyend,u   ; save the end of the history area
+                    clr       >keysaltered,u  ; no path options to restore yet
+                    clr       >historyline,u  ; no current history line
+                    clr       >historycount,u ; the history buffer is empty
+                    ldx       2,s             ; reload the parameter pointer though it is not used here
+                    ldb       #$FF            ; clear the first 255 bytes of the data area
+                    lbsr      ClearMem        ; clear them
+                    sts       <stacktop       ; remember the stack pointer for error recovery
+                    stu       <dataptr        ; remember the data area pointer
+                    leax      >interceptarea,u ; point at the intercept routine memory
+                    stx       <interceptptr   ; save it
+                    leax      <SignalIntercept,pc ; point at the signal intercept routine
+                    os9       F$Icpt          ; install it
+                    lbsr      GetIDs          ; make the two digit process number string
+                    lbsr      MakeLogName     ; make the shell logging pathname
+                    leax      <DefaultPrompt,pc ; point at the default prompt string
+                    lbsr      CmdPEq          ; make it the shell prompt
+                    leax      >uservars,u     ; point at the shell variables
+                    ldd       #C$CR*256+20    ; a carriage return blanks each of the 20 variables
+BlankVarsLoop       sta       ,x              ; blank this variable
+                    leax      <81,x           ; move to the next variable
+                    decb                      ; count it
+                    bne       BlankVarsLoop   ; branch until the user and shellsub variables are all blank
+                    sta       >execpaths,u    ; empty the PATH= list
+                    sta       >execpaths+1,u  ; with a second carriage return
+                    puls      x,d             ; recover the parameter pointer and size
+                    std       <paramsize      ; save the parameter size
+                    beq       SetupInput      ; branch if there are no parameters
+                    lbsr      PreParseLine    ; run the parameters as a command line
+                    lbcs      ExitOrRestart   ; branch if that failed
+                    tst       <cmdchar        ; did the parameters run a command
+                    lbne      ExitNoError     ; branch if so as the shell has done its job
+SetupInput          lbsr      GetInputType    ; find out what kind of device standard input is
+                    inc       <initdone       ; flag that the shell has started
+                    lds       ,s++            ; parameters are done so take the stack to the top of memory
+                    sts       <stacktop       ; save the top of the stack
+                    stu       <dataptr        ; save the data area pointer
+ShowBanner          leax      >Banner,pc      ; point at the Shell+ banner
+                    tst       <noprompt       ; is prompting turned off
+                    bne       LogStart        ; branch if so
+                    ldy       #NulByte-Banner ; length of the banner
+                    lda       #$01            ; to standard output
+                    os9       I$Write         ; write the banner
+                    lbcs      ShellExit       ; branch to exit if that failed
+                    bsr       MakeDateTime    ; make the date and time strings
+                    lbsr      WriteStdErr     ; write them to standard error
+                    lbcs      ShellExit       ; branch to exit if that failed
+LogStart            clra                      ; zero
+                    sta       <forcelog       ; log the start only if logging is turned on
+                    leax      >LogStartText,pc ; point at the start marker for the log
+                    lbsr      LogInputLine    ; write it to the log if logging is on
+                    tst       <noprompt       ; is prompting turned off
+                    bne       ReadNextLine    ; branch if so to read the first line
+                    bra       MainLoop        ; otherwise prompt first
 
-L00FB               clr       >u01F6,u            Clear date or time done flag
-                    lbsr      L0B3B               Create current date & time strings
-                    lda       #C$SPAC             Put in a space to separate date & time
-                    sta       >u02E8,u
-                    leax      >u02E0,u            Point to start of date buffer
-                    rts
+MakeDateTime        clr       >timeread,u     ; neither the date nor the time is done yet
+                    lbsr      GetDateTime     ; make the current date and time strings
+                    lda       #C$SPAC         ; separate the date from the time
+                    sta       >datesep,u      ; with a space
+                    leax      >datetext,u     ; point at the date and time string
+                    rts                       ; return
 
-* Shell just booted goes here
-L010D               lbsr      L09F7               Update expanded shell prompt if needed
-                    leax      >u0212,u            Point to expanded shell prompt
-                    ldy       >u01F7,u            Get size of expanded shell prompt
-L0119               tst       <u001D              Shell prompting on?
-                    bne       L0120               No, continue on
-                    lbsr      L021F               Print shell prompt to standard error
-* Shell already booted goes here
-L0120               clra
-                    leax      >u0124,u            Point to an input line of some sort
-                    tst       <u006B              Any module linked?
-                    beq       L015B               No, continue on
-                    ldy       <u0065              Yes, get Execution address of linked module
-                    cmpy      <u0069              ???
-                    lbhs      L01F0
-                    ldb       #200                LDW #200/PSHS X/TFM Y+,X+
-                    pshs      x                   Copy temporary buffer to [<u0065]
-L0137               lda       ,y+
-                    sta       ,x+
-                    decb
-                    beq       L014E               Whole buffer copied, skip ahead
-                    cmpy      <u0069              But don't go past here
-                    bhs       L0147
-                    cmpa      #C$CR               Also, stop on carriage return
-                    bne       L0137
-L0147               sty       <u0065              Save new start address
-                    puls      x                   Restore ptr to u0124
-                    bra       L01B9               Skip ahead
+* shell just booted goes here
+MainLoop            lbsr      RefreshPrompt   ; update the expanded prompt if it needs it
+                    leax      >promptlf,u     ; point at the expanded prompt with its leading line feed
+                    ldy       >promptsize,u   ; get its size
+WritePrompt         tst       <noprompt       ; is prompting turned off
+                    bne       ReadNextLine    ; branch if so
+                    lbsr      WriteLnStdErr   ; write the prompt to standard error
+* shell already booted goes here
+ReadNextLine        clra                      ; standard input
+                    leax      >linebuf,u      ; point at the input line buffer
+                    tst       <scriptlinked   ; is a M= memory script supplying the lines
+                    beq       ReadStdin       ; branch if not
+                    ldy       <scriptpos      ; get the read position in the memory script
+                    cmpy      <scriptend      ; is it at the end of the script
+                    lbhs      GotEOF          ; branch if so to treat it as end of file
+                    ldb       #200            ; copy at most 200 characters
+                    pshs      x               ; save the line buffer pointer
+CopyModLineLoop     lda       ,y+             ; get a character from the script
+                    sta       ,x+             ; copy it to the line buffer
+                    decb                      ; count it
+                    beq       SkipModLineLoop ; branch if the line buffer is full
+                    cmpy      <scriptend      ; at the end of the script
+                    bhs       SaveModPtr      ; branch if so
+                    cmpa      #C$CR           ; end of the line
+                    bne       CopyModLineLoop ; branch if not to copy more
+SaveModPtr          sty       <scriptpos      ; save the new read position
+                    puls      x               ; point at the line buffer again
+                    bra       GotInput        ; run the line
 
-L014E               lda       ,y+
-                    cmpy      <u0069
-                    bhs       L0147
-                    cmpa      #C$CR
-                    bne       L014E
-                    bra       L0147
+SkipModLineLoop     lda       ,y+             ; skip the rest of an overlong line
+                    cmpy      <scriptend      ; at the end of the script
+                    bhs       SaveModPtr      ; branch if so
+                    cmpa      #C$CR           ; end of the line
+                    bne       SkipModLineLoop ; branch if not
+                    bra       SaveModPtr      ; save the read position
 
-L015B               tst       <u005E              We reading from script file?
-                    bne       L017F               Yes, skip ahead
-                    ldd       #SS.Relea           Std input path/release keyboard+mouse signals
-                    os9       I$SetStt            Release any keyboard signals
-                    lbsr      L18DB               Go modify signals 2&3 to use up/down arrows,
-*                               set up to re-enable Kybd signals
-L016A               clr       <u000E              Clear out last signal received
-                    os9       I$SetStt            Re-set up SS.SSig
-* NOTE: This BRA L0177 is required for type-ahead to work
-                    bra       L0177               Go check for history-related signals
+ReadStdin           tst       <indevtype      ; is standard input a script file
+                    bne       ReadInputLine   ; branch if so to read a line
+                    ldd       #SS.Relea       ; standard input release keyboard and mouse signals
+                    os9       I$SetStt        ; release them
+                    lbsr      SetHistoryKeys  ; make the arrow keys send the history signals
+* then ask for the keyboard signal again
+EnableKeySignal     clr       <lastsignal     ; no signal received yet
+                    os9       I$SetStt        ; ask for a signal when input is ready
+* note: this bra CheckSignal is required for type ahead to work
+                    bra       CheckSignal     ; check for a signal already waiting as type ahead needs this
 
-* DOESN'T SEEM TO GET BACK TO HERE WHEN ABORT BUG APPEARS
-L0171               ldx       #$0000              Sleep until signal is received
-                    os9       F$Sleep
-L0177               lbra      L191C               Go check for history signals (PD.QUT & PD.INT)
-* Signal received is not PD.QUT or PD.INT goes here
-L017B               cmpb      #$0B                Key pressed signal?
-                    bne       L0171               No, ignore signal & go to sleep again
-* Keyboard input received signal goes here
-L017F               leax      >u0124,u            Point to temp buffer to hold line
-                    clra                          Std Input
-                    ldy       #200                Maximum 200 char. input
-                    lbra      L193E               Go read the rest of line as ReadLn
+* note: does not seem to get back here when the abort bug appears
+SleepLoop           ldx       #$0000          ; sleep until a signal arrives
+                    os9       F$Sleep         ; sleep
+CheckSignal         lbra      CheckHistSignal ; check for a history signal
 
-* Comes here after line or signal received & processed
-* NOTE: IF LINE RECEIVED, PD.QUT & PD.INT ARE BACK TO NORMAL VALUES
-L018B               bcc       L01B9               If no errors, skip ahead
-                    cmpb      #E$EOF              <ESC> key in ReadLn?
-                    beq       L01F0               Yes, skip ahead
+* signal received is not PD.QUT or PD.INT goes here
+CheckKeySignal      cmpb      #$0B            ; is it the input ready signal
+                    bne       SleepLoop       ; branch if not to sleep again
+* keyboard input received signal goes here
+ReadInputLine       leax      >linebuf,u      ; point at the line buffer
+                    clra                      ; read from standard input
+                    ldy       #200            ; at most 200 characters
+                    lbra      ReadHistLine    ; read the line handling the history keys
 
-L0191               lds       <u0025              Get top of stack ptr
-                    ldu       <u0027              Get back ptr to DP
-                    stb       <u0047              Save error code
-                    tst       <u0046              GOTO label active?
-                    bne       L01A4               Yes, go print error message
-                    tst       <u0018              Is this shell immortal?
-                    bne       L01A4               Yes, go print error message
-                    tst       <u0020              Kill shell on error?
-                    bne       L01FA               Yes, go do that
+* comes here after a line or signal is received and processed
+* note: if a line was received, PD.QUT and PD.INT are back to normal values
+GotLine             bcc       GotInput        ; branch if a line was read
+                    cmpb      #E$EOF          ; end of file
+                    beq       GotEOF          ; branch if so
 
-L01A4               os9       F$PErr              Print the error message
-                    tst       <u0046              GOTO label active?
-                    lbeq      L010D               No, go print shell prompt/process next line
-                    clr       <u0046              Clear GOTO label flag
-                    leax      >u0C4C,u            Point to copy of GOTO label name
-                    lbsr      CmdGOTO             Go process GOTO line
-                    lbra      L010D               Go print shell prompt/process next line
+ShellError          lds       <stacktop       ; reset the stack
+                    ldu       <dataptr        ; and the data area pointer
+                    stb       <lasterror      ; save the error code
+                    tst       <onerrgoto      ; is an ONERR GOTO active
+                    bne       PrintError      ; branch if so to report the error
+                    tst       <immortalshell  ; is the shell immortal
+                    bne       PrintError      ; branch if so to report the error
+                    tst       <exitonerror    ; should an error kill the shell
+                    bne       ExitOrRestart   ; branch if so
 
-* No error received on line
-L01B9               cmpy      #$0001              Just 1 char read (just a CR)?
-                    bhi       L01CE               No, go parse parameters
-                    lbsr      L09F7               Go update date/time & expanded shell prompt
-                    leax      >u0213,u            Point to expanded shell prompt
-                    ldy       >u01F7,u            Get size of expanded shell prompt
-                    lbra      L0119               Go print shell prompt & get next line from user
+PrintError          os9       F$PErr          ; report the error
+                    tst       <onerrgoto      ; is an ONERR GOTO active
+                    lbeq      MainLoop        ; branch if not to prompt for the next line
+                    clr       <onerrgoto      ; the ONERR GOTO is used up
+                    leax      >onerrlabel,u   ; point at the ONERR label name
+                    lbsr      CmdGOTO         ; go to that label
+                    lbra      MainLoop        ; prompt for the next line
 
-* No errors-got input line, and there is something in it
-L01CE               lbsr      L041B               Go parse parameters?
-                    pshs      cc                  Save flags
-                    tst       <u0045
-                    bne       L01D9
-                    clr       <u0047              Clear error/signal code from ReadLn
-L01D9               puls      cc                  Restore flags
-                    lbcc      L010D               If no error from parse, do prompts & read again
-                    tstb                          If a 0 error, do prompts & read again
-                    lbeq      L010D
-                    tst       <u0045              ??? Do we care about errors?
-                    bne       L0191               No, go handle error
-                    stb       <u0047              Save error/signal code
-                    bra       L0191               Go handle error
+* no error received on the line
+GotInput            cmpy      #$0001          ; was the line just a carriage return
+                    bhi       ParseLine       ; branch if not to run it
+                    lbsr      RefreshPrompt   ; update the date and time and the expanded prompt
+                    leax      >prompttext,u   ; point at the expanded prompt without its line feed
+                    ldy       >promptsize,u   ; get its size
+                    lbra      WritePrompt     ; write the prompt and read the next line
 
-L01EC               fcc       'eof'
-                    fcb       C$CR
+* no errors, got an input line and there is something in it
+ParseLine           lbsr      PreParseLine    ; run the command line
+                    pshs      cc              ; save the result
+                    tst       <seekinglabel   ; searching for a GOTO label
+                    bne       CheckParse      ; branch if so
+                    clr       <lasterror      ; clear the last error code
+CheckParse          puls      cc              ; recover the result
+                    lbcc      MainLoop        ; branch if no error to prompt again
+                    tstb                      ; an error code of zero
+                    lbeq      MainLoop        ; branch if so to prompt again
+                    tst       <seekinglabel   ; searching for a GOTO label
+                    bne       ShellError      ; branch if so to handle the error
+                    stb       <lasterror      ; save the error code
+                    bra       ShellError      ; handle the error
 
-* <ESC> received
-L01F0               tst       <u001D              Shell prompting on?
-L01F2               bne       L01F9               No, skip printing 'eof' to screen
-                    leax      <L01EC,pc           Point to 'eof' string
-                    bsr       L021B               Write it out to std error
-L01F9               clrb                          No error flag
-* Possible shell error - Process
-L01FA               lda       <u0018              Is this shell immortal?
-                    lbne      L0BDA               Yes, go close or dupe paths
-* Shell not immortal, exit routine in here
-L0200               pshs      u,b,cc              Preserve regs
-                    tst       <u006B              Shellsub module to unlink?
-                    beq       L020B               No, skip ahead
-                    ldu       <u0067              Yes, get ptr to module
-                    os9       F$UnLink            Unlink it
-L020B               puls      u,b,cc              Restore U, error # & flags
-* EX with no module name (or non-existant one) go here
-L020D               pshs      b,cc                Save error # & flags
-                    leax      >L0061,pc           Point to '+++END+++' string
-                    lbsr      L07E7               Close log file if one is open, restore ID #
-                    puls      b,cc                Restore error # & flags
-exit                os9       F$Exit              Terminate shellplus
+EofMsg              fcc       'eof'           ; message for end of file
+                    fcb       C$CR            ; terminated
 
-L021B               ldy       #80                 Write up to 80 chars or CR
-L021F               lda       #$02                Std error path
-                    os9       I$WritLn            Write message out & return
-                    rts
+* end of file (the escape key) received
+GotEOF              tst       <noprompt       ; is prompting turned off
+                    bne       ExitNoError     ; branch if so to skip the message
+                    leax      <EofMsg,pc      ; point at the end of file message
+                    bsr       WriteStdErr     ; write it to standard error
+ExitNoError         clrb                      ; no error
+* possible shell error to process
+ExitOrRestart       lda       <immortalshell  ; is the shell immortal
+                    lbne      ImmortalRestart ; branch if so to reset the paths and start again
+* shell not immortal so the exit routine is in here
+ShellExit           pshs      u,b,cc          ; save the error code and flags
+                    tst       <scriptlinked   ; is a M= memory script linked
+                    beq       ModUnlinked     ; branch if not
+                    ldu       <scriptmod      ; point at the module
+                    os9       F$UnLink        ; unlink it
+ModUnlinked         puls      u,b,cc          ; recover the error code and flags
+* EX with no module name (or a nonexistent one) comes here
+LogEndExit          pshs      b,cc            ; save the error code and flags
+                    leax      >LogEndText,pc  ; point at the end marker for the log
+                    lbsr      LogInputLine    ; write it and close the log
+                    puls      b,cc            ; recover the error code and flags
+exit                os9       F$Exit          ; terminate the shell
 
-L0225               pshs      y,x,d               Preserve regs
-                    ldd       #SS.Relea           Std In & Release keyboard & mouse signals
-                    os9       I$SetStt
-                    bcc       L0233               No error, continue
-                    lda       #$01                Couldn't release keyboard/mouse signals flag
-                    bra       L0241
+WriteStdErr         ldy       #80             ; write at most 80 characters
+WriteLnStdErr       lda       #$02            ; to standard error
+                    os9       I$WritLn        ; write the line
+                    rts                       ; return
 
-L0233               leax      >u0124,u            Point to buffer for current path options
-                    clra
-                    clrb                          CHANGE TO CLRB
-                    os9       I$GetStt            Get std input path options
-                    lda       >u0124,u            Get Device type (0 (SCF) usually)
+GetInputType        pshs      y,x,d           ; save the registers
+                    ldd       #SS.Relea       ; standard input release keyboard and mouse signals
+                    os9       I$SetStt        ; release them
+                    bcc       GetPathOpts     ; branch if the device allows it
+                    lda       #$01            ; otherwise treat it as a script file
+                    bra       SaveInputType   ; save that
 
-L0241               sta       <u005E              Save device type (1=SS.Relea failed)
-                    puls      pc,y,x,d            Restore regs & return
+GetPathOpts         leax      >linebuf,u      ; point at a buffer for the path options
+                    clra                      ; standard input
+                    clrb                      ; get the options
+                    os9       I$GetStt        ; read them
+                    lda       >linebuf,u      ; get the device type
+
+SaveInputType       sta       <indevtype      ; save the device type
+                    puls      pc,y,x,d        ; restore the registers and return
 
 * R= command (redirect specific paths)
-CmdREq              lda       ,x                  Get char from input line
-                    cmpa      #'<                 Is it input path?
-                    beq       L0251               Yes, skip ahead
-                    cmpa      #'>                 Is it an output/error path?
-                    lbne      L0BCF               No, print 'WHAT?'
-L0251               pshs      x                   Preserve ptr to 1st redirection symbol
-                    leay      >L03CF,pc           Point to modifier symbol table
-                    lbsr      L092A               Go to command line parser
-                    lbcs      L0BCF               Error, print 'WHAT?'
-                    ldd       ,y                  Get table offset
-                    jsr       d,y                 Call appropriate subroutine
-                    stx       <u0048              Save ptr to source after redirection symbols
-                    puls      x                   Restore ptr to redirection symbols
-                    lbcs      L0B96               If error in subroutine, close paths & return
+CmdREq              lda       ,x              ; get the first redirection character
+                    cmpa      #'<             ; redirecting input
+                    beq       ParseRedirect   ; branch if so
+                    cmpa      #'>             ; redirecting output or error
+                    lbne      PrintWhat       ; branch to say WHAT if not
+ParseRedirect       pshs      x               ; save the redirection pointer
+                    leay      >ModifierTable,pc ; point at the modifier table
+                    lbsr      MatchKeyword    ; find the modifier
+                    lbcs      PrintWhat       ; branch to say WHAT if it is not there
+                    ldd       ,y              ; get its routine offset
+                    jsr       d,y             ; do the redirection
+                    stx       <nextptr        ; save the position after the redirection
+                    puls      x               ; recover the redirection pointer
+                    lbcs      RestorePaths    ; branch to restore the paths if it failed
 
-L026A               lda       ,x+                 Get 1st char again
-                    cmpa      #'<                 Input path?
-                    beq       L026A               Yes, skip to next
-                    cmpa      #'>                 Output or Error path?
-                    beq       L026A               Yes, skip to next
-                    cmpa      #'-                 Overwrite old file?
-                    beq       L026A               Yes, skip to next
-                    cmpa      #'+                 Append to old file?
-                    beq       L026A               Yes, skip to next
-                    leax      -1,x                Point to non-redirect char
-                    bsr       L02A3               Make name buffer, release signals,parse modifiers
-                    clrb                          Start path # 0
-L0281               pshs      b                   Save on stack
-                    lda       b,u                 Get special path #
-                    beq       L028A               None, skip ahead
-                    os9       I$Close             Close the path
-L028A               puls      b                   Get path # back
-                    clr       b,u                 Clear out entry
-                    incb                          Next path #
-                    cmpb      #$03                Done the 3 standard paths yet?
-                    blo       L0281               No, keep doing until all done
-                    ldx       <u0048              Get ptr to redirected dev/file name & return
-                    rts
-* Z= command (immortal shell setting, but kill parent process)
-CmdZEq              inc       <u0013              Flag we want to kill parent
+SkipRedirLoop       lda       ,x+             ; get a redirection character
+                    cmpa      #'<             ; input
+                    beq       SkipRedirLoop   ; branch if so to skip it
+                    cmpa      #'>             ; output or error
+                    beq       SkipRedirLoop   ; branch if so to skip it
+                    cmpa      #'-             ; overwrite
+                    beq       SkipRedirLoop   ; branch if so to skip it
+                    cmpa      #'+             ; append
+                    beq       SkipRedirLoop   ; branch if so to skip it
+                    leax      -1,x            ; back up to the device or file name
+                    bsr       RedirectRest    ; record the new device and parse the rest
+                    clrb                      ; start at standard input
+CloseSavedLoop      pshs      b               ; save the path number
+                    lda       b,u             ; get the saved copy of this path
+                    beq       NextSavedPath   ; branch if there is none
+                    os9       I$Close         ; close it so the redirection stays
+NextSavedPath       puls      b               ; recover the path number
+                    clr       b,u             ; forget the saved copy
+                    incb                      ; next path
+                    cmpb      #$03            ; all three standard paths
+                    blo       CloseSavedLoop  ; branch until they are all done
+                    ldx       <nextptr        ; point past the redirected name
+                    rts                       ; return
+
+* Z= command (immortal shell setting, but kill the parent process)
+CmdZEq              inc       <killparent     ; flag that the parent must be killed
 * I= command (immortal shell setting)
-CmdIEq              lbsr      L0CD2
-                    lbcs      L0B96
-                    bsr       L02A3
-                    bra       L02D4
+CmdIEq              lbsr      RedirectAll     ; redirect all three standard paths to the device
+                    lbcs      RestorePaths    ; branch to restore the paths if that failed
+                    bsr       RedirectRest    ; record the new device and parse the rest
+                    bra       MakeImmortal    ; make the shell immortal
 
-* Create device name buffer @ u006D, Write NUL to std out, parse special
-* chars: # @ @+hibit $ ( ), Release any keyboard/mouse signals
-L02A3               pshs      x                   Prsrve ptr to file/dev name we're redirecting to
-                    ldb       #SS.DevNm           Get device name call code
-                    leax      <u006D,u            Point to buffer for path names
-                    lda       #'/                 Preload '/' for device names
-                    sta       ,x+
-                    clra                          Standard input path
-                    os9       I$GetStt            Get the current device name
-                    puls      x                   Get back ptr to file/dev name for redirection
-                    lbcs      L0B96               Error on GetStt, shut down paths & exit
-                    ldy       #$0001              One char to write
-                    pshs      x                   Prsrve ptr to file/dev name we're redirecting to
-                    leax      >L003C,pc           Point to a NUL
-                    lda       #1                  Std out
-                    os9       I$Write             Write the NUL out
-                    puls      x                   Restore Devname ptr
-                    lbcs      L0B96               Error on Write, shut down paths & exit
-                    lbsr      L0A04               Do normal parsing - includes #,@,$e0,$,(,)
-                    lbsr      L0225               Release signals
-                    rts
+* fill the device name buffer at devnamebuf, write a NUL to standard output
+* then parse # @ $E0 $ ( ) and release any keyboard and mouse signals
+RedirectRest        pshs      x               ; save the name pointer
+                    ldb       #SS.DevNm       ; get device name
+                    leax      <devnamebuf,u   ; point at the device name buffer
+                    lda       #'/             ; device names start with a slash
+                    sta       ,x+             ; store it
+                    clra                      ; standard input
+                    os9       I$GetStt        ; get the device name
+                    puls      x               ; recover the name pointer
+                    lbcs      RestorePaths    ; branch to restore the paths if that failed
+                    ldy       #$0001          ; write one character
+                    pshs      x               ; save the name pointer
+                    leax      >NulByte,pc     ; point at a null
+                    lda       #1              ; to standard output
+                    os9       I$Write         ; write the null
+                    puls      x               ; recover the name pointer
+                    lbcs      RestorePaths    ; branch to restore the paths if that failed
+                    lbsr      RebuildPrompt   ; parse the rest of the line
+                    lbsr      GetInputType    ; check the new standard input device
+                    rts                       ; return
 
-L02D4               inc       <u0018              Set 'immortal shell' flag
-                    inc       <u0019              ??? (flag used by L0B96 routine)
-                    lbsr      L0B96
-                    clr       <u0019
-                    tst       <u0013              Do we want to kill the parent process?
-                    beq       L02FC
-                    ifeq      Level-1
-                    ldx       <D.Proc
+MakeImmortal        inc       <immortalshell  ; make the shell immortal
+                    inc       <closemode      ; close the saved paths rather than restore them
+                    lbsr      RestorePaths    ; close them
+                    clr       <closemode      ; back to normal path handling
+                    tst       <killparent     ; should the parent be killed
+                    beq       ImmortalDone    ; branch if not
+                    ifeq      Level-1         ; Level 1 reads the process descriptor directly
+                    ldx       <D.Proc         ; point at our process descriptor
                     else
-                    os9       F$ID                Get our process ID # into A
-                    pshs      x                   Preserve X
-                    leax      >u166D,u            Point to process descriptor buffer
-                    os9       F$GPrDsc            Get our process descriptor
+                    os9       F$ID            ; get our process ID
+                    pshs      x               ; save the line pointer
+                    leax      >workbuf,u      ; point at the process descriptor buffer
+                    os9       F$GPrDsc        ; get a copy of our process descriptor
                     endc
-                    lda       P$PID,x             Get our parents process #
-                    ifgt      Level-1
-                    puls      x                   Restore X
+                    lda       P$PID,x         ; get the parent process ID
+                    ifgt      Level-1         ; Level 2 only
+                    puls      x               ; recover the line pointer
                     endc
-                    beq       L02A3               If parent's process # is 0 (system), skip back
-                    clrb                          S$Kill signal code
-                    os9       F$Send              Send it to parent
-                    lbcs      L0191               If error sending signal, go to error routine
-L02FC               clrb                          No error
-                    stb       <u0013              Clear 'kill parent' flag
-                    rts
+                    beq       RedirectRest    ; branch back if the parent is the system
+                    clrb                      ; the kill signal
+                    os9       F$Send          ; send it to the parent
+                    lbcs      ShellError      ; branch to the error handler if that failed
+ImmortalDone        clrb                      ; no error
+                    stb       <killparent     ; the parent has been dealt with
+                    rts                       ; return
 
-* Command list
-CmdList             fdb       L0B87-*
-                    fcs       '*'
-                    fdb       CmdW-*
-                    fcs       'W'
-                    fdb       CmdCHD-*
-                    fcs       'CHD'
-                    fdb       CmdCHX-*
-                    fcs       'CHX'
-                    fdb       CmdCLS-*
-                    fcs       'CLS'
-                    fdb       CmdCHD-*
-                    fcs       'CD'
-                    fdb       CmdCHX-*
-                    fcs       'CX'
-                    fdb       CmdEX-*
-                    fcs       'EX'
-                    fdb       CmdKill-*
-                    fcs       'KILL'
-                    fdb       CmdX-*
-                    fcs       'X'
-                    fdb       CmdNX-*
-                    fcs       '-X'
-                    fdb       CmdPEq-*
-                    fcs       'P='
-                    fdb       CmdP-*
-                    fcs       'P'
-                    fdb       CmdNP-*
-                    fcs       '-P'
-                    fdb       CmdT-*
-                    fcs       'T'
-                    fdb       CmdNT-*
-                    fcs       '-T'
-                    fdb       CmdSETPR-*
-                    fcs       'SETPR'
-                    fdb       CmdIEq-*
-                    fcs       'I='
-                    fdb       CmdREq-*
-                    fcs       'R='
-                    fdb       CmdZEq-*
-                    fcs       'Z='
-                    fdb       CmdSEMI-*
-                    fcs       ';'
-                    fdb       CmdPWD-*
-                    fcs       '.PWD'
-                    fdb       CmdPXD-*
-                    fcs       '.PXD'
-                    fdb       CmdMEq-*
-                    fcs       'M='
-                    fdb       CmdVAR-*
-                    fcs       'VAR.'
-                    fdb       CmdV-*
-                    fcs       'V'
-                    fdb       CmdNV-*
-                    fcs       '-V'
-                    fdb       CmdPATHEq-*
-                    fcs       'PATH='
-                    fdb       CmdPAUSE-*
-                    fcs       'PAUSE'
-                    fdb       CmdINC-*
-                    fcs       'INC.'
-                    fdb       CmdDEC-*
-                    fcs       'DEC.'
-                    fdb       CmdIF-*
-                    fcs       'IF'
-                    fdb       CmdTHEN-*
-                    fcs       'THEN'
-                    fdb       CmdELSE-*
-                    fcs       'ELSE'
-                    fdb       CmdTHEN-*
-                    fcs       'FI'
-                    fdb       CmdTHEN-*
-                    fcs       'ENDIF'
-                    fdb       CmdCLRIF-*
-                    fcs       'CLRIF'
-                    fdb       CmdGOTO-*
-L03AC               fcs       'GOTO'
-                    fdb       CmdONERR-*
-                    fcs       'ONERR'
-                    fdb       CmdL-*
-                    fcs       'L'
-                    fdb       CmdNL-*
-                    fcs       '-L'
-                    fdb       CmdSTARTUP-*
-                    fcs       'S.T.A.R.T.U.P'
-                    fdb       $0000
-L03CF               fdb       CmdPIPE-*
-                    fcs       '!'
-                    fdb       CmdPIPE-*
-                    fcs       '|'
-                    fdb       CmdSEMIC-*
-                    fcs       ';'
-                    fdb       CmdAmp-*
-                    fcs       '&'
-                    fdb       CmdCR-*
-                    fcb       $80+C$CR
-L03DE               fdb       CmdIOE-*
-                    fcs       '<>>>'
-                    fdb       CmdIE-*
-                    fcs       '<>>'
-                    fdb       CmdIO-*
-                    fcs       '<>'
-                    fdb       CmdOE-*
-                    fcs       '>>>'
-                    fdb       CmdErr-*
-                    fcs       '>>'
-                    fdb       CmdIn-*
-                    fcs       '<'
-                    fdb       CmdOut-*
-                    fcs       '>'
-                    fdb       CmdMem-*
-                    fcs       '#'
-                    fdb       CmdCaret-*
-                    fcs       '^'
-                    fdb       $0000               End of table marker
+* command list
+CmdList             fdb       FindEndOfLine-* ; handler for a comment line
+                    fcs       '*'             ; the * command
+                    fdb       CmdW-*          ; handler to wait for a child process
+                    fcs       'W'             ; the W command
+                    fdb       CmdCHD-*        ; handler to change the data directory
+                    fcs       'CHD'           ; the CHD command
+                    fdb       CmdCHX-*        ; handler to change the execution directory
+                    fcs       'CHX'           ; the CHX command
+                    fdb       CmdCLS-*        ; handler to clear the screen
+                    fcs       'CLS'           ; the CLS command
+                    fdb       CmdCHD-*        ; handler to change the data directory
+                    fcs       'CD'            ; the CD command
+                    fdb       CmdCHX-*        ; handler to change the execution directory
+                    fcs       'CX'            ; the CX command
+                    fdb       CmdEX-*         ; handler to chain to a program
+                    fcs       'EX'            ; the EX command
+                    fdb       CmdKill-*       ; handler to send a process the kill signal
+                    fcs       'KILL'          ; the KILL command
+                    fdb       CmdX-*          ; handler to kill the shell on an error
+                    fcs       'X'             ; the X command
+                    fdb       CmdNX-*         ; handler to do not kill the shell on an error
+                    fcs       '-X'            ; the -X command
+                    fdb       CmdPEq-*        ; handler to set the prompt
+                    fcs       'P='            ; the P= command
+                    fdb       CmdP-*          ; handler to turn prompting on
+                    fcs       'P'             ; the P command
+                    fdb       CmdNP-*         ; handler to turn prompting off
+                    fcs       '-P'            ; the -P command
+                    fdb       CmdT-*          ; handler to turn input echo on
+                    fcs       'T'             ; the T command
+                    fdb       CmdNT-*         ; handler to turn input echo off
+                    fcs       '-T'            ; the -T command
+                    fdb       CmdSETPR-*      ; handler to set a process priority
+                    fcs       'SETPR'         ; the SETPR command
+                    fdb       CmdIEq-*        ; handler to immortal shell on a device
+                    fcs       'I='            ; the I= command
+                    fdb       CmdREq-*        ; handler to redirect standard paths
+                    fcs       'R='            ; the R= command
+                    fdb       CmdZEq-*        ; handler to immortal shell and kill the parent
+                    fcs       'Z='            ; the Z= command
+                    fdb       CmdSEMI-*       ; handler for a null command
+                    fcs       ';'             ; the ; command
+                    fdb       CmdPWD-*        ; handler to show the data directory
+                    fcs       '.PWD'          ; the .PWD command
+                    fdb       CmdPXD-*        ; handler to show the execution directory
+                    fcs       '.PXD'          ; the .PXD command
+                    fdb       CmdMEq-*        ; handler to run a memory script
+                    fcs       'M='            ; the M= command
+                    fdb       CmdVAR-*        ; handler to show the shell variables
+                    fcs       'VAR.'          ; the VAR. command
+                    fdb       CmdV-*          ; handler to turn variable expansion on
+                    fcs       'V'             ; the V command
+                    fdb       CmdNV-*         ; handler to turn variable expansion off
+                    fcs       '-V'            ; the -V command
+                    fdb       CmdPATHEq-*     ; handler to set the command search path
+                    fcs       'PATH='         ; the PATH= command
+                    fdb       CmdPAUSE-*      ; handler to wait for a key
+                    fcs       'PAUSE'         ; the PAUSE command
+                    fdb       CmdINC-*        ; handler to increment a shell variable
+                    fcs       'INC.'          ; the INC. command
+                    fdb       CmdDEC-*        ; handler to decrement a shell variable
+                    fcs       'DEC.'          ; the DEC. command
+                    fdb       CmdIF-*         ; handler to test a condition
+                    fcs       'IF'            ; the IF command
+                    fdb       CmdTHEN-*       ; handler to start of the true part
+                    fcs       'THEN'          ; the THEN command
+                    fdb       CmdELSE-*       ; handler to start of the false part
+                    fcs       'ELSE'          ; the ELSE command
+                    fdb       CmdTHEN-*       ; handler to end of an IF
+                    fcs       'FI'            ; the FI command
+                    fdb       CmdTHEN-*       ; handler to end of an IF
+                    fcs       'ENDIF'         ; the ENDIF command
+                    fdb       CmdCLRIF-*      ; handler to clear the IF state
+                    fcs       'CLRIF'         ; the CLRIF command
+                    fdb       CmdGOTO-*       ; handler to jump to a label
+GotoName            fcs       'GOTO'          ; the GOTO command
+                    fdb       CmdONERR-*      ; handler to jump to a label on an error
+                    fcs       'ONERR'         ; the ONERR command
+                    fdb       CmdL-*          ; handler to turn logging on
+                    fcs       'L'             ; the L command
+                    fdb       CmdNL-*         ; handler to turn logging off
+                    fcs       '-L'            ; the -L command
+                    fdb       CmdSTARTUP-*    ; handler to run the startup file
+                    fcs       'S.T.A.R.T.U.P' ; the S.T.A.R.T.U.P command
+                    fdb       $0000           ; end of the command table
+ModifierTable       fdb       CmdPIPE-*       ; handler for a pipe
+                    fcs       '!'             ; the ! pipe modifier
+                    fdb       CmdPIPE-*       ; handler for a pipe
+                    fcs       '|'             ; the | pipe modifier
+                    fdb       CmdSEMIC-*      ; handler to run commands one after another
+                    fcs       ';'             ; the ; modifier
+                    fdb       CmdAmp-*        ; handler to run in the background
+                    fcs       '&'             ; the & modifier
+                    fdb       CmdCR-*         ; handler for the end of the line
+                    fcb       $80+C$CR        ; the carriage return modifier
+RedirectTable       fdb       CmdIOE-*        ; handler to redirect all three standard paths
+                    fcs       '<>>>'          ; the <>>> modifier
+                    fdb       CmdIE-*         ; handler to redirect standard input and error
+                    fcs       '<>>'           ; the <>> modifier
+                    fdb       CmdIO-*         ; handler to redirect standard input and output
+                    fcs       '<>'            ; the <> modifier
+                    fdb       CmdOE-*         ; handler to redirect standard output and error
+                    fcs       '>>>'           ; the >>> modifier
+                    fdb       CmdErr-*        ; handler to redirect standard error
+                    fcs       '>>'            ; the >> modifier
+                    fdb       CmdIn-*         ; handler to redirect standard input
+                    fcs       '<'             ; the < modifier
+                    fdb       CmdOut-*        ; handler to redirect standard output
+                    fcs       '>'             ; the > modifier
+                    fdb       CmdMem-*        ; handler to set the data memory size
+                    fcs       '#'             ; the # modifier
+                    fdb       CmdCaret-*      ; handler to set the priority
+                    fcs       '^'             ; the ^ modifier
+                    fdb       $0000           ; end of the modifier table
 
-L0404               fcb       C$CR
-                    fcc       '()'
-                    fcb       $ff
-L0408               fcb       C$CR
-                    fcc       '!#&;<>^|'
-                    fcb       $ff
+GroupChars          fcb       C$CR            ; characters that end a command group
+                    fcc       '()'            ; and that open and close one
+                    fcb       $ff             ; end of the list
+SingleModChars      fcb       C$CR            ; characters that end a command
+                    fcc       '!#&;<>^|'      ; the modifiers
+                    fcb       $ff             ; end of the list
 
-* Subroutine: Clears B bytes of memory to NUL's starting @ U
-L0412               pshs      u                   Clear memory
-L0414               clr       ,u+
-                    decb
-L0417               bne       L0414
-L0419               puls      pc,u
+* subroutine: clears B bytes of memory to NUL starting at U
+ClearMem            pshs      u               ; save the start of the area
+ClearMemLoop        clr       ,u+             ; clear a byte
+                    decb                      ; count it
+                    bne       ClearMemLoop    ; until all are clear
+                    puls      pc,u            ; restore the start and return
 
-* Pre-Parse parameters passed to this shell. Will copy from parm area to
-*   buffer area at u0166D, checking for raw mode access allowability if needed
-* Will also
-* Entry: X=ptr to parm area
-L041B               ldb       #$18                # of bytes to clear in DP
-L041D               bsr       L0412               Go clear from <u0000 to <u0018 (immortal off)
-                    tst       <u006C              ??? (If shell is initing, it's 0)
-                    lbeq      L04CE               Shell just initializing, skip ahead
-                    leay      >u17FC,u            Point to end of buffer marker
-                    pshs      y                   Save ptr on stack
-                    leay      >u166D,u            Point to buffer for process descriptor
-L042F               bsr       L0486               Copy next char (check for '@', possibly eat)
-                    cmpa      #C$CR               CR?
-                    beq       L04A8               Yes, force CR into ,y & process line from start
-                    cmpy      ,s                  At end of buffer?
-                    beq       L04A8               Yes, force CR, process line from start
-                    tst       <u001F              Variable expansion on?
-                    bne       L042F               No, check next char
-                    cmpa      #'%                 Is it a '%' (shell variable)?
-                    bne       L042F               No, do next character
-                    leay      -1,y                Back up destination ptr to where '%' is
-                    pshs      x                   Save current position in parms
-                    lda       ,x                  Get 1st char of shell variable nam
-                    cmpa      #'*                 Shell variable for last error code received?
-                    beq       L049D               Yes,replace shell var with contents of shell var
-                    leax      >u05A8,u            Point to user shell variable contents table
-                    cmpa      #'%                 2nd '%'= shellsub variable
-                    bne       L0460               No, just user, go process
-                    puls      x                   Get back parm ptr
-                    leax      1,x                 Skip over 2nd '%'
-                    lda       ,x                  Get shellsub variable #
-                    pshs      x                   Save parm ptr
-                    leax      >u08D2,u            Point to shellsub variable contents table
-* Entry: A=ASCII 0-9 for either shell or shellsub variable #
-L0460               cmpa      #'9                 ASCII numeric?
-                    bhi       L0470               No, skip ahead
-                    cmpa      #'0
-                    blo       L0470
-                    suba      #$30                Yes, bump down to binary equivalent
-                    ldb       #81                 Point to proper variable entry within var table
-                    mul
-                    leax      d,x
-                    incb                          ??? Used in TSTB below
-L0470               bsr       L0486               Copy char from var table to pre-parse buffer
-                    cmpy      2,s                 Hit end of pre-parse buffer?
-                    beq       L04A6               Yes, force CR at end of it, do full parse
-                    cmpa      #C$CR               End of variable?
-                    bne       L0470               No, keep copying characters
-                    leay      -1,y                Knock ptr back one (to where CR is)
-                    puls      x                   Get current parm ptr back
-                    tstb                          ??? flag to skip a byte in parm or not
-                    beq       L042F               Don't skip
-L0482               leax      1,x                 Skip to next byte in parm line
-                    bra       L042F               Continue pre-parse
+* pre-parse the parameters passed to this shell, copying them from the
+*   parameter area to workbuf and checking whether raw mode @ is allowed
+* also expands the variables %* and %0 to %9 and the shellsub %%0 to %%9
+* Entry: X = pointer to the parameter area
+PreParseLine        ldb       #immortalshell  ; every direct page byte before the immortal flag
+                    bsr       ClearMem        ; clear them but leave the shell immortal if it was
+                    tst       <initdone       ; is the shell just starting
+                    lbeq      ParseStatement  ; yes so skip pre-parsing
+                    leay      >workbufend,u   ; point at the end of the pre-parse buffer
+                    pshs      y               ; keep it for the full test
+                    leay      >workbuf,u      ; point at the pre-parse buffer
+PreParseLoop        bsr       CopyParmChar    ; copy the next character eating a raw @
+                    cmpa      #C$CR           ; end of the line
+                    beq       PreParseEnd     ; yes so terminate and parse it
+                    cmpy      ,s              ; is the buffer full
+                    beq       PreParseEnd     ; yes so terminate and parse it
+                    tst       <noexpand       ; is variable expansion off
+                    bne       PreParseLoop    ; yes so copy the next character
+                    cmpa      #'%             ; is it a shell variable
+                    bne       PreParseLoop    ; no so copy the next character
+                    leay      -1,y            ; back over the stored percent sign
+                    pshs      x               ; save the parameter position
+                    lda       ,x              ; get the first character of the variable name
+                    cmpa      #'*             ; is it the last error code
+                    beq       ExpandErrCode   ; yes so expand the error code
+                    leax      >uservars,u     ; point at the user variable table
+                    cmpa      #'%             ; a second percent means a shellsub variable
+                    bne       VarNumber       ; no so it is a user variable
+                    puls      x               ; get the parameter pointer back
+                    leax      1,x             ; skip the second percent sign
+                    lda       ,x              ; get the shellsub variable number
+                    pshs      x               ; save the parameter position again
+                    leax      >subvars,u      ; point at the shellsub variable table
+* Entry: A = ASCII 0 to 9 for either a shell or a shellsub variable number
+VarNumber           cmpa      #'9             ; above the digits
+                    bhi       CopyVarLoop     ; yes so use the table start
+                    cmpa      #'0             ; below the digits
+                    blo       CopyVarLoop     ; yes so use the table start
+                    suba      #'0             ; make the digit binary
+                    ldb       #81             ; size of each variable entry
+                    mul                       ; offset of that entry
+                    leax      d,x             ; point at that variable
+                    incb                      ; flag that the digit must be skipped
+CopyVarLoop         bsr       CopyParmChar    ; copy a character of the variable
+                    cmpy      2,s             ; is the pre-parse buffer full
+                    beq       PreParseFull    ; yes so terminate and parse it
+                    cmpa      #C$CR           ; end of the variable
+                    bne       CopyVarLoop     ; no so keep copying
+                    leay      -1,y            ; back over the copied carriage return
+                    puls      x               ; get the parameter position back
+                    tstb                      ; was a digit used
+                    beq       PreParseLoop    ; no so carry on pre-parsing
+SkipVarName         leax      1,x             ; skip the variable name character
+                    bra       PreParseLoop    ; carry on pre-parsing
 
-* Copy char from parm area to command line buffer - if '@', eat if user is
-*   not super-user (#0)
-* Entry: X=ptr to current pos. in original parm buffer
-*        Y=ptr to current pos. in new, pre-parsed buffer
-L0486               lda       ,x+                 Get char from parms
-                    cmpa      #'@                 Raw mode request?
-                    bne       L049A               Skip ahead if not (SHOULD BE BNE)
-L048C               pshs      y,a                 Preserve regs
-                    os9       F$ID                Get user ID #
-                    cmpy      #$0000              Is it 0 (superuser)? (should be leay ,y)
-                    puls      y,a                 Restore regs
-                    beq       L049A               Yes, allow char thru
-                    rts                           Otherwise eat it
+* copy a character from the parameter area to the command line buffer,
+*   eating an @ if the user is not the super user (number 0)
+* Entry: X = pointer to the current position in the original parameters
+*        Y = pointer to the current position in the new pre-parsed buffer
+CopyParmChar        lda       ,x+             ; get a parameter character
+                    cmpa      #'@             ; is it a raw mode @
+                    bne       StoreParmChar   ; no so store it
+                    pshs      y,a             ; save the registers
+                    os9       F$ID            ; get the user number
+                    cmpy      #$0000          ; is it the super user
+                    puls      y,a             ; restore the registers
+                    beq       StoreParmChar   ; yes so let the @ through
+                    rts                       ; otherwise drop it
 
-L049A               sta       ,y+                 Save char & return
-                    rts
+StoreParmChar       sta       ,y+             ; store the character
+                    rts                       ; return
 
-* Shell variable '%* (for last error code) requested
-* Put contents of shell var. into pre-parsed command line buffer
-L049D               puls      x                   Get back parm ptr
-                    lbsr      L168A               Put error code into preparse buffer
-                    leay      3,y                 Skip over error code space we just added
-                    bra       L0482               Skip over shell varname, continue preparse
+* shell variable %* (for the last error code) requested
+* put the error code into the pre-parsed command line buffer
+ExpandErrCode       puls      x               ; get the parameter pointer back
+                    lbsr      PutErrorCode    ; put the error code in the buffer
+                    leay      3,y             ; skip the three digits just added
+                    bra       SkipVarName     ; skip the asterisk and carry on
 
-L04A6               leas      2,s                 Eat stack
-L04A8               lda       #C$CR               Force CR as last char in buffer
-                    sta       ,y
-                    puls      y
-                    leax      >u166D,u            Point to start of pre-parse buffer again
-L04B2               bra       L04CE               Start real parse
+PreParseFull        leas      2,s             ; drop the parameter pointer
+PreParseEnd         lda       #C$CR           ; terminate the pre-parse buffer
+                    sta       ,y              ; with a carriage return
+                    puls      y               ; drop the end of buffer pointer
+                    leax      >workbuf,u      ; point at the pre-parse buffer again
+                    bra       ParseStatement  ; parse the line
 
-L04B4               fcb       C$LF
-                    fcc       'Expanded line too long'
-                    fcb       C$CR
-L04CC               fcc       '.'
-L04CD               fcb       C$CR
+LongLineMsg         fcb       C$LF            ; start the message on a new line
+                    fcc       'Expanded line too long' ; the expanded line too long message
+                    fcb       C$CR            ; end of the message
+DotDirName          fcc       '.'             ; the current directory name
+DotDirCR            fcb       C$CR            ; end of the name and of the message
 
-* Parse command line buffer - already pre-parsed (user 0 RAW mode checks &
-*   shell/shellsub variable expansion is already done)
-* Entry: X=Ptr to pre-parsed command line buffer
-L04CE               lda       ,x                  Get 1st char from parameter area
-                    cmpa      #'*                 Is it a comment?
-                    beq       L04DE               Yes, skip ahead
-                    cmpa      #':                 Is it a wildcard on/off?
-                    bne       L04DA               No, skip ahead
-                    leax      1,x                 Bump ptr past it
-L04DA               cmpa      #':                 Is it a wildcard off?
-* FOLLOWING LINE: BEQ means wildcarding default off, BNE = on
-                    beq       L04F0               No, go process wildcarding
-* No wildcard processing
-L04DE               leay      >u0E6D,u            Point Y to expanded buffer
-                    lbsr      L1320               Copy param area to buffer area until 1st CR
-                    leax      >u0E6D,u            Point X to expanded (wildcard) buffer
-                    ldy       #$0800              Max. size of expanded buffer (2048 bytes)
-                    lbra      L079B               Process line without wildcards
+* parse the command line buffer, already pre-parsed (the user 0 raw mode
+*   checks and the shell and shellsub variable expansion are already done)
+* Entry: X = pointer to the pre-parsed command line buffer
+ParseStatement      lda       ,x              ; get the first character of the line
+                    cmpa      #'*             ; is it a comment
+                    beq       NoWildcards     ; yes so copy it without expansion
+                    cmpa      #':             ; does it start with a colon
+                    bne       CheckWildOn     ; no so leave the pointer
+                    leax      1,x             ; skip the colon
+CheckWildOn         cmpa      #':             ; was there a colon
+* note: beq here means wildcards are off by default, bne would mean on
+                    beq       WildExpand      ; yes so expand wildcards
+* no wildcard processing
+NoWildcards         leay      >expandbuf,u    ; point at the expanded buffer
+                    lbsr      CopyToCR        ; copy the line up to its carriage return
+                    leax      >expandbuf,u    ; point at the expanded buffer
+                    ldy       #workbuf-expandbuf ; size of the expanded buffer
+                    lbra      RunExpandedLine ; process the line as it stands
 
-* Wild carding processor
-* Entry: X=ptr to current position in pre-parsed parm line
-* 1st, set up error msg for if buffer gets full
-L04F0               leay      >L04B4,pc           Point to 'Expanded line too long'
-                    sty       <u004A              Save it
-                    ldy       #$0018              Get size of text
-                    sty       <u004C              Save it too
-                    leay      >L04CD,pc           Point to CR
-                    sty       <u0048              Save ptr
-                    sts       <u0050              Save stack ptr
-                    leay      >u0E6D,u            Point to fully expanded buffer (2k max)
-                    sty       <u0056              Save it
-                    clra
-                    clrb
-                    sta       <u0012              No current working DIR path
-                    sta       <u004F              Flag no pathname in parm area
-                    std       <u0052              Expanded buffer size=0 bytes
-                    bra       L0520               Enter main loop for wildcards
+* wildcard processor
+* Entry: X = pointer to the current position in the pre-parsed line
+* first set up the error message for when the buffer gets full
+WildExpand          leay      >LongLineMsg,pc ; point at the line too long message
+                    sty       <messageptr     ; keep it for the error exit
+                    ldy       #DotDirName-LongLineMsg ; length of the message
+                    sty       <messagesize    ; keep that too
+                    leay      >DotDirCR,pc    ; point at a carriage return
+                    sty       <nextptr        ; keep that pointer
+                    sts       <wildstack      ; save the stack pointer for the exit
+                    leay      >expandbuf,u    ; point at the expanded buffer
+                    sty       <expandpos      ; it is the output position
+                    clra                      ; clear the
+                    clrb                      ; directory path and sizes
+                    sta       <workpath       ; no directory path open
+                    sta       <haspathname    ; no path part in this word
+                    std       <expandsize     ; expanded buffer is empty
+                    bra       WildNextChunk   ; start the main wildcard loop
 
-L051D               lbsr      L06FB               Special shell chars handling
-L0520               lbsr      L0746               Check for special chars (wildcard or shell)
-                    bcc       L051D               Special shell char process
-* Wildcard char found
-                    pshs      x                   Save current pre-parsed parm ptr
-                    bsr       L0549               Check from that point for '/' or special char
-                    ldx       ,s                  Get previous parm ptr back
-                    bcc       L0557               No '/' found, open current dir '.'
-* Found '/' (part of path) - keep looking for last '/' for filename (not
-*   pathname) portion
-L052D               bsr       L0549               Check for special char or '/' again
-                    bcc       L0535               No '/', skip ahead
-                    stx       <u0040              Save latest ptr to '/' in parm line found so far
-                    bra       L052D               See if any more sub-paths
+WildCopyChunk       lbsr      CopyWord        ; copy the chunk up to a special character
+WildNextChunk       lbsr      FindWildcard    ; find the next wildcard or special character
+                    bcc       WildCopyChunk   ; branch if a special character came first
+* wildcard character found
+                    pshs      x               ; save the start of the wildcard word
+                    bsr       FindSlash       ; look for a slash in the word
+                    ldx       ,s              ; get the word start back
+                    bcc       NoPathName      ; branch if there is no path part
+* found a slash (part of a path) so keep looking for the last slash to find
+*   the filename (not pathname) portion
+LastSlashLoop       bsr       FindSlash       ; look for another slash
+                    bcc       GotPathName     ; branch if there is none
+                    stx       <pathptr        ; remember the latest slash
+                    bra       LastSlashLoop   ; look for more
 
-* Found one or more '/' path dividers in current parm line.
-* Entry: <u0040 - contains the last '/' found
-L0535               inc       <u004F              Flag that their IS a pathname from parm line
-L0538               ldx       <u0040              Get last level of path ptr
-                    puls      y                   Get original parm ptr
-                    sty       <u0040              Save it
-                    pshs      x                   Save filename ptr on stack
-                    lda       #C$SPAC             Save space over '/' after pathname
-                    sta       -1,x                (before filename)
-                    tfr       y,x                 Move original parm ptr to X
-                    bra       L055E               Open dir path
+* found one or more slash path dividers in the current parameter
+* Entry: <pathptr = pointer just past the last slash found
+GotPathName         inc       <haspathname    ; flag that the word has a path part
+                    ldx       <pathptr        ; get the filename part
+                    puls      y               ; get the word start
+                    sty       <pathptr        ; remember where the path starts
+                    pshs      x               ; save the filename part for later
+                    lda       #C$SPAC         ; replace the last slash
+                    sta       -1,x            ; with a space to end the path name
+                    tfr       y,x             ; point at the path name
+                    bra       OpenWildDir     ; open that directory
 
-* Parse from current position in pre-parsed parm line until shell special
-*   char, or '/' found (path)
-* Entry: X=ptr to current pos in pre-parsed parm line
-* Exit: Carry clear if special shell char found
-*       Carry set if '/' found
-*       X=ptr to found char+1
-L0549               clrb
-                    lda       ,x+                 Get next char
-                    lbsr      L05D3               See if shell special char
-                    beq       L0556               Yes, return
-                    cmpa      #'/                 No, is it a slash (path start)?
-                    bne       L0549               No, Keep checking for / or special char
-                    comb
-L0556               rts
+* parse from the current position in the pre-parsed line until a shell
+*   special character or a slash (part of a path) is found
+* Entry: X = pointer to the current position in the pre-parsed line
+* Exit: carry clear if a special shell character was found
+*       carry set if a slash was found
+*       X = pointer to the character after the one found
+FindSlash           clrb                      ; assume a special character
+                    lda       ,x+             ; get the next character
+                    lbsr      IsSpecialChar   ; is it a special character
+                    beq       FindSlashExit   ; yes so return
+                    cmpa      #'/             ; is it a slash
+                    bne       FindSlash       ; no so keep looking
+                    comb                      ; flag the slash
+FindSlashExit       rts                       ; return
 
-* No '/' found in parm line at all
-L0557               clr       <u004F              Flag no pathname from parm line
-                    leax      >L04CC,pc           Point to '.'
-* Entry: X=ptr to pathname to directory
-*        0-1,s = Ptr to filename spec we are looking for in this directory
-L055E               lda       #DIR.+READ.         Open directory in READ mode
-                    os9       I$Open
-                    lbcs      L0776               Error, skip ahead
-                    sta       <u0012              Save current DIR path
-                    puls      x                   Get back ptr to filename (not pathname)
-                    lbsr      L0746               Check for special shell char or wildcard
-                    lbcc      L06E3               Special shell char found, ??????
-L0572               lda       ,x+                 Get next char from filename
-                    cmpa      #C$CR               End of user specified filename (CR)?
-                    lbeq      L0789               Yes, close DIR and proceed
-                    cmpa      #',                 Comma?
-                    beq       L0572               Yes, skip it
-                    cmpa      #C$SPAC             Space?
-                    beq       L0572               Yes, skip it
-                    leax      -1,x                Other char, point to it.
-                    stx       <u0054              Save ptr to it
-                    lda       <u0012              Get DIR path #
-                    pshs      u                   Preserve u
-                    ldx       #$0000              Skip '.' and '..' dir entries
-                    ldu       #$0040
-                    os9       I$Seek
-                    lbcs      L0776               Error, skip ahead
-                    puls      u                   Restore u
-L0599               leax      >u0C9D,u            Point to dir entry buffer
-                    pshs      x                   Save ptr
-                    lda       <u0012              Get Current dir path #
-                    ldy       #$0020              Read 1 file entry
-                    os9       I$Read
-                    lbcs      L06BD               Error, skip ahead
-                    puls      y                   Restore pointer to dir filename buffer
-                    lda       ,y                  Get 1st char of entry
-                    tsta                          Is it a deleted file?
-                    beq       L0599               Yes, skip it
-                    ldx       <u0054              Get ptr to current char in expanded filename bfr
-                    bsr       L05EF               Check wildcard spec against this filename
-                    bcs       L0599               No match, skip to next file in DIR
-                    tst       <u004F              Was a pathname specified?
-                    beq       L05CA               No, skip ahead
-                    ldx       <u0040              Yes,get ptr to end of pathname/start of filename
-                    lbsr      L06FB               Check for wildcard stuff there
-                    ldx       <u0056              Get current pos in expanded buffer
-                    lda       #'/                 Save '/' there (to separate path & filename)
-                    sta       -1,x
-L05CA               leax      >u0C9D,u            Point to start of matched DIR entry filename
-                    lbsr      L06FB               Copy filename over, handling quoted chars, etc.
-                    bra       L0599               On to next DIR entry
+* no slash found in the parameter at all
+NoPathName          clr       <haspathname    ; flag no path part
+                    leax      >DotDirName,pc  ; search the current directory
+* Entry: X = pointer to the pathname of the directory
+*        0-1,s = pointer to the filename specification to look for in it
+OpenWildDir         lda       #DIR.+READ.     ; open the directory for reading
+                    os9       I$Open          ; open it
+                    lbcs      WildcardErr     ; branch if that failed
+                    sta       <workpath       ; keep the directory path number
+                    puls      x               ; get the filename part back
+                    lbsr      FindWildcard    ; look for a wildcard in it
+                    lbcc      DirSpecial      ; branch if a special character came first
+SkipSepLoop         lda       ,x+             ; get a pattern character
+                    cmpa      #C$CR           ; end of the line
+                    lbeq      ExpansionDone   ; yes so finish the expanded line
+                    cmpa      #',             ; is it a comma
+                    beq       SkipSepLoop     ; yes so skip it
+                    cmpa      #C$SPAC         ; is it a space
+                    beq       SkipSepLoop     ; yes so skip it
+                    leax      -1,x            ; back up to the pattern start
+                    stx       <filespec       ; keep the pattern pointer
+                    lda       <workpath       ; get the directory path number
+                    pshs      u               ; save the data pointer
+                    ldx       #$0000          ; position past the dot
+                    ldu       #DIR.SZ*2       ; and dot dot entries
+                    os9       I$Seek          ; seek there
+                    lbcs      WildcardErr     ; branch if that failed
+                    puls      u               ; restore the data pointer
+ReadEntryLoop       leax      >direntry,u     ; point at the directory entry buffer
+                    pshs      x               ; save the pointer
+                    lda       <workpath       ; get the directory path number
+                    ldy       #DIR.SZ         ; one directory entry
+                    os9       I$Read          ; read it
+                    lbcs      DirReadErr      ; branch at the end of the directory or on error
+                    puls      y               ; get the entry buffer pointer back
+                    lda       ,y              ; get the first character of the name
+                    tsta                      ; is the entry deleted
+                    beq       ReadEntryLoop   ; yes so skip it
+                    ldx       <filespec       ; get the pattern pointer
+                    bsr       MatchName       ; does this name match the pattern
+                    bcs       ReadEntryLoop   ; no so try the next entry
+                    tst       <haspathname    ; was there a path part
+                    beq       CopyMatchName   ; no so copy just the name
+                    ldx       <pathptr        ; point at the path part
+                    lbsr      CopyWord        ; copy the path
+                    ldx       <expandpos      ; get the expanded buffer position
+                    lda       #'/             ; put a slash between the path
+                    sta       -1,x            ; and the name
+CopyMatchName       leax      >direntry,u     ; point at the matched name
+                    lbsr      CopyWord        ; copy it to the expanded buffer
+                    bra       ReadEntryLoop   ; try the next entry
 
-* Check if shell 'special' char. (except wildcards & shell var)
-* non-wildcard char in current byte of pre-parsed parm buffer
-* Entry: X=ptr to next char in parms buffer
-*        A=current char in parms buffer
-* Exit: BEQ if shell special char found, BNE if just regular char
-*        A=char we were checking
-L05D3               pshs      x                   Save parms buffer ptr
-                    cmpa      #'(                 Group start char?
-                    beq       L05ED               Yes, skip ahead
-                    cmpa      #')                 Group end char?
-                    beq       L05ED               Yes, skip ahead
-                    cmpa      #C$SPAC             Space?
-                    beq       L05ED               Yes, skip ahead
-                    cmpa      #',                 Comma?
-                    beq       L05ED               Yes, skip ahead
-                    leax      >L0408,pc           Table of other special chars
-L05E9               cmpa      ,x+                 Found match or end of table?
-                    bhi       L05E9               No, keep checking (or fall through if not found)
-L05ED               puls      pc,x                Exit with BEQ/BNE flag set
+* check for a shell special character (other than the wildcards and the
+*   shell variables) in the current byte of the pre-parsed buffer
+* Entry: X = pointer to the next character in the parameter buffer
+*        A = current character in the parameter buffer
+* Exit: beq if a shell special character was found, bne if a regular one
+*       A = the character that was checked
+IsSpecialChar       pshs      x               ; save the pointer
+                    cmpa      #'(             ; group start
+                    beq       SpecialExit     ; yes so return equal
+                    cmpa      #')             ; group end
+                    beq       SpecialExit     ; yes so return equal
+                    cmpa      #C$SPAC         ; space
+                    beq       SpecialExit     ; yes so return equal
+                    cmpa      #',             ; comma
+                    beq       SpecialExit     ; yes so return equal
+                    leax      >SingleModChars,pc ; point at the sorted table of the rest
+SpecialTblLoop      cmpa      ,x+             ; compare with the next table entry
+                    bhi       SpecialTblLoop  ; keep going while above it
+SpecialExit         puls      pc,x            ; return equal if it matched
 
-* IF wildcards were detected in preparsing, filename compares happen here
-* Entry: X=ptr to current char in user's pre-parse parm line
-*        Y=ptr to start of current DIR entry filename
-* Exit: Carry set if no match
-*       Carry clear if match
-L05EF               ldd       ,x+                 Get 2 chars (NOTE: PTR UP BY ONLY 1!)
-L05F1               cmpa      #'*                 1st char a * (multi-char wildcard)?
-                    beq       L064C               Yes, go handle it
-                    cmpa      #'?                 Question mark (single char wildcard)?
-                    beq       L0638               Yes, go handle it
-                    cmpa      #'[                 Start of ranged wildcard?
-                    lbeq      L068B               Yes, go handle it
-                    bsr       L05D3               Not wildcard, check for special shell chars
-                    beq       L062B               It is a special shell char, skip ahead
-                    bsr       L0631               Just regular char, force uppercase
-                    pshs      a                   Save char
-                    bsr       L062D               Force uppercase on DIR filename char
-                    eora      ,s+                 Same char as last parm char?
-                    bne       L062B               No, exit with carry set
-L060D               lda       ,y+                 Re-get char from DIR filename
-                    bpl       L05EF               Not on last char yet, check next char from parm
-                    ldd       ,x                  At end of DIR filename, grab 2 chars from parm
-                    bsr       L05D3               Check 1st char against special shell chars
-                    beq       L0621               Found one, skip ahead
-                    cmpa      #'*                 Multi-char wildcard char?
-                    bne       L062B               No, no match, exit with carry set
-                    tfr       b,a                 1st char from parm is '*', check 2nd char for
-                    bsr       L05D3               special shell chars
-                    bne       L062B               None found, no match, exit with carry set
-L0621               lda       -1,y                Special char, get last char from DIR filename
-L0623               anda      #$7F                Strip 'end of filename' bit flag
-                    ldb       #C$SPAC             Space char
-                    std       -1,y                Save 'fixed' last char & space
-                    clrb                          Flag match
-                    rts
+* if wildcards were found in pre-parsing, filename comparisons happen here
+* Entry: X = pointer to the current character of the pre-parsed pattern
+*        Y = pointer to the start of the current directory entry filename
+* Exit: carry set if no match
+*       carry clear if a match
+MatchName           ldd       ,x+             ; get the pattern character and the one after
+MatchNameChar       cmpa      #'*             ; multiple character wildcard
+                    beq       MatchStar       ; yes so handle it
+                    cmpa      #'?             ; single character wildcard
+                    beq       MatchQuery      ; yes so handle it
+                    cmpa      #'[             ; start of a range
+                    lbeq      MatchRange      ; yes so handle it
+                    bsr       IsSpecialChar   ; is it a special character
+                    beq       NoMatch         ; yes so the pattern ended early
+                    bsr       ToUpper         ; make the pattern character uppercase
+                    pshs      a               ; save it
+                    bsr       DirCharUpper    ; make the name character uppercase
+                    eora      ,s+             ; are they the same
+                    bne       NoMatch         ; no so no match
+MatchNextChar       lda       ,y+             ; get the name character again and advance
+                    bpl       MatchName       ; branch if the name has not ended
+                    ldd       ,x              ; the name ended so look at the pattern
+                    bsr       IsSpecialChar   ; has the pattern ended too
+                    beq       MatchAtEnd      ; yes so it matches
+                    cmpa      #'*             ; is it a star
+                    bne       NoMatch         ; no so no match
+                    tfr       b,a             ; look at the character after the star
+                    bsr       IsSpecialChar   ; has the pattern ended
+                    bne       NoMatch         ; no so no match
+MatchAtEnd          lda       -1,y            ; get the last name character
+MarkNameEnd         anda      #$7F            ; clear its end of name bit
+                    ldb       #C$SPAC         ; follow it with a space
+                    std       -1,y            ; to end the name for copying
+                    clrb                      ; flag a match
+                    rts                       ; return
 
-L062B               comb                          Flag no match
-                    rts
+NoMatch             comb                      ; flag no match
+                    rts                       ; return
 
-* Force char to uppercase
-L062D               lda       ,y                  Get char
-                    anda      #$7F                Strip hi-bit
-L0631               cmpa      #'A                 Need to force uppercase?
-                    blo       L0637               No, exit
-                    anda      #$DF                Yes, force to uppercase
-L0637               rts
+* force a character to uppercase
+DirCharUpper        lda       ,y              ; get the name character
+                    anda      #$7F            ; clear its end of name bit
+ToUpper             cmpa      #'A             ; is it a letter or above
+                    blo       ToUpperExit     ; no so leave it
+                    anda      #$DF            ; make it uppercase
+ToUpperExit         rts                       ; return
 
-* '?' single char wildcard found
-L0638               cmpb      #'*                 Is next char a multi-char wildcard?
-                    beq       L060D               Yes, process as if just '*'
-                    cmpb      #',                 2nd char '-' or greater?
-                    bhi       L060D               Yes, process normally
-                    lda       ,y+                 Get next char from DIR filename
-                    bpl       L062B               Not end of filename, Flag no match
-                    bra       L0623               Save hibit stripped char & space, flag match
+* found the ? wildcard for a single character
+MatchQuery          cmpb      #'*             ; is a star next
+                    beq       MatchNextChar   ; yes so match any character
+                    cmpb      #',             ; is the next character a name character
+                    bhi       MatchNextChar   ; yes so match any character
+                    lda       ,y+             ; the pattern ends here so get the name character
+                    bpl       NoMatch         ; no match if the name goes on
+                    bra       MarkNameEnd     ; the name ended too so match
 
-L0646               lda       ,y+                 Get next char from DIR filename
-                    bpl       L0646               Hunt for end of DIR filename
-                    bra       L0623               Found it, fix hibit and add space to DIR entry
+SkipToNameEnd       lda       ,y+             ; get a name character
+                    bpl       SkipToNameEnd   ; until the end of the name
+                    bra       MarkNameEnd     ; then end the name and match
 
-* '*' multi-char wildcard found
-L064C               lda       ,x+                 Get next char after '*' from parm buffer
-                    bsr       L05D3               Check for shell special char
-                    beq       L0646               Found one, check if end of DIR filename
-                    cmpa      #'?                 Single char wildcard next?
-                    beq       L067F               Yes, Process
-                    cmpa      #'[                 Start of Ranged wildcard next?
-                    beq       L067F               Yes, process
-                    bsr       L0631               Force char to uppercase
-                    pshs      a                   Save it
-L065E               bsr       L062D               Get next char from DIR filename, force uppercase
-                    eora      ,s+                 Same char?
-                    beq       L066E               Yes, possible resync after '*'
-L0664               leas      -1,s                Make room on stack
-                    lda       ,y+                 Re-get un-modified char from DIR filename
-                    bpl       L065E               Not end of filename, try next char
-                    leas      1,s                 Found end of filename, eat temp stack
-                    bra       L062B               Flag no match
-* Above loop @ L0664/L065E uses sneaky stack stuff
+* found the * wildcard for multiple characters
+MatchStar           lda       ,x+             ; get the character after the star
+                    bsr       IsSpecialChar   ; has the pattern ended
+                    beq       SkipToNameEnd   ; yes so the rest of the name matches
+                    cmpa      #'?             ; is it a single character wildcard
+                    beq       StarWildRetry   ; yes so try it at each position
+                    cmpa      #'[             ; is it a range
+                    beq       StarWildRetry   ; yes so try it at each position
+                    bsr       ToUpper         ; make it uppercase
+                    pshs      a               ; save it
+StarSearchLoop      bsr       DirCharUpper    ; get an uppercase name character
+                    eora      ,s+             ; is it the resync character
+                    beq       StarResync      ; yes so try matching from here
+StarNextChar        leas      -1,s            ; keep the resync character
+                    lda       ,y+             ; get the name character and advance
+                    bpl       StarSearchLoop  ; try again if the name goes on
+                    leas      1,s             ; drop the resync character
+                    bra       NoMatch         ; no match
 
-* Found possible resync char match after '*'
-L066E               leas      -1,s                Make room on stack
-                    pshs      y,x                 Preserve both DIR & parm ptrs
-                    bsr       L060D               Attempt normal matching using this resync
-                    puls      y,x                 Restore ptrs
-                    leas      1,s                 Eat temp stack
-                    bcs       L0664               No, resync did not work, look for next resync
-                    rts                           worked, exit with carry clear
+* the loop above keeps reusing the resync character on the stack
 
-L067B               lda       ,y+                 Get next char in DIR
-                    bmi       L062B               Last char, flag no match
-* '?' found after '*' in parm buffer
-L067F               pshs      y,x                 Preserve both DIR and parm buffer ptrs
-                    ldd       -1,x                Get previous & current parm chars
-                    lbsr      L05F1               Do normal sub-parsing from here
-                    puls      y,x                 Restore ptrs
-                    bcs       L067B               No match, go to next char in DIR and attemp resync
-                    rts                           Matched, exit with match
+* found a possible resync character match after the *
+StarResync          leas      -1,s            ; keep the resync character
+                    pshs      y,x             ; save both pointers
+                    bsr       MatchNextChar   ; match the rest from here
+                    puls      y,x             ; restore both pointers
+                    leas      1,s             ; drop the resync character
+                    bcs       StarNextChar    ; branch if that failed
+                    rts                       ; return with a match
 
-* Ranged wildcard here
-* Entry: X=ptr to 1st char in parm buffer AFTER '['
-L068B               ldd       ,x+                 Get 1st 2 chars of range sub-string from parm bfr
-                    bsr       L0631               Force uppercase on 1st char
-                    exg       b,a                 Force uppercase on 2nd char
-                    bsr       L0631
-                    exg       b,a
-                    cmpa      #']                 Is 1st char a close range check char?
-                    beq       L062B               Yes, flag no match for '[]'
-                    cmpa      #'-                 Range separator char?
-                    beq       L06A7               Yes, need to get end of range
-* Special case for [x] - acts as if just normal char (no range or wildcard)
-                    sta       <u00EF              No, save start of range char
-                    bsr       L062D               Get char from DIR filename, force uppercase
-                    eora      <u00EF              Match only range char?
-                    beq       L06B4               Yes, skip to next char now
-* Special case for [xyz] - one of these chars must match
-                    bra       L068B               No, see if more single chars to try matching
+StarWildNext        lda       ,y+             ; get the next name character
+                    bmi       NoMatch         ; no match if the name has ended
+* ? or [ found after * in the pattern
+StarWildRetry       pshs      y,x             ; save both pointers
+                    ldd       -1,x            ; get the wildcard and the character after it
+                    lbsr      MatchNameChar   ; match the rest from here
+                    puls      y,x             ; restore both pointers
+                    bcs       StarWildNext    ; branch if that failed
+                    rts                       ; return with a match
 
-* Actual range - need to get end of range char
-* Entry: B=high char of range
-*        <u00EF - current char (within range) we are checking against
-L06A7               inc       <u00EF              Bump up start char's ascii value
-                    cmpb      <u00EF              Hit end of range yet?
-                    beq       L068B               Yes, try next char
-                    lbsr      L062D               Force char in A to uppercase
-                    eora      <u00EF              equal to current range check char?
-                    bne       L06A7               No, try next char in range
-L06B4               ldd       ,x+                 Get next 2 chars from pathname
-                    cmpa      #']                 End of range?
-                    bne       L06B4               No, check next char
-                    lbra      L060D               End of range specifier, process normally
+* range wildcard here
+* Entry: X = pointer to the first pattern character after the [
+MatchRange          ldd       ,x+             ; get a range character and the one after
+                    bsr       ToUpper         ; make the first uppercase
+                    exg       b,a             ; swap them
+                    bsr       ToUpper         ; make the second uppercase
+                    exg       b,a             ; swap them back
+                    cmpa      #']             ; end of the range
+                    beq       NoMatch         ; yes so no match
+                    cmpa      #'-             ; is it a span
+                    beq       RangeSpanLoop   ; yes so walk the span
+* special case for [x] which acts as a normal character (no range or wildcard)
+                    sta       <rangechar      ; keep the range character
+                    bsr       DirCharUpper    ; get an uppercase name character
+                    eora      <rangechar      ; is it the range character
+                    beq       SkipRangeLoop   ; yes so skip the rest of the range
+* special case for [xyz] where one of these characters must match
+                    bra       MatchRange      ; no so try the next range character
 
-* Error reading from current DIR
-L06BD               cmpb      #E$EOF              End of file error?
-                    lbne      L0776               No, fatal error, leave
-                    ldx       <u0054              Get ptr to current char in wildcard filename
-                    lda       -1,x                Get last char processed
-                    bsr       L0714               Add it to new expanded buffer
-L06C9               lda       ,x+                 Get next char, inc ptr
-                    stx       <u0054              Save updated pointer
-                    cmpa      #C$CR               CR?
-                    lbeq      L0789               Yes, append CR to expanded buffer, we are done
-                    lbsr      L05D3               See if special shell char
-                    bne       L06C9               Just regular char, go to next one
-                    pshs      x                   Save current ptr to wildcard filename
-                    ldx       <u0056              Get current ptr in expanded buffer
-                    sta       -1,x                Save that char overtop last char written
-                    puls      x                   Get wildcard ptr back
-                    bra       L06EA               Close dir path, go back into loop
+* an actual range so get the character at the end of the range
+* Entry: B = high character of the range
+*        <rangechar = current character (within the range) being checked
+RangeSpanLoop       inc       <rangechar      ; next character in the span
+                    cmpb      <rangechar      ; is it the end of the span
+                    beq       MatchRange      ; yes so test it as a single character
+                    lbsr      DirCharUpper    ; get an uppercase name character
+                    eora      <rangechar      ; is it this span character
+                    bne       RangeSpanLoop   ; no so try the next one
+SkipRangeLoop       ldd       ,x+             ; get the next range character
+                    cmpa      #']             ; end of the range
+                    bne       SkipRangeLoop   ; no so keep skipping
+                    lbra      MatchNextChar   ; carry on matching
 
-* If special shell char found right after OPEN of DIR path
-* Entry: X=ptr to filename (not pathname) - but with special char
-L06E3               bsr       L06FB               Process special shell char copying
-                    bsr       L072F               Close DIR path
-                    lbra      L051D               More processing
+* error reading from the current directory
+DirReadErr          cmpb      #E$EOF          ; end of the directory
+                    lbne      WildcardErr     ; no so report the error
+                    ldx       <filespec       ; get the pattern pointer
+                    lda       -1,x            ; get the separator before it
+                    bsr       AppendChar      ; append it to the expanded buffer
+SkipSpecLoop        lda       ,x+             ; get the next pattern character
+                    stx       <filespec       ; keep the pattern pointer
+                    cmpa      #C$CR           ; end of the line
+                    lbeq      ExpansionDone   ; yes so finish the expanded line
+                    lbsr      IsSpecialChar   ; is it a special character
+                    bne       SkipSpecLoop    ; no so keep skipping
+                    pshs      x               ; save the pattern pointer
+                    ldx       <expandpos      ; get the expanded buffer position
+                    sta       -1,x            ; replace the last character with it
+                    puls      x               ; get the pattern pointer back
+                    bra       NextWildWord    ; close and carry on
 
-L06EA               bsr       L072F               Close DIR path
-                    lbra      L0520               Go back to main wildcard processing loop
+* special shell character found right after the open of the directory path
+* Entry: X = pointer to the filename (not pathname) with a special character
+DirSpecial          bsr       CopyWord        ; copy up to the special character
+                    bsr       CloseDirPath    ; close the directory path
+                    lbra      WildCopyChunk   ; carry on with the line
 
-* This chunk (6EF-6F9) is for copying '\x' when x is NOT a wildcard char
-L06EF               lda       ,x+                 Get quoted char
-                    bsr       L0739               Check if it is [, * or ?
-                    beq       L06F9               Yes, add that char to expanded buffer by itself
-                    leax      -2,x                No, bump ptr back to '\'
-                    lda       ,x+                 Get '\' char
-L06F9               bsr       L0714               Append that to output buffer
-* Special shell chars found goes here
-* This part copies filename from [,x] to expanded buffer, handling quoted
-*   wildcard chars, and ending on CR or special shell char
-L06FB               lda       ,x+                 Get char
-                    cmpa      #'\                 Backslash (for quoted char)?
-                    beq       L06EF               Yes, go get quoted char
-                    cmpa      #C$CR               Is it the end of the filename?
-                    beq       L0789               Yes, append CR to expanded line, we are done
-                    bsr       L073D               Is it '?' or '*'
-                    beq       L0714               Yes, add that char to expanded buffer
-                    lbsr      L05D3               Check if shell special char
-                    beq       L0714               Yes, add to expanded buffer, return from there
-                    bsr       L0714               No, add to expanded buffer, stay in this loop
-                    bra       L06FB
+NextWildWord        bsr       CloseDirPath    ; close the directory path
+                    lbra      WildNextChunk   ; carry on with the line
 
-* Add char to expanded line buffer
-* Entry: A=char to append to expanded line buffer
-*        <u0056=Current position in expanded line buffer
-*        <u0052=Current size of expanded line buffer
-* Exit: <u0056 & <u0052 updated
-L0714               pshs      x,a                 Preserve regs
-                    ldx       <u0056              Get current pos in expanded buffer
-                    sta       ,x+                 Save char
-                    stx       <u0056              Save updated expanded buffer ptr
-                    ldd       <u0052              Get expanded buffer size
-                    addd      #$0001              Increase by 1
-                    cmpd      #2048               Is it full yet?
-                    bhi       L0773               Yes, exit with expanded line too long error
-                    std       <u0052              No, save new size
-                    puls      pc,x,a              Restore regs & return
+* CopyQuoted copies \x keeping the backslash only when x is not a wildcard
+CopyQuoted          lda       ,x+             ; get the quoted character
+                    bsr       IsWildcard      ; is it a wildcard
+                    beq       AppendQuoted    ; yes so append it without the backslash
+                    leax      -2,x            ; no so back up to the backslash
+                    lda       ,x+             ; and append the backslash
+AppendQuoted        bsr       AppendChar      ; append the character
+* special shell characters found go here
+* this part copies a filename from X to the expanded buffer, handling quoted
+*   wildcards and ending at a carriage return, * ? or special shell character
+CopyWord            lda       ,x+             ; get a character
+                    cmpa      #'\             ; is it a backslash quote
+                    beq       CopyQuoted      ; yes so handle the quoted character
+                    cmpa      #C$CR           ; end of the line
+                    beq       ExpansionDone   ; yes so finish the expanded line
+                    bsr       IsQueryOrStar   ; is it a wildcard
+                    beq       AppendChar      ; yes so append it and return
+                    lbsr      IsSpecialChar   ; is it a special character
+                    beq       AppendChar      ; yes so append it and return
+                    bsr       AppendChar      ; append the character
+                    bra       CopyWord        ; keep copying
 
-* Close DIR path
-L072F               lda       <u0012              Get DIR path #
-                    beq       L0738               If none, exit
-                    os9       I$Close             Close the path
-                    clr       <u0012              Clear DIR path # to none
-L0738               rts
+* add a character to the expanded line buffer
+* Entry: A = character to append to the expanded line buffer
+*        <expandpos = current position in the expanded line buffer
+*        <expandsize = current size of the expanded line buffer
+* Exit: <expandpos and <expandsize updated
+AppendChar          pshs      x,a             ; save the registers
+                    ldx       <expandpos      ; get the expanded buffer position
+                    sta       ,x+             ; store the character
+                    stx       <expandpos      ; keep the new position
+                    ldd       <expandsize     ; get the expanded buffer size
+                    addd      #$0001          ; count the character
+                    cmpd      #workbuf-expandbuf ; is the buffer full
+                    bhi       BufFullErr      ; yes so report the line too long
+                    std       <expandsize     ; keep the new size
+                    puls      pc,x,a          ; restore the registers and return
 
-* Wildcard checks
-* Entry: A=char to check
-* Exit: BEQ if any of the 3 wildcard chars, or BNE if not
-L0739               cmpa      #'[                 Range wildcard?
-                    beq       L0745
-L073D               cmpa      #'?                 Single char wildcard?
-                    beq       L0745
-                    cmpa      #'*                 Multi-char wildcard?
-                    beq       L0745
-L0745               rts
+* close the directory path
+CloseDirPath        lda       <workpath       ; get the directory path number
+                    beq       CloseDirDone    ; branch if there is no directory open
+                    os9       I$Close         ; close the directory
+                    clr       <workpath       ; mark no directory path open
+CloseDirDone        rts                       ; return
 
-* Parse for next wildcard or special shell char in pre-parsed parm line
-* Entry: X=current pos in pre-parse parm line
-* Exit: X=Same as entry
-*   IF WILDCARD CHAR FOUND:
-*       B=# chars to next wildcard/special char
-*       A=special char found
-*       Carry bit set
-*   IF SPECIAL SHELL CHAR FOUND
-*       B=0
-*       Carry bit clear
-*       A=special char found:  CR ( ) , space ! # & ; < > ^ |
-L0746               pshs      x                   Save current parm ptr
-                    bra       L0752               Parse for wildcard or special shell chars
+* wildcard checks
+* Entry: A = character to check
+* Exit: beq if it is any of the three wildcard characters, bne if not
+IsWildcard          cmpa      #'[             ; is it the range wildcard
+                    beq       WildCheckDone   ; branch if so
+IsQueryOrStar       cmpa      #'?             ; is it the single character wildcard
+                    beq       WildCheckDone   ; branch if so
+                    cmpa      #'*             ; is it the multiple character wildcard
+                    beq       WildCheckDone   ; branch if so
+WildCheckDone       rts                       ; return with the result in the zero flag
 
-L074A               lda       ,x+                 Get char from parms
-                    bsr       L0739               Do wildcard char check
-                    beq       L0752               If wildcard char, skip over it & continue
-                    leax      -1,x                not wildcard char, bump back to char after \
-L0752               lda       ,x+                 Get char from parms
-                    cmpa      #'\                 Wildcard quote char (do not expand next)?
-                    beq       L074A               Yes, handle it
-                    lbsr      L05D3               No, check for other special shell chars
-                    beq       L0770               Found one, skip ahead
-                    bsr       L0739               Check for wildcard char
-                    bne       L0752               None, skip to next char
-* One of the 3 wildcard chars found, process
-                    pshs      a                   Save char
-                    tfr       x,d                 Move parm ptr to D
-                    subd      1,s                 Calc distance since last wildcard/special char
-                    subd      #$0001              -1
-                    puls      a                   B=distance between wild/special chars
-                    orcc      #Carry              Set Carry Flag
-                    puls      pc,x                Exit with original parm ptr in X
+* look for the next wildcard or special shell character in the pre-parsed line
+* Entry: X = current position in the pre-parsed line
+* Exit: X = same as on entry
+*   if a wildcard character was found
+*       B = number of characters before the wildcard
+*       A = the wildcard character found
+*       carry set
+*   if a special shell character was found
+*       B = 0
+*       carry clear
+*       A = special character found: C$CR ( ) , space ! # & ; < > ^ |
+FindWildcard        pshs      x               ; save the current parameter pointer
+                    bra       WildScanLoop    ; start scanning for a wildcard or special character
 
-* Exit with B=0, Carry clear and A=special char found (which ends current
-*   'chunk' being checked... can included CR)
-L0770               clrb                          Clear carry, exit
-                    puls      pc,x
+QuotedChar          lda       ,x+             ; get the character after the backslash
+                    bsr       IsWildcard      ; is it a wildcard character
+                    beq       WildScanLoop    ; branch to skip over it if so
+                    leax      -1,x            ; otherwise back up to the character after the backslash
+WildScanLoop        lda       ,x+             ; get the next parameter character
+                    cmpa      #'\             ; is it the backslash that quotes a wildcard
+                    beq       QuotedChar      ; branch to handle the quoted character
+                    lbsr      IsSpecialChar   ; check for the other special shell characters
+                    beq       GotSpecialChar  ; branch if one was found
+                    bsr       IsWildcard      ; check for a wildcard character
+                    bne       WildScanLoop    ; branch to scan on if not
+* one of the three wildcard characters found so process it
+                    pshs      a               ; save the wildcard character
+                    tfr       x,d             ; copy the parameter pointer for the subtraction
+                    subd      1,s             ; distance from the start of this chunk
+                    subd      #$0001          ; less the wildcard character itself
+                    puls      a               ; restore the wildcard character
+                    orcc      #Carry          ; flag that a wildcard was found
+                    puls      pc,x            ; return with the original parameter pointer
 
-* Expanded buffer full error
-L0773               comb
-                    ldb       #E$BufSiz
-L0776               pshs      b,cc                Preserve error code
-                    bsr       L072F               Close DIR path (if we had one)
-                    ldx       <u004A              Print text message (usually error msg)
-                    ldy       <u004C
-                    lda       #$02
-                    os9       I$WritLn
-                    puls      b,cc
-                    lbra      L0191               Exit with error
+* exit with B = 0, carry clear and A = the special character found (which
+*   ends the current chunk being checked and can be a carriage return)
+GotSpecialChar      clrb                      ; no characters and carry clear
+                    puls      pc,x            ; return with the original parameter pointer
 
-L0789               lda       #C$CR               Append CR to expanded filenames buffer
-                    bsr       L0714
-                    ldy       <u0052              Get expanded buffer size
-                    leax      >u0E6D,u            Point to start of expanded buffer
-                    bsr       L072F               Close DIR path
-                    lds       <u0050              Get back original stack ptr
-* At this point, expanded buffer is complete and ready to go (either through
-*  wildcard routine, or by simply copying the original parm buffer from user)
+* expanded buffer full error
+BufFullErr          comb                      ; flag an error
+                    ldb       #E$BufSiz       ; the expanded buffer is full
+WildcardErr         pshs      b,cc            ; save the error code
+                    bsr       CloseDirPath    ; close the directory path if open
+                    ldx       <messageptr     ; point at the message text
+                    ldy       <messagesize    ; get the message length
+                    lda       #$02            ; to standard error
+                    os9       I$WritLn        ; print the message
+                    puls      b,cc            ; restore the error code
+                    lbra      ShellError      ; exit through the shell error handler
 
-* Main entry point for non-wildcard filename search/match
-* Entry: X=Ptr to start of expanded buffer
-L079B               tst       <u001E              Echo required?
-                    beq       L07A2               No, skip ahead
-                    lbsr      L021F               Print out user entered parm line to std err
-L07A2               tst       <u0043              2=FALSE,0=TRUE, 1=??? (check current IF status,
-                    beq       L07B0               if any. If TRUE flag set, skip ahead)
-                    lbsr      L0F69               Do checks for IF type statements
-                    tsta                          Find match?
-                    lbpl      L0F1D               Yes, process IF type statement
-L07AE               clrb                          No error & return
-                    rts
+ExpansionDone       lda       #C$CR           ; terminate the expanded filenames buffer
+                    bsr       AppendChar      ; append the carriage return
+                    ldy       <expandsize     ; get the expanded buffer size
+                    leax      >expandbuf,u    ; point at the start of the expanded buffer
+                    bsr       CloseDirPath    ; close the directory path
+                    lds       <wildstack      ; recover the stack pointer saved before expansion
+* at this point the expanded buffer is complete and ready to go (either from
+*  the wildcard routine or by simply copying the original parameter buffer)
 
-* If current IF type statement has result TRUE
-L07B0               tst       <u0045              ??? (Are we looking for a label for GOTO?)
-                    beq       L07E3               No, skip ahead
-                    lda       ,x+                 Get char from buffer
-                    cmpa      #'*                 Comment line?
-                    bne       L07AE               No, exit without error
-                    lbsr      L091F               Yes, get ptr to first non-space char into X
-                    leay      >u0124,u            Point to temp buffer
-                    lbsr      L100B               Copy label from X to Y
-                    lda       ,x                  Get 1st char of label
-                    cmpa      #'\                 '*\'? (Which means cancel impending GOTO)
-                    beq       L07DB               Yes, cancel GOTO
-                    leax      >u0BFC,u            No, point to 80 byte buffer (GOTO label holder?)
-                    clra                          default char to check against=NUL
-L07CF               cmpa      #C$CR               End of label?
-                    beq       L07DB               Yes, cancel GOTO search
-                    lda       ,x+                 Get next char from buffer
-                    cmpa      ,y+                 Is it the label we are looking for?
-                    beq       L07CF               Keep checking till done
-                    bra       L07AE               No match, clear carry & return
+* main entry point once the line is expanded or needed no wildcards
+* Entry: X = pointer to the start of the expanded buffer
+RunExpandedLine     tst       <echoon         ; is echo of input lines on
+                    beq       TestIfState     ; branch if not
+                    lbsr      WriteLnStdErr   ; echo the line to standard error
+TestIfState         tst       <ifstate        ; is a false IF or ELSE in progress
+                    beq       IfStateTrue     ; branch if not
+                    lbsr      FindIfWord      ; check whether the line is an IF type statement
+                    tsta                      ; was one found
+                    lbpl      SkipConditional ; branch to process it if so
+SkipThisLine        clrb                      ; no error
+                    rts                       ; return without running the line
 
-* Cancelling GOTO search
-L07DB               clr       <u0045              Flag we are NOT looking for label for GOTO
-                    clrb
-                    leas      2,s                 Eat stack
-                    lbra      L010D               Reprint shell prompt, process from scratch
+* the current IF type statement has a true result
+IfStateTrue         tst       <seekinglabel   ; are we searching for a GOTO label
+                    beq       LogThenParse    ; branch to run the line if not
+                    lda       ,x+             ; get the first character of the line
+                    cmpa      #'*             ; is it a comment line
+                    bne       SkipThisLine    ; branch to skip the line if not
+                    lbsr      SkipToNonSpace  ; skip the spaces before the label
+                    leay      >linebuf,u      ; point at the temporary buffer
+                    lbsr      CopyLabel       ; copy the label into it
+                    lda       ,x              ; get the first character of the label
+                    cmpa      #'\             ; is it a backslash which cancels the GOTO
+                    beq       EndGotoSearch   ; branch to cancel the GOTO if so
+                    leax      >gotolabel,u    ; point at the GOTO label being searched for
+                    clra                      ; start with a character that is not a carriage return
+MatchLabelLoop      cmpa      #C$CR           ; reached the end of the label
+                    beq       EndGotoSearch   ; branch if the whole label matched
+                    lda       ,x+             ; get the next GOTO label character
+                    cmpa      ,y+             ; does it match the line label
+                    beq       MatchLabelLoop  ; branch to keep comparing if so
+                    bra       SkipThisLine    ; no match so skip the line
 
-L07E3               bsr       L07E7
-                    bra       L083A
+* GOTO label found or GOTO search cancelled
+EndGotoSearch       clr       <seekinglabel   ; we are no longer searching for a GOTO label
+                    clrb                      ; no error
+                    leas      2,s             ; discard the return address
+                    lbra      MainLoop        ; go back to the shell prompt
 
-L07E7               pshs      x
-                    tst       <u006C
-                    beq       L0832
-                    tst       <u005C
-                    bne       L07F5
-                    tst       <u001C
-                    beq       L0832
-L07F5               lda       ,x
-                    cmpa      #'*
-                    beq       L0832
-                    ifgt      Level-1
-                    ldy       #$0000              Force temporarily to super-user
-                    os9       F$SUser
+LogThenParse        bsr       LogInputLine    ; log the line if logging is on
+                    bra       ParseCmdLine    ; then parse and run it
+
+LogInputLine        pshs      x               ; save the line pointer
+                    tst       <initdone       ; is the shell still initialising
+                    beq       LogLineDone     ; branch to skip logging if so
+                    tst       <forcelog       ; is logging forced
+                    bne       LogUnlessComment ; branch to log if so
+                    tst       <logenabled     ; is logging turned on
+                    beq       LogLineDone     ; branch if not
+LogUnlessComment    lda       ,x              ; get the first character of the line
+                    cmpa      #'*             ; is it a comment line
+                    beq       LogLineDone     ; branch to skip logging it if so
+                    ifgt      Level-1         ; only Level 2 has user numbers
+                    ldy       #$0000          ; user number zero for the super user
+                    os9       F$SUser         ; become the super user to open the log file
                     endc
-                    leax      >u0CBD,u
-                    ldd       #$0203
-                    lbsr      L0C79
-                    bcs       L0832
-                    lbsr      L00FB
-                    lda       #$20
-                    sta       <$11,x
-                    ldy       #$0012
-                    lda       <u0012
-                    os9       I$Write
-                    bcs       L082D
-                    ldx       ,s
-                    ldy       #$0800
-                    lda       <u0012
-                    os9       I$WritLn
-L082D               lda       <u0012
-                    os9       I$Close
-L0832
-                    ifgt      Level-1
-                    ldy       <u005A              Get original user # back
-                    os9       F$SUser             Change user # to original
+                    leax      >logpathname,u  ; point at the log filename
+                    ldd       #WRITE.*256+UPDAT. ; write access with read and write attributes
+                    lbsr      OpenOutFile     ; open or create the log file
+                    bcs       LogLineDone     ; branch if that failed
+                    lbsr      MakeDateTime    ; build the date and time strings
+                    lda       #C$SPAC         ; get a space
+                    sta       <$11,x          ; separate the time stamp from the line
+                    ldy       #$0012          ; length of the time stamp and space
+                    lda       <workpath       ; get the log file path number
+                    os9       I$Write         ; write the time stamp
+                    bcs       CloseLogFile    ; branch to close if that failed
+                    ldx       ,s              ; get the line pointer back
+                    ldy       #$0800          ; write up to the maximum line length
+                    lda       <workpath       ; get the log file path number
+                    os9       I$WritLn        ; write the line to the log file
+CloseLogFile        lda       <workpath       ; get the log file path number
+                    os9       I$Close         ; close the log file
+LogLineDone                                   ; end of logging
+                    ifgt      Level-1         ; only Level 2 has user numbers
+                    ldy       <userid         ; get the original user number back
+                    os9       F$SUser         ; change back to the original user
                     endc
-                    puls      pc,x
+                    puls      pc,x            ; restore the line pointer and return
 
-* Parse input line
-* Entry : X=Ptr to current char in line buffer
-L083A               clra
-                    sta       <u0022              Flag we don't change priority for forked process
-                    sta       <u0003              Clear out # pages of data mem for forked process
-                    sta       <u000E              Clear out signal code
-                    leay      >CmdList,pc         Point to main command list
-                    lbsr      L08D1               Parse keywords from list
-                    bcs       L08A0               Keyword found but generated error, done line
-                    cmpa      #C$CR               Is 1st non-keyword char a carriage return?
-                    beq       L08A0               Yes, done line
-                    sta       <u000C              Save non-keyword char
-                    cmpa      #'(                 Is it a 'start command group' char?
-                    bne       L087B               No, try next
-                    leay      >L000D,pc           Point to 'Shell'
-                    sty       <u0004              Save pointer to program to fork?
-                    leax      1,x                 Bump ptr past '('
-                    stx       <u0008              Save updated ptr
-L0860               inc       <u000D              Bump up # of command groups
-L0862               leay      >L0404,pc           Point to command group symbols to parse
-                    lbsr      L08E9               Hunt down EOL, or '(' or ')' (skip quoted text)
-                    cmpa      #'(                 Another group start?
-                    beq       L0860               Yes, bump up # of command groups & continue
-                    cmpa      #')                 Group end?
-                    bne       L0898               No, skip ahead (to print WHAT?)
-                    dec       <u000D              Bump down # of command groups
-                    bne       L0862               Still more groups, continue parsing for them
-                    lda       #C$CR               Append CR at end of command line
-                    sta       -1,x
-                    bra       L087F               Check for modifiers
+* parse the input line
+* Entry: X = pointer to the current character in the line buffer
+ParseCmdLine        clra                      ; zero for the defaults below
+                    sta       <forkpriority   ; do not change the forked process priority
+                    sta       <datapages      ; use the default data size for the forked process
+                    sta       <lastsignal     ; no signal waiting
+                    leay      >CmdList,pc     ; point at the main command table
+                    lbsr      RunKeywords     ; run any built-in commands at the start of the line
+                    bcs       ParseLineDone   ; branch if a command returned an error
+                    cmpa      #C$CR           ; is the line now at its end
+                    beq       ParseLineDone   ; branch if so
+                    sta       <cmdchar        ; save the first character that is not a command
+                    cmpa      #'(             ; is it the start of a command group
+                    bne       NotCmdGroup     ; branch if not
+                    leay      >ShellName,pc   ; point at the Shell module name
+                    sty       <cmdname        ; a child shell runs the group
+                    leax      1,x             ; skip the open parenthesis
+                    stx       <paramptr       ; save the start of the group
+CountGroupStart     inc       <groupdepth     ; one more level of group nesting
+GroupScanLoop       leay      >GroupChars,pc  ; point at the group characters to look for
+                    lbsr      FindListChar    ; find the end of line or a parenthesis skipping quoted text
+                    cmpa      #'(             ; is it another group start
+                    beq       CountGroupStart ; branch to count it if so
+                    cmpa      #')             ; is it a group end
+                    bne       CheckUnrun      ; branch to print WHAT if not
+                    dec       <groupdepth     ; one less level of group nesting
+                    bne       GroupScanLoop   ; branch to keep scanning if still nested
+                    lda       #C$CR           ; get a carriage return
+                    sta       -1,x            ; replace the close parenthesis with it
+                    bra       ParseModifiers  ; go check for modifiers
 
-L087B               bsr       L08A3               Check for valid path,  do '<>', '#', '^' if needed
-                    bcs       L08A0               No valid path found, skip ahead
-* Found valid pathname
-L087F               leay      >L0408,pc           Point to modifiers table
-                    bsr       L08E9               Go parse for them
-                    tfr       x,d                 Move ')' ptr to D for SUB
-                    subd      <u0008              Calculate size from 1st '(' to ')'
-                    std       <u0006              Save size of group (could also be pathname-modifier)
-                    leax      -1,x
-                    leay      >L03CF,pc           Point to modifier branch table
-                    bsr       L08D1               Go execute modifier routine
-                    bcs       L08A0               If error in modifier routine, exit
-                    ldy       <u0004              Get ptr to first char we started at
-L0898               lbne      L0BCF               Not proper, print 'WHAT?'
-                    cmpa      #C$CR               Last char a carriage return?
-                    bne       L083A               No, start parsing again at current position
-L08A0               lbra      L0B96               Done processing line, continue
+NotCmdGroup         bsr       ParsePathname   ; check for a pathname and its redirection modifiers
+                    bcs       ParseLineDone   ; branch if no valid pathname
+* found a valid pathname
+ParseModifiers      leay      >SingleModChars,pc ; point at the modifier characters
+                    bsr       FindListChar    ; find the next modifier
+                    tfr       x,d             ; copy the end pointer for the subtraction
+                    subd      <paramptr       ; size from the start of the group or command
+                    std       <paramsize      ; save the size of the group
+                    leax      -1,x            ; back up to the modifier character
+                    leay      >ModifierTable,pc ; point at the modifier command table
+                    bsr       RunKeywords     ; run the modifier routine
+                    bcs       ParseLineDone   ; branch if the modifier returned an error
+                    ldy       <cmdname        ; is a command still waiting to run
+CheckUnrun          lbne      PrintWhat       ; branch to print WHAT if so
+                    cmpa      #C$CR           ; was the last character a carriage return
+                    bne       ParseCmdLine    ; branch to parse the rest of the line if not
+ParseLineDone       lbra      RestorePaths    ; line done so restore the standard paths
 
-* Entry: X=Ptr to text to check for valid device name (including '.' & '..')
-* Exit: Carry set if not a valid device name
-* Carry clear if there was
-* <u0004 = Ptr to first char where we started at
-* <u0008 = Ptr to end of redirection/mem size/priority setting chars (if found)
-L08A3               stx       <u0004              Save ptr to current char in input line
-                    bsr       L08B6               Check for valid device name
-                    bcs       L08B5               None found, return
-* Found valid device name
-L08A9               bsr       L08B6               Eat rest of valid pathlist
-                    bcc       L08A9               Keep going until we are done pathlist
-                    leay      >L03DE,pc           Point to Command list starting at '<>>>'
-                    bsr       L08D1               Call any redirection, mem size or priority routines
-                    stx       <u0008              Save ptr to where we are now (end of current set)
-L08B5               rts
+* Entry: X = pointer to the text to check for a valid pathname (. and .. too)
+* Exit: carry set if not a valid pathname
+*       carry clear if there was one
+*       <cmdname = pointer to the first character where we started
+*       <paramptr = pointer past any redirection, memory or priority modifier
+ParsePathname       stx       <cmdname        ; save the start of the pathname
+                    bsr       ParseOneName    ; parse the first name of the pathname
+                    bcs       ParsePathDone   ; branch if there is no valid name
+* found a valid first name
+EatPathLoop         bsr       ParseOneName    ; parse the next name of the pathlist
+                    bcc       EatPathLoop     ; branch to keep going until the pathlist ends
+                    leay      >RedirectTable,pc ; point at the redirection and memory and priority table
+                    bsr       RunKeywords     ; run any redirection memory or priority modifiers
+                    stx       <paramptr       ; save the end of the pathname and modifiers
+ParsePathDone       rts                       ; return
 
-L08B6               os9       F$PrsNam            Valid OS9 device name?
-                    bcc       L08C7               Yes, point X to it & return
-                    lda       ,x+                 Not valid, get first char
-                    cmpa      #'.                 Is it a period?
-                    bne       L08CB               No, bad path name
-                    cmpa      ,x+                 Is it a double period?
-                    beq       L08C9               Yes, leave src ptr pointing to name after '..'
-                    leay      -1,x                If single, bump ptr to name after '.'
-L08C7               leax      ,y                  Point X to pathname in source
-L08C9               clra                          No error & return
-                    rts
+ParseOneName        os9       F$PrsNam        ; parse a pathname element
+                    bcc       PastPathName    ; branch if it was a valid name
+                    lda       ,x+             ; get the first character
+                    cmpa      #'.             ; is it a period
+                    bne       BadPathNameErr  ; branch if not as it is a bad name
+                    cmpa      ,x+             ; is it a double period
+                    beq       PathNameOK      ; branch to leave X past the double period
+                    leay      -1,x            ; point past the single period
+PastPathName        leax      ,y              ; move X past the name
+PathNameOK          clra                      ; no error
+                    rts                       ; return
 
-L08CB               comb                          Error flag
-                    leax      -1,x                Bump source ptr back
-                    ldb       #E$BPNam            Bad Path Name error & return
-                    rts
-* Entry: Y=ptr to command list (CmdList)
-L08D1               bsr       L0907               Go find 1st non-space char
-                    pshs      y                   Save command list ptr
-                    bsr       L092A               Parse for keyword or special char
-                    bcs       L08E2               If no keyword found, skip ahead
-                    ldd       ,y                  Keyword found, get offset
-                    jsr       d,y                 Go execute routine for command found
-                    puls      y                   Restore command list ptr
-                    bcc       L08D1               No error, continue parsing for keywords
-                    rts                           Subroutine had error, return with it
-L08E2               clra                          No error
-                    lda       ,x                  Get character (not in command list)
-                    puls      pc,y                Restore command list ptr & return
+BadPathNameErr      comb                      ; flag an error
+                    leax      -1,x            ; back up to the bad character
+                    ldb       #E$BPNam        ; bad path name
+                    rts                       ; return the error
 
-* Start searching at beginning of current command list
-* For looking for single character modifiers
-L08E7               puls      y
-L08E9               pshs      y                   Preserve command list ptr
-                    lda       ,x+                 Get next char from command line
-L08ED               tst       ,y                  Check current char in command list
-                    bmi       L08E7               If done list, start over at beginning
-                    cmpa      #'"                 Is it quotes?
-                    bne       L0901               No, skip ahead
-L08F5               lda       ,x+                 Get next char from command line
-                    cmpa      #C$CR               EOL?
-                    beq       L0905               Yes, exit with A being CR
-                    cmpa      #'"                 Is it another set of quotes?
-                    bne       L08F5               No, keep looking for it (or EOL)
-                    lda       ,x+                 Get char after 2nd quotes
-L0901               cmpa      ,y+                 Is it the current command char we are checking?
-                    bne       L08ED               No, try next
-L0905               puls      pc,y                Yes, exit with A containing it
+* Entry: Y = pointer to a command table such as CmdList
+RunKeywords         bsr       CheckSeparator  ; skip separators before the next keyword
+                    pshs      y               ; save the command table pointer
+                    bsr       MatchKeyword    ; look for a keyword from the table
+                    bcs       NoKeyword       ; branch if none was found
+                    ldd       ,y              ; get the routine offset
+                    jsr       d,y             ; run the routine for the keyword
+                    puls      y               ; restore the command table pointer
+                    bcc       RunKeywords     ; branch to look for more keywords if no error
+                    rts                       ; return the routine error
 
-* Entry: Y=ptr to command list
-L0907               pshs      x                   Preserve X
-                    lda       ,x+                 Get char from line entered by user
-                    cmpa      #C$SPAC             Is it a space?
-                    beq       L091D               Yes, skip ahead
-                    cmpa      #',                 Is it a comma?
-                    beq       L091D               Yes, skip ahead
-                    leax      >L0408,pc           Point to single character modifiers
-L0917               cmpa      ,x+                 Found a match?
-                    bhi       L0917               No, try next until list is done
-                    puls      pc,x                Found it, restore X to point to it & return
+NoKeyword           clra                      ; no error
+                    lda       ,x              ; return the character that was not a keyword
+                    puls      pc,y            ; restore the command table pointer and return
 
-L091D               leas      2,s                 Eat X off the stack
-L091F               lda       #C$SPAC             Get space character
-L0921               cmpa      ,x+                 Keep searching until non-space char is found
-                    beq       L0921
-                    leax      -1,x                Point to 1st non-space char
-* ; (1st pass) comes here
-CmdSEMI             andcc     #^Carry             No carry & return
-                    rts
-* Command line parser
-L092A               pshs      y,x                 Preserve command table ptr & input line ptr
-                    leay      2,y                 Skip first offset
-L092E               ldx       ,s                  Get input line ptr
-L0930               lda       ,x+                 Get char from input line
-                    lbsr      L0F0C               Convert char to uppercase if lowercases
-                    eora      ,y+                 Check for a match
-                    lsla
-                    bne       L0951               No match, skip to next keyword in table
-                    bcc       L0930               Keep checking until end of keyword (high bit set)
-                    lda       -$01,y              Get command table char again
-                    cmpa      #'|+$80             '|' (with high bit set)?
-                    beq       L094E               Yes, exit with carry clear
-                    cmpa      #'^+$80             '^' (with high bit set)?
-                    beq       L094E               Yes, exit with carry clear
-                    cmpa      #'A+$80             Any of the other special modifiers with high bit?
-                    blo       L094E               Yes, exit with carry clear
-                    bsr       L0907               Eat spaces until first non-space char
-                    bcs       L0951               If special char (!|#,etc.), skip ahead
-L094E               clra
-                    puls      pc,y,d
+* start searching at the beginning of the current command list
+* for looking for single character modifiers
+RestartCharList     puls      y               ; discard the advanced list pointer
+FindListChar        pshs      y               ; save the start of the character list
+                    lda       ,x+             ; get the next command line character
+ListCharLoop        tst       ,y              ; reached the end of the list
+                    bmi       RestartCharList ; branch to restart the list with the next character
+                    cmpa      #'"             ; is it a double quote
+                    bne       CompareListChar ; branch if not
+SkipQuoteLoop       lda       ,x+             ; get the next quoted character
+                    cmpa      #C$CR           ; reached the end of line
+                    beq       ListCharDone    ; branch to return the carriage return
+                    cmpa      #'"             ; is it the closing double quote
+                    bne       SkipQuoteLoop   ; branch to keep skipping if not
+                    lda       ,x+             ; get the character after the quotes
+CompareListChar     cmpa      ,y+             ; is it the current list character
+                    bne       ListCharLoop    ; branch to try the next list entry if not
+ListCharDone        puls      pc,y            ; return with the character found
 
-L0951               leay      -1,y                Bump search ptr back
-L0953               lda       ,y+                 Get char again
-                    bpl       L0953               Keep getting them until end of keyword
-                    sty       2,s                 Save ptr to next offset on stack
-                    ldd       ,y++                Get offset
-                    bne       L092E               If not at end of table, keep searching
-                    comb                          End of table, command not found error
-                    puls      pc,y,x
+* Exit: carry clear after spaces or commas or at a modifier, set otherwise
+CheckSeparator      pshs      x               ; save the line pointer
+                    lda       ,x+             ; get the next line character
+                    cmpa      #C$SPAC         ; is it a space
+                    beq       GotSeparator    ; branch to skip spaces if so
+                    cmpa      #',             ; is it a comma
+                    beq       GotSeparator    ; branch to skip spaces if so
+                    leax      >SingleModChars,pc ; point at the sorted modifier characters
+ModCharLoop         cmpa      ,x+             ; compare with the next modifier
+                    bhi       ModCharLoop     ; branch while the character is greater
+                    puls      pc,x            ; restore the line pointer with carry clear if a modifier
 
-L0961               fcc       'startup'
-                    fcb       C$CR
+GotSeparator        leas      2,s             ; discard the saved line pointer
+SkipToNonSpace      lda       #C$SPAC         ; get a space
+SkipSpaceLoop       cmpa      ,x+             ; is it a space
+                    beq       SkipSpaceLoop   ; branch to skip it if so
+                    leax      -1,x            ; back up to the first non-space character
+* ; (first pass) comes here
+CmdSEMI             andcc     #^Carry         ; no error
+                    rts                       ; return
 
-* Create child shell to run 'startup' file
-CmdSTARTUP
-                    pshs      u,y,x               Preserve regs
-                    leax      L000D,pc            Point to 'shell' (module name)
-                    leau      L0961,pc            Point to 'startup' (parameter for 'shell')
-                    ldy       #$0008              Size of 'startup<CR>'
-                    ifgt      Level-1
-                    ldd       #$111F              Program+Objct / 7.5K data area
+* match a keyword from the command table at Y against the line at X
+MatchKeyword        pshs      y,x             ; save the command table and line pointers
+                    leay      2,y             ; skip the first routine offset
+TryKeywordLoop      ldx       ,s              ; start at the saved line pointer
+KeyCharLoop         lda       ,x+             ; get the next line character
+                    lbsr      ToUpperCase     ; make it uppercase
+                    eora      ,y+             ; compare with the keyword character
+                    lsla                      ; move the end of keyword bit into carry
+                    bne       NextKeyword     ; branch to the next keyword if different
+                    bcc       KeyCharLoop     ; branch until the last keyword character
+                    lda       -$01,y          ; get the last keyword character again
+                    cmpa      #'|+$80         ; is it the pipe
+                    beq       KeywordFound    ; branch as no separator is needed
+                    cmpa      #'^+$80         ; is it the caret
+                    beq       KeywordFound    ; branch as no separator is needed
+                    cmpa      #'A+$80         ; is it any other special character
+                    blo       KeywordFound    ; branch as no separator is needed
+                    bsr       CheckSeparator  ; skip the separator after a word keyword
+                    bcs       NextKeyword     ; branch if not followed by a separator or modifier
+KeywordFound        clra                      ; no error
+                    puls      pc,y,d          ; return with Y past the keyword and X at the next character
+
+NextKeyword         leay      -1,y            ; back up to the mismatched character
+SkipKeyLoop         lda       ,y+             ; get a keyword character
+                    bpl       SkipKeyLoop     ; branch until the end of the keyword
+                    sty       2,s             ; save the pointer to the next routine offset
+                    ldd       ,y++            ; get the routine offset
+                    bne       TryKeywordLoop  ; branch to try the next keyword unless the table ended
+                    comb                      ; flag that no keyword matched
+                    puls      pc,y,x          ; restore the pointers and return
+
+StartupName         fcc       'startup'       ; the startup file name
+                    fcb       C$CR            ; terminates the parameter
+
+* create a child shell to run the startup file
+CmdSTARTUP                                    ; run the startup file in a child shell
+                    pshs      u,y,x           ; save the registers
+                    leax      ShellName,pc    ; point at the Shell module name
+                    leau      StartupName,pc  ; point at the startup parameter
+                    ldy       #CmdSTARTUP-StartupName ; size of the parameter
+                    ifgt      Level-1         ; Level 2 shell needs more data memory
+                    ldd       #(Prgrm+Objct)*256+$1F ; program object module with 31 pages of data
                     else
-                    ldd       #$1102              Program+Objct / 512 byte data area
+                    ldd       #(Prgrm+Objct)*256+$02 ; program object module with two pages of data
                     endc
-                    os9       F$Fork              Fork a shell to run the startup file
-                    bcs       L0983               Couldn't fork, exit
-                    os9       F$Wait              Wait until 'startup' is done
-L0983               puls      u,y,x               Restore regs
-                    clrb                          No error & return
-                    rts
+                    os9       F$Fork          ; fork a shell to run the startup file
+                    bcs       StartupDone     ; branch if that failed
+                    os9       F$Wait          ; wait until the startup file has finished
+StartupDone         puls      u,y,x           ; restore the registers
+                    clrb                      ; no error
+                    rts                       ; return
 
 * EX command
-CmdEX               lbsr      L08A3               Go check for valid device name (module)
-                    bcs       L09AB               If none, exit
-                    clra                          Std in path
-                    bsr       L09B0               Go close it
-                    bsr       L09AF               Go close Std out
-                    bsr       L09AF               Go close Std Err
-                    lbsr      L0B87               Go find the end of the input line
-                    leax      1,x                 Bump ptr to 1 past CR
-                    tfr       x,d                 Move ptr to D
-                    subd      <u0008              Calculate size of current command group
-                    std       <u0006              Save it
-                    lbsr      L130A               Point to module to chain&get its parm size, etc.
-                    leas      >u00FF,u            Point stack to end of DP
-                    os9       F$Chain             Chain to the new program
-                    lbra      L01FA               Couldn't, go here
-L09AB               clrb                          No error
-                    lbra      L020D               Close logging file (if any) and exit ShellPlus
+CmdEX               lbsr      ParsePathname   ; check for a module name
+                    bcs       ExNoModule      ; branch if there is none
+                    clra                      ; standard input path
+                    bsr       CloseStdPath    ; close it
+                    bsr       CloseNextStdPath ; close standard output
+                    bsr       CloseNextStdPath ; close standard error
+                    lbsr      FindEndOfLine   ; find the end of the line
+                    leax      1,x             ; point past the carriage return
+                    tfr       x,d             ; copy the end pointer for the subtraction
+                    subd      <paramptr       ; size of the parameters for the new program
+                    std       <paramsize      ; save it
+                    lbsr      SetForkRegs     ; find the module to chain to and its parameters
+                    leas      >chainstack,u   ; move the stack to the end of the direct page
+                    os9       F$Chain         ; chain to the new program
+                    lbra      ExitOrRestart   ; chain failed so handle the error
 
-L09AF               inca                          Inc path #
-L09B0               pshs      a                   Save path #
-                    lbra      L0BBC               close path if it is open
-* CHX & CX commands
-CmdCHX              clr       <u0038
-                    lda       #DIR.+EXEC.
-                    os9       I$ChgDir
-                    rts
-* CHD & CD commands
-CmdCHD              lda       #DIR.+READ.         (bug fix, originally opened in UPDATE)
-                    os9       I$ChgDir            Change the directory
-                    bcs       L09CE               Error, exit with it
-                    clr       <u0037              Flag .pwd entry as invalid
-                    tst       <u0042              WAS ,U
-                    beq       L09CE
-                    bsr       L0A04               Go update shell expanded prompt if needed
-L09CE               rts
-* L command - Logging ON
-CmdL                lda       #$01
-                    bra       L09D4
-* -L command - Logging OFF
-CmdNL               clra
-L09D4               sta       <u001C
-                    rts
-* P command - Prompting ON
-CmdP                clra
-                    bra       L09DC
-* -P command - Prompting OFF
-CmdNP               lda       #$01
-L09DC               sta       <u001D
-                    rts
-* T command - Echo input ON
-CmdT                lda       #$01
-                    bra       L09E4
-* -T command - Echo input OFF
-CmdNT               clra
-L09E4               sta       <u001E
-                    rts
-* V command - Turn variable expansion ON
-CmdV                clra
-                    bra       L09EC
-* -V command - Turn variable expansion OFF
-CmdNV               lda       #$01
-L09EC               sta       <u001F
-                    rts
-* X command - Kill Shell when error occurs ON
-CmdX                lda       #$01
-                    bra       L09F4
-* -X command - Kill Shell when error occurs OFF
-CmdNX               clra
-L09F4               sta       <u0020
-                    rts
+ExNoModule          clrb                      ; no error
+                    lbra      LogEndExit      ; close the log file and exit the shell
 
-L09F7               tst       >u01F4,u            Date already done?
-                    bne       L0A04               Yes, skip ahead
-                    tst       >u01F5,u            Time already done?
-                    bne       L0A04               Yes, skip ahead
-                    rts                           If neither, we don't need to change prompt?
-L0A04               pshs      y,x                 Preserve regs
-                    bra       L0A64               Go update shell expanded prompt if needed
+CloseNextStdPath    inca                      ; next standard path number
+CloseStdPath        pshs      a               ; save the path number
+                    lbra      DropSavedPath   ; close the path if it is open
 
-* Make shell prompt string the default one
-L0A08               puls      y                   Restore Y
-                    pshs      x                   Preserve X
-                    leax      >L003D,pc           Point to default prompt string
-                    bsr       CmdPEq              Put that into working shell prompt string
-                    puls      pc,x                Restore X & return
+* CHX and CX commands
+CmdCHX              clr       <pxdvalid       ; the execution directory name is no longer valid
+                    lda       #DIR.+EXEC.     ; execution directory mode
+                    os9       I$ChgDir        ; make it the execution directory
+                    rts                       ; return
+
+* CHD and CD commands
+CmdCHD              lda       #DIR.+READ.     ; read access fixes the original update mode
+                    os9       I$ChgDir        ; change the data directory
+                    bcs       ChdDone         ; branch if that failed
+                    clr       <pwdvalid       ; the data directory name is no longer valid
+                    tst       <cwdshown       ; does the prompt show the current directory
+                    beq       ChdDone         ; branch if not
+                    bsr       RebuildPrompt   ; rebuild the shell prompt
+ChdDone             rts                       ; return
+
+* L command - logging on
+CmdL                lda       #$01            ; turn logging on
+                    bra       SetLogging      ; go store the flag
+
+* -L command - logging off
+CmdNL               clra                      ; turn logging off
+SetLogging          sta       <logenabled     ; store the logging flag
+                    rts                       ; return
+
+* P command - prompting on
+CmdP                clra                      ; turn prompting on
+                    bra       SetPrompting    ; go store the flag
+
+* -P command - prompting off
+CmdNP               lda       #$01            ; turn prompting off
+SetPrompting        sta       <noprompt       ; store the prompting flag
+                    rts                       ; return
+
+* T command - echo input on
+CmdT                lda       #$01            ; turn echo of input on
+                    bra       SetEcho         ; go store the flag
+
+* -T command - echo input off
+CmdNT               clra                      ; turn echo of input off
+SetEcho             sta       <echoon         ; store the echo flag
+                    rts                       ; return
+
+* V command - turn variable expansion on
+CmdV                clra                      ; turn variable expansion on
+                    bra       SetVarExpand    ; go store the flag
+
+* -V command - turn variable expansion off
+CmdNV               lda       #$01            ; turn variable expansion off
+SetVarExpand        sta       <noexpand       ; store the variable expansion flag
+                    rts                       ; return
+
+* X command - kill the shell when an error occurs on
+CmdX                lda       #$01            ; kill the shell on an error
+                    bra       SetKillOnErr    ; go store the flag
+
+* -X command - kill the shell when an error occurs off
+CmdNX               clra                      ; do not kill the shell on an error
+SetKillOnErr        sta       <exitonerror    ; store the kill on error flag
+                    rts                       ; return
+
+RefreshPrompt       tst       >dateshown,u    ; does the prompt show the date
+                    bne       RebuildPrompt   ; branch to rebuild it if so
+                    tst       >timeshown,u    ; does the prompt show the time
+                    bne       RebuildPrompt   ; branch to rebuild it if so
+                    rts                       ; the prompt needs no change
+
+RebuildPrompt       pshs      y,x             ; save the registers
+                    bra       ExpandPrompt    ; rebuild the expanded shell prompt
+
+* make the default prompt the shell prompt string
+UseDefaultPrompt    puls      y               ; restore Y
+                    pshs      x               ; save X
+                    leax      >DefaultPrompt,pc ; point at the default prompt
+                    bsr       CmdPEq          ; make it the working prompt
+                    puls      pc,x            ; restore X and return
 
 * P= (prompt set) command
-* Make shell prompt string (default or user-specified)
-* Entry: X=ptr to source of new shell prompt string
-CmdPEq              pshs      y                   Preserve Y
-                    leay      >u01F9,u            Point to working prompt text buffer
-                    ldd       #C$LF*256+22        Line feed & max count for prompt string+1
-                    sta       ,y+                 Save LF as first char
-                    bsr       L0A25               Go copy prompt string (& parse quotes)
-                    bra       L0A5E               Go see if we need to override with default
+* make the shell prompt string (default or user specified)
+* Entry: X = pointer to the source of the new shell prompt string
+CmdPEq              pshs      y               ; save Y
+                    leay      >promptstr,u    ; point at the working prompt buffer
+                    ldd       #C$LF*256+22    ; line feed and the maximum prompt length plus one
+                    sta       ,y+             ; the prompt starts with a line feed
+                    bsr       CopyQuotedWord  ; copy the prompt handling quotes
+                    bra       CheckEmptyPrompt ; use the default prompt if the new one is empty
 
-L0A25               clr       >u01F3,u            Clear quotes in progress flag
-L0A29               lda       ,x+                 Get char from default shell prompt
-                    cmpa      #'"                 Is it a quotes?
-                    bne       L0A3F               No, skip ahead
-                    leax      1,x                 Yes, bump ptr up 2 past quotes
-                    tst       >u01F3,u            We processing quotes already?
-                    bne       L0A59               Yes, we are done then
-                    inc       >u01F3,u            Set processing quotes flag
-                    leax      -1,x                Set ptr back to char just after quotes
-                    bra       L0A29               Check next char
+CopyQuotedWord      clr       >inquotes,u     ; start with no quoted string in progress
+CopyQuotedLoop      lda       ,x+             ; get the next character of the source string
+                    cmpa      #'"             ; is it a double quote
+                    bne       NotQuote        ; branch if not
+                    leax      1,x             ; step past the character after the quote
+                    tst       >inquotes,u     ; are we already inside quotes
+                    bne       CopyDone        ; branch if so since this quote closes the string
+                    inc       >inquotes,u     ; note that we are now inside quotes
+                    leax      -1,x            ; step back to the character just after the quote
+                    bra       CopyQuotedLoop  ; go check the next character
 
-L0A3F               cmpa      #C$CR               Carriage return?
-                    beq       L0A59               Yes, we are done then
-                    cmpa      #C$SPAC             Space?
-                    beq       L0A4B               Yes, skip ahead
-                    cmpa      #';                 Semi-colon?
-                    bne       L0A51               No, skip ahead
-* Semi-colon or space found
-L0A4B               tst       >u01F3,u            We quoting at the moment?
-                    beq       L0A59               No, we are done
-L0A51               tstb                          Char count down to 0?
-                    beq       L0A29               Yes, continue parsing (but eating them)
-                    decb                          Dec max char counter
-                    sta       ,y+                 Save literal char into current copy
-                    bra       L0A29               continue parsing
+NotQuote            cmpa      #C$CR           ; is it a carriage return
+                    beq       CopyDone        ; branch if so since the string has ended
+                    cmpa      #C$SPAC         ; is it a space
+                    beq       GotSpaceSemi    ; branch if so to see if it is quoted
+                    cmpa      #';             ; is it a semicolon
+                    bne       StoreChar       ; branch if not to store it
+* semicolon or space found
+GotSpaceSemi        tst       >inquotes,u     ; are we inside quotes
+                    beq       CopyDone        ; branch if not since the separator ends the string
+StoreChar           tstb                      ; is the destination full
+                    beq       CopyQuotedLoop  ; branch if so to skip the character but keep parsing
+                    decb                      ; count one more character used
+                    sta       ,y+             ; store the character in the destination
+                    bra       CopyQuotedLoop  ; go get the next character
 
-L0A59               clr       ,y                  Append NUL to indicate end of string
-                    leax      -1,x                Bump source ptr back to last char & return
-                    rts
+CopyDone            clr       ,y              ; end the destination with a NUL
+                    leax      -1,x            ; step back to the character that ended the string
+                    rts                       ; return to the caller
 
-L0A5E               cmpb      #22                 Did the user do a no-length prompt?
-                    beq       L0A08               Yes, go override with default prompt
-                    pshs      x                   Preserve ptr to last char of source prompt
+CheckEmptyPrompt    cmpb      #22             ; was the prompt empty with the count untouched
+                    beq       UseDefaultPrompt ; branch if so to use the default prompt
+                    pshs      x               ; save the pointer to the end of the source prompt
 
-* Create expanded shell prompt from shell prompt string
-L0A64               leay      >u01F9,u            Point to shell prompt string
-                    leax      >u0212,u            Point to expanded prompt buffer
-                    pshs      x                   Preserve it a moment
-                    clr       >u01F2,u            Output device name done already = OFF
-                    clr       >u01F1,u            Process ID # done already = OFF
-                    clr       >u01F4,u            Date done already = OFF
-                    clr       >u01F5,u            Time done already = OFF
-                    clr       >u01F6,u            Date OR time already done once = OFF
-                    clr       >u0042,u            Current working dir name done already = OFF
-L0A86               lda       ,y+                 Get char from shell prompt string
-                    lbeq      L0B29               If end of string, exit
-                    cmpa      #'#                 Process ID # wanted?
-                    bne       L0AA2               No, try next
-* Process ID #
-                    tst       >u01F1,u            Done it already?
-                    bne       L0A86               Yes, skip doing it again
-                    inc       >u01F1,u            No, flag it as being done now
-                    ldd       >u01EC,u            Get process # (01-99)
-                    std       ,x++                Save in expanded prompt buffer
-                    bra       L0A86               Continue parsing
-L0AA2               cmpa      #'@                 Standard output path device name wanted?
-                    beq       L0AAA               Yes, go do it
-                    cmpa      #$E0                High bit version?
-                    bne       L0AC7               No, try next
-* Standard output path device name
-L0AAA               tst       >u01F2,u            Done it already?
-                    bne       L0A86               Yes, skip doing it again
-                    ldd       #$01*256+SS.DevNm   Standard out/get device name
-                    os9       I$GetStt            Get the device name
-                    bcs       L0A86               Error, skip doing device name
-                    inc       >u01F2,u            Flag it as being done now
-L0ABD               lda       ,x+                 Get char from device name
-                    bpl       L0ABD               Keep looking until last char (high bit set)
-                    anda      #$7F                Mask out high bit
-                    sta       -1,x                Save the normal char
-                    bra       L0A86               Continue parsing
-L0AC7               cmpa      #'$                 Current working directory wanted?
-                    bne       L0AF2               No, check next
-* Current working directory
-                    tst       <u0042              Done it already? (WAS ,U)
-                    bne       L0A86               Yes, skip doing it again
-                    inc       <u0042              Flag it as being done now (WAS ,U)
-                    lda       #$01
-                    sta       <u003D
-                    lbsr      L176D               Go figure out current working directory
-                    tstb
-                    lbne      L0A86               Skip failed expansion; A may be a control code
-                    pshs      y                   Save prompt string ptr
-                    ldy       <u002A              Get pointer to current working directory
-* Copy string: Y=source string ptr, X=prompt buffer ptr
-L0AE4               lda       ,y+                 Get char
-                    sta       ,x+                 Save as part of shell prompt text
-                    cmpa      #C$CR               Was it the end?
-                    bne       L0AE4               No, keep copying
-                    leax      -1,x                Bump ptr back CR
-                    puls      y                   Restore source string ptr
-                    bra       L0A86               Continue parsing
+* create the expanded shell prompt from the shell prompt string
+ExpandPrompt        leay      >promptstr,u    ; point at the shell prompt string
+                    leax      >promptlf,u     ; point at the expanded prompt buffer
+                    pshs      x               ; remember where the expanded prompt starts
+                    clr       >devshown,u     ; output device name not yet inserted
+                    clr       >pidshown,u     ; process number not yet inserted
+                    clr       >dateshown,u    ; date not yet inserted
+                    clr       >timeshown,u    ; time not yet inserted
+                    clr       >timeread,u     ; date and time strings not yet built
+                    clr       >cwdshown,u     ; working directory not yet inserted
+ExpandLoop          lda       ,y+             ; get the next character of the prompt string
+                    lbeq      ExpandDone      ; branch if it is the NUL at the end
+                    cmpa      #'#             ; does it ask for the process number
+                    bne       NotProcessNum   ; branch if not
+* process number
+                    tst       >pidshown,u     ; has the process number been inserted already
+                    bne       ExpandLoop      ; branch if so since it appears only once
+                    inc       >pidshown,u     ; note that the process number is inserted
+                    ldd       >procnumtext,u  ; get the two digit process number
+                    std       ,x++            ; put it in the expanded prompt
+                    bra       ExpandLoop      ; go get the next prompt character
 
-L0AF2               cmpa      #'(                 Current Date wanted?
-                    bne       L0B0A               No, check next
-* Current date
-                    tst       >u01F4,u            Done it already?
-                    bne       L0A86               Yes, skip doing it again
-                    inc       >u01F4,u            Flag as being done now
-                    bsr       L0B3B               Go get date & time
-                    pshs      y                   Save shell prompt string ptr
-                    leay      >u02E0,u            Point to date text
-                    bra       L0AE4               Copy into expanded prompt
-L0B0A               cmpa      #')                 Current Time wanted?
-                    bne       L0B24               No, just store the raw ASCII char
-* Current time
-                    tst       >u01F5,u            Done Time already?
-                    lbne      L0A86               Yes, skip doing it again
-                    inc       >u01F5,u            Flag as being done now
-                    bsr       L0B3B               Go get date & time
-                    pshs      y                   Save shell prompt string ptr
-                    leay      >u02E9,u            Point to time text
-                    bra       L0AE4               Copy into expanded prompt
+NotProcessNum       cmpa      #'@             ; does it ask for the output device name
+                    beq       DoDeviceName    ; branch if so
+                    cmpa      #$E0            ; or the alternative marker with the high bit set
+                    bne       NotDeviceName   ; branch if not
+* standard output path device name
+DoDeviceName        tst       >devshown,u     ; has the device name been inserted already
+                    bne       ExpandLoop      ; branch if so since it appears only once
+                    ldd       #$01*256+SS.DevNm ; ask for the device name of standard output
+                    os9       I$GetStt        ; copy the name into the expanded prompt
+                    bcs       ExpandLoop      ; branch if that failed to leave it out
+                    inc       >devshown,u     ; note that the device name is inserted
+FindNameEnd         lda       ,x+             ; get a character of the device name
+                    bpl       FindNameEnd     ; branch until the last one with the high bit set
+                    anda      #$7F            ; clear the high bit of the last character
+                    sta       -1,x            ; put the plain character back
+                    bra       ExpandLoop      ; go get the next prompt character
 
-L0B24               sta       ,x+                 Save raw character
-                    lbra      L0A86               Continue parsing
+NotDeviceName       cmpa      #'$             ; does it ask for the working directory
+                    bne       NotWorkDir      ; branch if not
+* current working directory
+                    tst       <cwdshown       ; has the working directory been inserted already
+                    bne       ExpandLoop      ; branch if so since it appears only once
+                    inc       <cwdshown       ; note that the working directory is inserted
+                    lda       #$01            ; ask for the directory name without printing it
+                    sta       <pwdquiet       ; set the quiet flag for the directory name routine
+                    lbsr      WorkDirPath     ; work out the name of the working directory
+                    tstb                      ; did that succeed
+                    lbne      ExpandLoop      ; branch if not to leave it out
+                    pshs      y               ; save the prompt string pointer
+                    ldy       <pwdptr         ; point at the working directory name
+* copy a string: Y = source string pointer, X = prompt buffer pointer
+CopyToPrompt        lda       ,y+             ; get a character of the inserted text
+                    sta       ,x+             ; put it in the expanded prompt
+                    cmpa      #C$CR           ; was it the carriage return at the end
+                    bne       CopyToPrompt    ; branch if not to copy the next one
+                    leax      -1,x            ; step back over the carriage return
+                    puls      y               ; restore the prompt string pointer
+                    bra       ExpandLoop      ; go get the next prompt character
 
-L0B29               sta       ,x                  Save NUL to mark end of prompt
-                    tfr       x,d                 Move End of prompt ptr to D for subtract
-                    subd      ,s++                Subtract start of prompt ptr
-                    std       >u01F7,u            Save size of expanded shell prompt
-                    puls      pc,y,x              Restore regs & return
+NotWorkDir          cmpa      #'(             ; does it ask for the current date
+                    bne       NotDate         ; branch if not
+* current date
+                    tst       >dateshown,u    ; has the date been inserted already
+                    bne       ExpandLoop      ; branch if so since it appears only once
+                    inc       >dateshown,u    ; note that the date is inserted
+                    bsr       GetDateTime     ; build the date and time strings
+                    pshs      y               ; save the prompt string pointer
+                    leay      >datetext,u     ; point at the date string
+                    bra       CopyToPrompt    ; go copy it into the expanded prompt
 
-* Separator table for date & time strings
-L0B35               fcc       '//'
-                    fcb       C$CR
-                    fcc       '::'
-                    fcb       C$CR
+NotDate             cmpa      #')             ; does it ask for the current time
+                    bne       StoreRaw        ; branch if not to store the character as it is
+* current time
+                    tst       >timeshown,u    ; has the time been inserted already
+                    lbne      ExpandLoop      ; branch if so since it appears only once
+                    inc       >timeshown,u    ; note that the time is inserted
+                    bsr       GetDateTime     ; build the date and time strings
+                    pshs      y               ; save the prompt string pointer
+                    leay      >timetext,u     ; point at the time string
+                    bra       CopyToPrompt    ; go copy it into the expanded prompt
 
-* Get current date (2E0-2E8) & time (2E9-2EF)
-L0B3B               pshs      y,x                 Preserve shell prompt string & shell prompt ptrs
-                    tst       >u01F6,u            Have we already been here before?
-                    bne       L0B75               Yes, both date & time strings already done
-                    inc       >u01F6,u            Flag we have been here now
-                    leax      >u02DA,u            Point to date/time packet buffer
-                    os9       F$Time              Get the date/time packet
-                    leay      >u02E0,u            Point to where date string goes
-                    clrb                          Offset into separator table to first '/'
-L0B54               lda       ,x+                 Get byte from time packet
-                    bsr       L0B77               Convert to ASCII
-                    pshs      b                   Preserve offset into separator table
-                    ldd       >u01EF,u            Get ASCII version of byte
-                    std       ,y++                Save into date/string buffers
-                    puls      b                   Restore offset into separator table
-                    pshs      y                   Preserve date/string buffer ptr
-                    leay      >L0B35,pc           Point to separator's table
-                    lda       b,y                 Get current separator
-                    puls      y                   Restore date/string buffer ptr
-                    sta       ,y+                 Save separator into date/string buffer
-                    incb                          Point to next separator
-                    cmpb      #6                  On last one?
-                    bne       L0B54               No, continue converting
-L0B75               puls      pc,y,x              Restore prompt & buffer ptrs & return
+StoreRaw            sta       ,x+             ; store the ordinary character in the expanded prompt
+                    lbra      ExpandLoop      ; go get the next prompt character
 
-L0B77               pshs      y,x,d               Preserve regs
-                    leay      >L0B80,pc           Point to routine to copy ASCII digits
-                    lbra      L16B9               Go convert byte to ASCII equivalent
+ExpandDone          sta       ,x              ; end the expanded prompt with a NUL
+                    tfr       x,d             ; get the end of the expanded prompt
+                    subd      ,s++            ; subtract the start to get its length
+                    std       >promptsize,u   ; save the length of the expanded prompt
+                    puls      pc,y,x          ; restore the registers and return
 
-L0B80               ldd       $04,s               Copy 2 digit ASCII # to 1EF
-                    std       >u01EF,u
-                    rts
+* separator table for the date and time strings
+DateSeparators      fcc       '//'            ; separators after the year and the month
+                    fcb       C$CR            ; ends the date string
+                    fcc       '::'            ; separators after the hours and the minutes
+                    fcb       C$CR            ; ends the time string
 
-* Searches for CR in string pointed to by X
-* '*' Comment lines come here
-L0B87               lda       #C$CR               We want to find the CR
-L0B89               cmpa      ,x+                 Found it yet?
-                    bne       L0B89               No, keep looking
-                    cmpa      ,-x                 Set up flags & return
-                    rts
+* get the current date into datetext and the time into timetext
+GetDateTime         pshs      y,x             ; save the prompt string and buffer pointers
+                    tst       >timeread,u     ; have the strings been built already
+                    bne       DateTimeDone    ; branch if so since one call does both
+                    inc       >timeread,u     ; note that the strings are built
+                    leax      >timepacket,u   ; point at the date and time packet buffer
+                    os9       F$Time          ; get the current date and time
+                    leay      >datetext,u     ; point at the date string
+                    clrb                      ; start at the first separator
+DateTimeLoop        lda       ,x+             ; get the next byte of the time packet
+                    bsr       ByteToAscii     ; convert it to two decimal digits
+                    pshs      b               ; save the separator index
+                    ldd       >twodigits,u    ; get the two digits
+                    std       ,y++            ; put them in the date or time string
+                    puls      b               ; restore the separator index
+                    pshs      y               ; save the string pointer
+                    leay      >DateSeparators,pc ; point at the separator table
+                    lda       b,y             ; get the separator for this field
+                    puls      y               ; restore the string pointer
+                    sta       ,y+             ; put the separator after the digits
+                    incb                      ; move on to the next separator
+                    cmpb      #6              ; have all six fields been done
+                    bne       DateTimeLoop    ; branch if not to convert the next
+DateTimeDone        puls      pc,y,x          ; restore the pointers and return
 
-L0B90               pshs      d,cc                Preserve regs
-                    lda       #$01                Only do std in & out (not error)
-                    bra       L0B9A
+ByteToAscii         pshs      y,x,d           ; save the registers
+                    leay      >SaveTwoDigits,pc ; point at the routine that keeps the digits
+                    lbra      ByteToDecimal   ; convert the byte to decimal digits
 
-* Any errors from any of the CmdList subroutines go here
-* If child process had error/status code it goes here (u005D cleared,B=Status
-* code)
-L0B96               pshs      d,cc                Preserve error code, flags & A
-                    lda       #$02                # of paths to do
-L0B9A               sta       <u001A              Save it
-                    clra                          Start at path 0
-L0B9D               bsr       L0BA8               Go close (possibly dupe) paths
-                    inca                          Next path #
-                    cmpa      <u001A              Done up to last one yet?
-                    bls       L0B9D               No, do next one
-* POSSIBLY COULD BE PULS PC,D,CC
-                    ror       ,s+                 Eat CC but shift Carry bit into Carry
-                    puls      pc,d                Restore error code & A & return
+SaveTwoDigits       ldd       $04,s           ; get the tens and units digits
+                    std       >twodigits,u    ; keep them for the caller
+                    rts                       ; return to the converter
 
-L0BA8               pshs      a                   Save path #
-                    tst       <u0019
-                    bmi       L0BC4               If high bit set, close path
-                    bne       L0BBC               If 0<u0019<128, get changed path # & close
-                    tst       a,u                 Check 'real' path # from DP
-                    beq       L0BC7               If 0, return
-                    os9       I$Close             Otherwise, close current path #
-                    lda       a,u                 Get 'real' path #
-                    os9       I$Dup               Dupe it
+* search for the carriage return in the string at X
+* comment lines starting with * come here
+FindEndOfLine       lda       #C$CR           ; we want the carriage return
+FindCRLoop          cmpa      ,x+             ; have we reached it yet
+                    bne       FindCRLoop      ; branch if not to keep looking
+                    cmpa      ,-x             ; point back at it and clear the carry
+                    rts                       ; return to the caller
 
-* Close path # on stack, if it is open
-L0BBC               ldb       ,s                  Get path # from stack
-                    lda       b,u                 Get real path # from DP
-                    beq       L0BC7               If none, exit
-                    clr       b,u                 Clear out path #
-L0BC4               os9       I$Close             Close the path
-L0BC7               puls      pc,a                Exit
+RestoreInOut        pshs      d,cc            ; save the registers and the error status
+                    lda       #$01            ; restore only standard input and output
+                    bra       RestoreUpTo     ; go restore them
 
-L0BC9               fcc       'WHAT?'
-                    fcb       C$CR
+* any errors from any of the CmdList subroutines go here
+* if a child process had an error or status code it goes here (nowait
+* cleared, B = status code)
+RestorePaths        pshs      d,cc            ; save the error code and the flags
+                    lda       #$02            ; restore all three standard paths
+RestoreUpTo         sta       <lastpath       ; remember the last path to restore
+                    clra                      ; start with standard input
+RestoreLoop         bsr       RestorePath     ; restore this path
+                    inca                      ; move on to the next path
+                    cmpa      <lastpath       ; have we done the last one yet
+                    bls       RestoreLoop     ; branch if not
+* note: puls pc,d,cc could possibly be used here as the carry is the same
+                    ror       ,s+             ; drop the saved flags keeping the carry
+                    puls      pc,d            ; restore the error code and return
 
-L0BCF               bsr       L0B96               Close 3 std paths (possibly dupe)
-                    leax      <L0BC9,pc           Point to 'WHAT?'
-                    lbsr      L021B               Write it out std err
-                    clrb
-                    coma
-                    rts
+RestorePath         pshs      a               ; save the path number
+                    tst       <closemode      ; how should the paths be restored
+                    bmi       ClosePath       ; branch if we only close the path
+                    bne       DropSavedPath   ; branch if we keep the redirection and drop the saved copy
+                    tst       a,u             ; was this path redirected
+                    beq       RestorePathDone ; branch if not since there is nothing to do
+                    os9       I$Close         ; close the redirected path
+                    lda       a,u             ; get the saved copy of the original path
+                    os9       I$Dup           ; duplicate it back into the standard path
 
-L0BDA               inc       <u0019              ???
-                    bsr       L0B96               Do path closings (possibly dupings)
-                    lda       #$FF                Set flag to just close raw paths
-                    sta       <u0019
-                    bsr       L0B90               Go close std in & std err
-                    leax      <u006D,u            Point to device name buffer
-                    lbsr      L0CDB
-                    lbcs      L0200
-                    lda       #$02
-                    bsr       L0BA8
-                    lbsr      L0CFF
-                    clr       <u0019
-                    lbra      L00CC
+* close the saved copy of the path whose number is on the stack, if open
+DropSavedPath       ldb       ,s              ; get the path number
+                    lda       b,u             ; get the saved copy of the original path
+                    beq       RestorePathDone ; branch if there is none
+                    clr       b,u             ; forget the saved copy
+ClosePath           os9       I$Close         ; close the path
+RestorePathDone     puls      pc,a            ; restore the path number and return
+
+WhatMsg             fcc       'WHAT?'         ; error message for a bad command line
+                    fcb       C$CR            ; ends the message
+
+PrintWhat           bsr       RestorePaths    ; restore the three standard paths
+                    leax      <WhatMsg,pc     ; point at the error message
+                    lbsr      WriteStdErr     ; write it to standard error
+                    clrb                      ; no error number
+                    coma                      ; but flag an error
+                    rts                       ; return to the caller
+
+ImmortalRestart     inc       <closemode      ; keep the current paths and drop the saved copies
+                    bsr       RestorePaths    ; drop the saved copies of the standard paths
+                    lda       #$FF            ; from now on just close the paths
+                    sta       <closemode      ; set the restore mode
+                    bsr       RestoreInOut    ; close standard input and output
+                    leax      <devnamebuf,u   ; point at the device name the immortal shell started on
+                    lbsr      RedirectInOut   ; reopen it as standard input and output
+                    lbcs      ShellExit       ; branch if that failed to end the shell
+                    lda       #$02            ; standard error
+                    bsr       RestorePath     ; close it
+                    lbsr      ErrToOutput     ; make standard error a copy of standard output
+                    clr       <closemode      ; back to normal path restoring
+                    lbra      ShowBanner      ; restart the shell
+
 * < processing
-CmdIn               ldd       #$0001
-                    orb       <u000F
-                    bra       L0C1A
+CmdIn               ldd       #0*256+READ.    ; standard input opened for reading
+                    orb       <scriptmode     ; add the execution directory flag for a script
+                    bra       RedirectPath    ; go redirect it
+
 * >> processing
-CmdErr              ldd       #$020D
-                    stb       -$02,x
-                    bra       L0C0A
+CmdErr              ldd       #2*256+C$CR     ; standard error and a carriage return
+                    stb       -$02,x          ; end the command line at the redirection
+                    bra       RedirectWrite   ; go open it for writing
+
 * > processing
-CmdOut              lda       #$01
-L0C0A               ldb       #$02
-                    bra       L0C1A
-* if from z= or i=, A=0, B=3
-L0C0E               tst       a,u                 Test duped path?
-                    bne       L0BCF               There is one, print 'WHAT' & close paths & return
-                    pshs      d                   Save path # & B
-                    tst       <u0019
-                    bmi       L0C34
-                    bra       L0C24
+CmdOut              lda       #$01            ; standard output
+RedirectWrite       ldb       #WRITE.         ; open it for writing
+                    bra       RedirectPath    ; go redirect it
 
-L0C1A               tst       a,u
-                    bne       L0BCF
-                    pshs      d
-                    ldb       #C$CR
-                    stb       -$01,x
+* if from Z= or I=, A = 0 and B = 3 (UPDAT.)
+RedirectNoCR        tst       a,u             ; has this path been redirected already
+                    bne       PrintWhat       ; branch if so to complain
+                    pshs      d               ; save the path number and the mode
+                    tst       <closemode      ; are we only reopening closed paths
+                    bmi       OpenRedirect    ; branch if so since there is no original to save
+                    bra       SaveStdPath     ; go save the original path
 
-L0C24               os9       I$Dup               Create duplicate of the standard path
-                    lbcs      L0CBE               Couldn't create dupe,
-                    ldb       ,s
-                    sta       b,u
-                    lda       ,s
-                    os9       I$Close
+RedirectPath        tst       a,u             ; has this path been redirected already
+                    bne       PrintWhat       ; branch if so to complain
+                    pshs      d               ; save the path number and the mode
+                    ldb       #C$CR           ; get a carriage return
+                    stb       -$01,x          ; end the command line at the redirection
 
-L0C34               lda       1,s                 Get B
-                    bmi       L0C40
-                    ldb       ,s
-                    lbsr      L0D05
-                    tsta
-                    bpl       L0C47
-L0C40               anda      #$0F
-                    os9       I$Dup
-                    bra       L0CBE
-L0C47               ldb       #$0B
-                    bita      #$02
-                    bne       L0C7B
-                    pshs      a
-                    ldd       ,x
-                    andb      #$5F
-                    cmpd      #$2F57              Is it '/W'
-                    puls      a
-                    bne       L0C74
-                    ora       #$02
-                    os9       I$Open
-                    bcs       L0CBE
-                    pshs      x
-                    leax      >L003C,pc
-                    ldy       #$0001
-                    clra
-                    os9       I$Write
-                    puls      x
-                    bra       L0CBE
-L0C74               os9       I$Open
-                    bra       L0CBE
-L0C79               pshs      d
-L0C7B               stb       <u004E
-                    ldb       ,x
-                    cmpb      #$2B
-                    bne       L0C96
-                    leax      $01,x
-                    os9       I$Open
-                    bcs       L0CB1
-                    pshs      u,x
-                    ldb       #SS.Size
-                    os9       I$GetStt
-                    os9       I$Seek
-                    bra       L0CA8
-L0C96               cmpb      #'-
-                    bne       L0CB9
-                    leax      1,x
-                    os9       I$Open
-                    bcs       L0CB1               Error opening
-                    pshs      u,x
-                    ldx       #$0000
-                    tfr       x,u
-L0CA8               ldb       #SS.Size            Init size of file to 0 bytes
-                    os9       I$SetStt
-                    puls      u,x
-                    bra       L0CBE
-L0CB1               cmpb      #E$PNNF             Error 216 (path name not found)?
-                    beq       L0CB9               Yes, create the file
-                    orcc      #Carry              Otherwise, set error flag
-                    bra       L0CBE
-L0CB9               ldb       <u004E              Get file attributes
-                    os9       I$Create
+SaveStdPath         os9       I$Dup           ; make a copy of the original standard path
+                    lbcs      RedirectDone    ; branch if that failed
+                    ldb       ,s              ; get the path number
+                    sta       b,u             ; keep the copy so the path can be restored
+                    lda       ,s              ; get the path number again
+                    os9       I$Close         ; close the standard path to free its number
 
-L0CBE               sta       <u0012              Save path # (or one we tried to duplicate?)
-                    stb       1,s                 Save possible error code?
-                    lda       #$00                DO NOT CHANGE-NEED TO PRESERVE CARRY
-                    sta       <u000F
-                    puls      pc,d                Restore regs & return
-L0CC8               ldd       #$0003              Std in & ???
-                    lbra      L0C0E
+OpenRedirect        lda       1,s             ; get the open mode
+                    bmi       DupRedirect     ; branch if we copy another standard path
+                    ldb       ,s              ; get the path number
+                    lbsr      CheckStdName    ; is the name one of the standard paths
+                    tsta                      ; did it give a path to copy
+                    bpl       OpenByName      ; branch if not to open the name
+DupRedirect         anda      #$0F            ; keep just the path number
+                    os9       I$Dup           ; copy it into the freed standard path
+                    bra       RedirectDone    ; go finish
+
+OpenByName          ldb       #PREAD.+WRITE.+READ. ; attributes for a new file
+                    bita      #WRITE.         ; is it opened for writing
+                    bne       OpenWritePath   ; branch if so to create or open the file
+                    pshs      a               ; save the open mode
+                    ldd       ,x              ; get the first two characters of the name
+                    andb      #$5F            ; make the second one uppercase
+                    cmpd      #'/*256+'W      ; is it a window device
+                    puls      a               ; restore the open mode
+                    bne       OpenForRead     ; branch if not
+                    ora       #WRITE.         ; open the window for update
+                    os9       I$Open          ; open it as the standard path
+                    bcs       RedirectDone    ; branch if that failed
+                    pshs      x               ; save the name pointer
+                    leax      >NulByte,pc     ; point at a NUL
+                    ldy       #$0001          ; write one byte
+                    clra                      ; to standard input
+                    os9       I$Write         ; write the NUL to the new window
+                    puls      x               ; restore the name pointer
+                    bra       RedirectDone    ; go finish
+
+OpenForRead         os9       I$Open          ; open the file as the standard path
+                    bra       RedirectDone    ; go finish
+
+OpenOutFile         pshs      d               ; save the open mode and attributes
+OpenWritePath       stb       <createattr     ; remember the attributes in case it is created
+                    ldb       ,x              ; get the first character of the name
+                    cmpb      #'+             ; does a plus ask to append
+                    bne       NotAppend       ; branch if not
+                    leax      $01,x           ; skip the plus
+                    os9       I$Open          ; open the existing file
+                    bcs       CheckOpenErr    ; branch if that failed
+                    pshs      u,x             ; save the registers that get stat uses
+                    ldb       #SS.Size        ; ask for the file size
+                    os9       I$GetStt        ; get the size of the file
+                    os9       I$Seek          ; move to the end of the file
+                    bra       SetFileSize     ; go set the size
+
+NotAppend           cmpb      #'-             ; does a minus ask to overwrite
+                    bne       CreateFile      ; branch if not to create a new file
+                    leax      1,x             ; skip the minus
+                    os9       I$Open          ; open the existing file
+                    bcs       CheckOpenErr    ; branch if that failed
+                    pshs      u,x             ; save the registers that set stat uses
+                    ldx       #$0000          ; a size of zero
+                    tfr       x,u             ; for both halves
+SetFileSize         ldb       #SS.Size        ; set the file size
+                    os9       I$SetStt        ; to the end or to zero
+                    puls      u,x             ; restore the registers
+                    bra       RedirectDone    ; go finish
+
+CheckOpenErr        cmpb      #E$PNNF         ; was the file not there
+                    beq       CreateFile      ; branch if so to create it
+                    orcc      #Carry          ; otherwise flag the error
+                    bra       RedirectDone    ; go finish
+
+CreateFile          ldb       <createattr     ; get the attributes for the new file
+                    os9       I$Create        ; create the file as the standard path
+
+RedirectDone        sta       <workpath       ; leave the path number for the caller
+                    stb       1,s             ; return the error code in B
+                    lda       #$00            ; clear the register without touching the carry
+                    sta       <scriptmode     ; clear the script execution flag
+                    puls      pc,d            ; restore the registers and return
+
+RedirectInUpd       ldd       #0*256+UPDAT.   ; standard input opened for update
+                    lbra      RedirectNoCR    ; go redirect it
+
 * <>>> processing
-CmdIOE              lda       #C$CR
-                    sta       -$04,x
-* i= & z= both come here right off the bat
-L0CD2               bsr       L0CDB
-                    bcc       L0CFF
-L0CD6               rts
+CmdIOE              lda       #C$CR           ; get a carriage return
+                    sta       -$04,x          ; end the command line at the redirection
+* I= and Z= both come here straight away
+RedirectAll         bsr       RedirectInOut   ; redirect standard input and output
+                    bcc       ErrToOutput     ; branch if that worked to redirect standard error too
+RedirectExit        rts                       ; return to the caller
+
 * <> processing
-CmdIO               lda       #C$CR
-                    sta       -$02,x
+CmdIO               lda       #C$CR           ; get a carriage return
+                    sta       -$02,x          ; end the command line at the redirection
 
-L0CDB               bsr       L0CC8
-                    bcs       L0CD6
-                    ldd       #$0180
-                    lbra      L0C0E
+RedirectInOut       bsr       RedirectInUpd   ; redirect standard input for update
+                    bcs       RedirectExit    ; branch if that failed
+                    ldd       #$0180          ; make standard output a copy of standard input
+                    lbra      RedirectNoCR    ; go redirect it
+
 * <>> processing
-CmdIE               lda       #C$CR
-                    sta       -$03,x
-                    bsr       L0CC8
-                    bcs       L0CD6
-                    ldd       #$0280
-                    lbra      L0C0E
+CmdIE               lda       #C$CR           ; get a carriage return
+                    sta       -$03,x          ; end the command line at the redirection
+                    bsr       RedirectInUpd   ; redirect standard input for update
+                    bcs       RedirectExit    ; branch if that failed
+                    ldd       #$0280          ; make standard error a copy of standard input
+                    lbra      RedirectNoCR    ; go redirect it
+
 * >>> processing
-CmdOE               lda       #C$CR
-                    sta       -$03,x
-                    ldd       #$0102
-                    lbsr      L0C0E
-                    bcs       L0CD6
-L0CFF               ldd       #$0281
-                    lbra      L0C0E
-L0D05               pshs      x,d
-                    ldd       ,x++
-                    cmpd      #$2F30
-                    bcs       L0D2F
-                    cmpd      #$2F32
-                    bhi       L0D2F
-                    pshs      x,d
-                    lbsr      L0907
-                    puls      x,d
-                    bcs       L0D2F
-                    andb      #$03
-                    cmpb      1,s
-                    bne       L0D31
-                    ldb       b,u
-L0D26               orb       #$80
-                    stb       ,s
-                    puls      d
-                    leas      2,s
-                    rts
-L0D2F               puls      pc,x,d
+CmdOE               lda       #C$CR           ; get a carriage return
+                    sta       -$03,x          ; end the command line at the redirection
+                    ldd       #1*256+WRITE.   ; standard output opened for writing
+                    lbsr      RedirectNoCR    ; redirect it
+                    bcs       RedirectExit    ; branch if that failed
+ErrToOutput         ldd       #$0281          ; make standard error a copy of standard output
+                    lbra      RedirectNoCR    ; go redirect it
 
-L0D31               tst       $01,s
-                    bne       L0D26
-                    pshs      x
-                    tfr       b,a
-                    leax      >u00B5,u            Point to buffer for device name
-                    ldb       #'/                 Put a slash in it
-                    stb       ,x+
-                    ldb       #SS.DevNm           Get the device name
-                    os9       I$GetStt
-                    bcs       L0D4F               Error, skip ahead
-                    leax      -1,x                Reset ptr to include '/'
-                    lda       #UPDAT.
-                    os9       I$Open
-L0D4F               puls      x                   Restore ptr to beginning (including '/')
-                    leas      6,s                 Eat stack
-                    lbra      L0CBE
+CheckStdName        pshs      x,d             ; save the name pointer and the path numbers
+                    ldd       ,x++            ; get the first two characters of the name
+                    cmpd      #'/*256+'0      ; is it below /0
+                    bcs       NotStdName      ; branch if so since it is an ordinary name
+                    cmpd      #'/*256+'2      ; is it above /2
+                    bhi       NotStdName      ; branch if so since it is an ordinary name
+                    pshs      x,d             ; save the name pointer and the characters
+                    lbsr      CheckSeparator  ; does a separator follow the name
+                    puls      x,d             ; restore the name pointer and the characters
+                    bcs       NotStdName      ; branch if not since it is an ordinary name
+                    andb      #$03            ; turn the digit into a path number
+                    cmpb      1,s             ; is it the path being redirected
+                    bne       OpenStdDevice   ; branch if not
+                    ldb       b,u             ; get the saved copy of the original path
+UseStdPath          orb       #$80            ; flag that this path should be copied
+                    stb       ,s              ; return it in A
+                    puls      d               ; get the path to copy and the path number
+                    leas      2,s             ; keep the pointer past the name
+                    rts                       ; return to the caller
 
-L0D56               fcc       'TRUE '
-L0D5B               fcb       C$CR
-L0D5C               fcc       'FALSE'
-                    fcb       C$CR
+NotStdName          puls      pc,x,d          ; restore the name pointer and return
 
-CmdIF               lda       ,x+
-                    cmpa      #'[
-                    bne       L0D6B
-                    lbsr      L0E15
-L0D6B               cmpa      #'-
-                    lbne      L0E3E
-                    ldb       ,x+
-                    lbsr      L0E15
-                    leax      -$01,x
-                    tfr       b,a
-                    lbsr      L0F0C               Convert char to uppercase if lower
-                    cmpa      #'Y
-                    bne       L0DBB
-L0D81               pshs      x                   Preserve X
-                    leax      >u0124,u            Point to buffer
-                    ldy       #$0001              Read 1 byte from error path???
-                    lda       #$02
-                    os9       I$Read
-                    lbcs      L0F17
-                    lda       ,x                  Get the character read
-                    puls      x
-                    lbsr      L0F0C               Convert char to uppercase if lower
-                    cmpa      #'Y                 Unless char is Y or N, re-read it
-                    beq       L0DA3
-                    cmpa      #'N
-                    bne       L0D81
-L0DA3               pshs      a                   Preserve char on stack
-                    leax      >L0D5B,pc           Point to a Carriage return
-                    lda       #$02                Print it to std out
-                    ldy       #$0001
-                    os9       I$WritLn
-                    puls      a                   Restore char
-                    clrb
-                    cmpa      #'Y
-                    beq       L0DF8               Print 'true' if it is a Y
-                    bra       L0DEE               Print 'false' if it is a N
+OpenStdDevice       tst       $01,s           ; is the path being redirected standard input
+                    bne       UseStdPath      ; branch if not to copy the standard path
+                    pshs      x               ; save the pointer past the name
+                    tfr       b,a             ; the standard path whose device we want
+                    leax      >pwddevname,u   ; point at the buffer for the device name
+                    ldb       #'/             ; a device name starts with a slash
+                    stb       ,x+             ; put it in the buffer
+                    ldb       #SS.DevNm       ; ask for the device name
+                    os9       I$GetStt        ; get the device name of that path
+                    bcs       OpenStdDone     ; branch if that failed
+                    leax      -1,x            ; step back to include the slash
+                    lda       #UPDAT.         ; open the device for update
+                    os9       I$Open          ; open it as standard input
+OpenStdDone         puls      x               ; restore the pointer past the name
+                    leas      6,s             ; drop the saved registers and our return address
+                    lbra      RedirectDone    ; finish for the redirection routine
 
-L0DBB               clrb
-                    cmpa      #'F
-                    beq       L0DE0
-                    cmpa      #'E
-                    bne       L0DC8
-                    orb       #%00000100
-                    bra       L0DE0
+TrueMsg             fcc       'TRUE '         ; answer printed when an IF test passes
+NewlineMsg          fcb       C$CR            ; ends both messages
+FalseMsg            fcc       'FALSE'         ; answer printed when an IF test fails
+                    fcb       C$CR            ; ends the message
 
-L0DC8               cmpa      #'R
-                    bne       L0DD0
-                    orb       #%00000001
-                    bra       L0DE0
+CmdIF               lda       ,x+             ; get the first character after IF
+                    cmpa      #'[             ; is it an opening bracket
+                    bne       IfNotBracket    ; branch if not
+                    lbsr      NextNonSpace    ; skip the spaces after the bracket
+IfNotBracket        cmpa      #'-             ; is it an option
+                    lbne      IfCompare       ; branch if not to try the comparisons
+                    ldb       ,x+             ; get the option letter
+                    lbsr      NextNonSpace    ; skip the spaces after it
+                    leax      -$01,x          ; step back to the first character after them
+                    tfr       b,a             ; move the option letter to A
+                    lbsr      ToUpperCase     ; make it uppercase
+                    cmpa      #'Y             ; is it the yes or no question
+                    bne       IfFileTest      ; branch if not to try the file tests
+IfAskLoop           pshs      x               ; save the command line pointer
+                    leax      >linebuf,u      ; point at the temporary buffer
+                    ldy       #$0001          ; read one character
+                    lda       #$02            ; from standard error
+                    os9       I$Read          ; read the answer
+                    lbcs      IfSyntaxErr     ; branch if that failed
+                    lda       ,x              ; get the character read
+                    puls      x               ; restore the command line pointer
+                    lbsr      ToUpperCase     ; make it uppercase
+                    cmpa      #'Y             ; is it Y
+                    beq       IfGotAnswer     ; branch if so
+                    cmpa      #'N             ; is it N
+                    bne       IfAskLoop       ; branch if not to read another key
+IfGotAnswer         pshs      a               ; save the answer
+                    leax      >NewlineMsg,pc  ; point at a carriage return
+                    lda       #$02            ; to standard error
+                    ldy       #$0001          ; write one byte
+                    os9       I$WritLn        ; end the line after the answer
+                    puls      a               ; restore the answer
+                    clrb                      ; clear the error code
+                    cmpa      #'Y             ; was it Y
+                    beq       IfTrue          ; branch if so to answer true
+                    bra       IfFalse         ; otherwise answer false
 
-L0DD0               cmpa      #'W
-                    bne       L0DD8
-                    orb       #%00000010
-                    bra       L0DE0
+IfFileTest          clrb                      ; start with no access mode bits for a plain file test
+                    cmpa      #'F             ; is it the plain file existence test
+                    beq       TryFileOpen     ; yes so open with no access mode
+                    cmpa      #'E             ; is it the execution directory test
+                    bne       IfNotExec       ; branch if not
+                    orb       #EXEC.          ; open relative to the execution directory
+                    bra       TryFileOpen     ; go and try the open
 
-L0DD8               cmpa      #'D
-                    lbne      L0F17
-                    orb       #%10000000
-L0DE0               tfr       b,a
-                    os9       I$Open
-                    bcs       L0DEE
-                    os9       I$Close
-                    bra       L0DF8
+IfNotExec           cmpa      #'R             ; is it the readable test
+                    bne       IfNotRead       ; branch if not
+                    orb       #READ.          ; open for reading
+                    bra       TryFileOpen     ; go and try the open
 
-L0DEE               lda       #$02
-                    sta       <u0043
-                    leax      >L0D5C,pc           Point to 'FALSE'
-                    bra       L0DFE
+IfNotRead           cmpa      #'W             ; is it the writable test
+                    bne       IfNotWrite      ; branch if not
+                    orb       #WRITE.         ; open for writing
+                    bra       TryFileOpen     ; go and try the open
 
-L0DF8               clr       <u0043
-                    leax      >L0D56,pc           Point to 'TRUE'
-L0DFE               tst       <u001E              Command echo on?
-                    beq       CmdTHEN             No, skip ahead
-                    ldy       #$0006              Print result of IF to std error
-                    lda       #$02
-                    os9       I$WritLn
-CmdTHEN             leax      >u0124,u
-                    lda       #C$CR
-                    sta       ,x
-                    clrb
-                    rts
+IfNotWrite          cmpa      #'D             ; is it the directory test
+                    lbne      IfSyntaxErr     ; no other test letter is legal
+                    orb       #DIR.           ; open as a directory
+TryFileOpen         tfr       b,a             ; the access mode goes in A for the open
+                    os9       I$Open          ; try to open the file with that mode
+                    bcs       IfFalse         ; branch if it is not there or not allowed
+                    os9       I$Close         ; it was there so close it again
+                    bra       IfTrue          ; and the condition is true
 
-L0E15               lda       ,x+
-                    cmpa      #C$SPAC
-                    beq       L0E15
-                    rts
+IfFalse             lda       #$02            ; state two means the condition is false
+                    sta       <ifstate        ; skip lines until ELSE or ENDIF
+                    leax      >FalseMsg,pc    ; point at the FALSE message
+                    bra       EchoIfResult    ; go and echo it
 
-L0E1C               cmpa      #$3D
-                    bne       L0E26
-                    lda       <u005F
-                    ora       #$01
-                    bra       L0E38
+IfTrue              clr       <ifstate        ; state zero means the condition is true
+                    leax      >TrueMsg,pc     ; point at the TRUE message
+EchoIfResult        tst       <echoon         ; is command echo on
+                    beq       CmdTHEN         ; branch if not
+                    ldy       #6              ; the message is six bytes with its carriage return
+                    lda       #$02            ; to the standard error path
+                    os9       I$WritLn        ; show the result of the IF
+CmdTHEN             leax      >linebuf,u      ; point at the temporary buffer
+                    lda       #C$CR           ; make it an empty line so the rest is ignored
+                    sta       ,x              ; so nothing more on this line is parsed
+                    clrb                      ; no error
+                    rts                       ; return
 
-L0E26               cmpa      #'<
-                    bne       L0E30
-                    lda       <u005F
-                    ora       #$02
-                    bra       L0E38
+NextNonSpace        lda       ,x+             ; get the next character from the line
+                    cmpa      #C$SPAC         ; is it a space
+                    beq       NextNonSpace    ; keep skipping spaces
+                    rts                       ; return with the first nonspace character in A
 
-L0E30               cmpa      #'>
-                    bne       L0E3C
-* X command - Kill Shell when error occurs ON
-                    lda       <u005F
-                    ora       #$04
-L0E38               sta       <u005F
-                    clra
-                    rts
+TestCompareOp       cmpa      #'=             ; is it an equals sign
+                    bne       NotEqualSign    ; branch if not
+                    lda       <ifoperator     ; get the comparison operator bits so far
+                    ora       #$01            ; add the equal to bit
+                    bra       SaveCompareOp   ; go and save them
 
-L0E3C               coma
-                    rts
+NotEqualSign        cmpa      #'<             ; is it a less than sign
+                    bne       NotLessSign     ; branch if not
+                    lda       <ifoperator     ; get the comparison operator bits so far
+                    ora       #$02            ; add the less than bit
+                    bra       SaveCompareOp   ; go and save them
 
-L0E3E               cmpa      #'+
-                    bne       L0E46
-                    inc       <u0015
-                    bra       L0E48
+NotLessSign         cmpa      #'>             ; is it a greater than sign
+                    bne       NotCompareOp    ; branch if not
+                    lda       <ifoperator     ; get the comparison operator bits so far
+                    ora       #$04            ; add the greater than bit
+SaveCompareOp       sta       <ifoperator     ; save the comparison operator bits
+                    clra                      ; clear carry to say it was an operator
+                    rts                       ; return
 
-L0E46               leax      -1,x
-L0E48               clr       <u005F
-                    pshs      u
-                    leau      >u0124,u
-                    ldb       #180                Clear out 180 bytes @ u0124
-                    lbsr      L0412
-                    puls      u
-                    leay      >u0124,u
-                    ldb       #81
-L0E5D               lda       ,x+                 Copy buffer up to CR or 81 chars
-                    lbsr      L0F0C               Convert char to uppercase if lower
-                    sta       ,y+
-                    cmpa      #C$CR
-                    lbeq      L0F17
-                    bsr       L0E1C
-                    bcc       L0E74
-                    decb
-                    bne       L0E5D
-                    lbra      L0F17
+NotCompareOp        coma                      ; set carry to say it was not an operator
+                    rts                       ; return
 
-L0E74               negb
-                    addb      #81
-                    stb       <u0016
-                    clra
-                    sta       -$01,y
-                    lda       ,x
-                    bsr       L0E1C
-                    bcs       L0E84
-                    leax      $01,x
-L0E84               leay      >u0175,u
-                    ldb       #81
-L0E8A               lda       ,x+
-                    bsr       L0F0C               Convert char to uppercase if lower
-                    sta       ,y+
-                    cmpa      #C$CR
-                    beq       L0E99
-                    decb
-                    bne       L0E8A
-                    bra       L0F17
+IfCompare           cmpa      #'+             ; is it a numeric comparison
+                    bne       NotNumeric      ; branch if not
+                    inc       <numcompare     ; flag that both sides are compared as numbers
+                    bra       StartCompare    ; skip ahead
 
-L0E99               negb
-                    addb      #$51
-                    stb       <u0017
-                    clra
-                    sta       -$01,y
-                    tst       <u0015
-                    beq       L0EE0
-                    leax      >u166D,u
-                    ldd       #$30b4              Store 180 ASCII 0's into buffer
-L0EAD               sta       ,x+
-                    decb
-                    bne       L0EAD
-                    leax      >u0124,u
-                    ldb       <u0016
-                    leax      b,x
-                    leay      >u16BD,u
-                    bsr       L0ED8
-                    leax      >u0175,u
-                    ldb       <u0017
-                    leax      b,x
-                    leay      >u170E,u
-                    bsr       L0ED8
-                    leax      >u166D,u
-                    leay      >u16BE,u
-                    bra       L0EE8
+NotNumeric          leax      -1,x            ; back up to the first character of the left side
+StartCompare        clr       <ifoperator     ; no comparison operator seen yet
+                    pshs      u               ; save the data area pointer
+                    leau      >linebuf,u      ; point at the temporary buffer for both sides
+                    ldb       #180            ; clear 180 bytes of it
+                    lbsr      ClearMem        ; fill it with zero bytes
+                    puls      u               ; get the data area pointer back
+                    leay      >linebuf,u      ; copy the left side to the temporary buffer
+                    ldb       #81             ; allow up to 81 characters
+CopyLeftLoop        lda       ,x+             ; get the next character from the line
+                    lbsr      ToUpperCase     ; make it uppercase so case does not matter
+                    sta       ,y+             ; store it in the left side buffer
+                    cmpa      #C$CR           ; end of the line
+                    lbeq      IfSyntaxErr     ; yes so there is no operator and that is an error
+                    bsr       TestCompareOp   ; is it a comparison operator
+                    bcc       GotLeftSide     ; branch if so
+                    decb                      ; count one more character
+                    bne       CopyLeftLoop    ; keep copying until the limit
+                    lbra      IfSyntaxErr     ; the left side is too long
 
-L0ED8               lda       ,-x
-                    sta       ,-y
-                    decb
-                    bne       L0ED8
-                    rts
+GotLeftSide         negb                      ; work out the length of the left side
+                    addb      #81             ; from the characters left out of 81
+                    stb       <leftlength     ; save the left side length
+                    clra                      ; make a zero byte
+                    sta       -$01,y          ; end the left side over the operator
+                    lda       ,x              ; look at the character after the operator
+                    bsr       TestCompareOp   ; is that an operator too
+                    bcs       CopyRightSide   ; branch if not
+                    leax      $01,x           ; skip the second operator character
+CopyRightSide       leay      >operand2,u     ; copy the right side to its buffer
+                    ldb       #81             ; allow up to 81 characters
+CopyRightLoop       lda       ,x+             ; get the next character from the line
+                    bsr       ToUpperCase     ; make it uppercase so case does not matter
+                    sta       ,y+             ; store it in the right side buffer
+                    cmpa      #C$CR           ; end of the line
+                    beq       GotRightSide    ; yes so the right side is complete
+                    decb                      ; count one more character
+                    bne       CopyRightLoop   ; keep copying until the limit
+                    bra       IfSyntaxErr     ; the right side is too long
 
-L0EE0               leax      >u0124,u
-                    leay      >u0175,u
-L0EE8               ldb       #80
-L0EEA               lda       ,x+
-                    cmpa      ,y+
-                    blo       L0EFB
-                    bhi       L0F01
-                    decb
-                    bne       L0EEA
-                    lda       <u005F
-                    bita      #$01
-                    bra       L0F05
+GotRightSide        negb                      ; work out the length of the right side
+                    addb      #81             ; from the characters left out of 81
+                    stb       <rightlength    ; save the right side length
+                    clra                      ; make a zero byte
+                    sta       -$01,y          ; end the right side over the carriage return
+                    tst       <numcompare     ; is it a numeric comparison
+                    beq       CompareText     ; branch if not
+                    leax      >workbuf,u      ; point at the numeric comparison buffers
+                    ldd       #'0*256+180     ; fill 180 bytes with ASCII zero characters
+FillZeroLoop        sta       ,x+             ; store a zero character
+                    decb                      ; count one more
+                    bne       FillZeroLoop    ; until all 180 are filled
+                    leax      >linebuf,u      ; point at the left side
+                    ldb       <leftlength     ; get the left side length
+                    leax      b,x             ; point just past its last character
+                    leay      >leftnumend,u   ; point just past the left numeric field
+                    bsr       RightJustify    ; copy the left side in right justified
+                    leax      >operand2,u     ; point at the right side
+                    ldb       <rightlength    ; get the right side length
+                    leax      b,x             ; point just past its last character
+                    leay      >rightnumend,u  ; point just past the right numeric field
+                    bsr       RightJustify    ; copy the right side in right justified
+                    leax      >workbuf,u      ; point at the left numeric field
+                    leay      >rightnumber,u  ; point at the right numeric field
+                    bra       CompareSides    ; go and compare the two fields
 
-L0EFB               lda       <u005F
-                    bita      #$02
-                    bra       L0F05
+RightJustify        lda       ,-x             ; copy a character backwards from the end
+                    sta       ,-y             ; into the end of the numeric field
+                    decb                      ; count one more
+                    bne       RightJustify    ; until the whole side is copied
+                    rts                       ; return
 
-L0F01               lda       <u005F
-                    bita      #$04
-L0F05               lbne      L0DF8
-                    lbra      L0DEE
+CompareText         leax      >linebuf,u      ; point at the left side text
+                    leay      >operand2,u     ; point at the right side text
+CompareSides        ldb       #80             ; compare 80 characters
+CompareLoop         lda       ,x+             ; get a character from the left side
+                    cmpa      ,y+             ; compare it with the right side
+                    blo       LeftIsLess      ; branch if the left side is less
+                    bhi       LeftIsGreater   ; branch if the left side is greater
+                    decb                      ; count one more character
+                    bne       CompareLoop     ; keep going while they match
+                    lda       <ifoperator     ; both sides are equal so get the operator bits
+                    bita      #$01            ; true if the operator includes equal to
+                    bra       PickResult      ; go and set the result
 
-* Convert char to uppercase if it is a letter
-L0F0C               cmpa      #'a                 Lower case letter?
-                    blo       L0F16               No, return
-                    cmpa      #'z                 Check high range
-                    bhi       L0F16               No, return
-                    suba      #$20                Yes, convert to uppercase
-L0F16               rts
+LeftIsLess          lda       <ifoperator     ; the left side is less so get the operator bits
+                    bita      #$02            ; true if the operator includes less than
+                    bra       PickResult      ; go and set the result
 
-L0F17               comb
-                    ldb       #$01
-                    lbra      L0191
+LeftIsGreater       lda       <ifoperator     ; the left side is greater so get the operator bits
+                    bita      #$04            ; true if the operator includes greater than
+PickResult          lbne      IfTrue          ; branch if the condition holds
+                    lbra      IfFalse         ; otherwise the condition is false
 
-L0F1D               cmpa      #$03
-                    beq       CmdCLRIF
-                    cmpa      #$02
-                    bne       L0F2B
-                    dec       <u0044
-                    blt       CmdCLRIF
-                    bra       L0F43
+* convert a character to uppercase if it is a letter
+ToUpperCase         cmpa      #'a             ; is it below lowercase a
+                    blo       ToUpperDone     ; yes so leave it alone
+                    cmpa      #'z             ; is it above lowercase z
+                    bhi       ToUpperDone     ; yes so leave it alone
+                    suba      #'a-'A          ; make the lowercase letter uppercase
+ToUpperDone         rts                       ; return
 
-L0F2B               cmpa      #$01
-                    bne       L0F3B
-                    lda       <u0043
-                    cmpa      #$02
-                    bne       L0F43
-                    tst       <u0044
-                    beq       CmdCLRIF
-                    bra       L0F43
+IfSyntaxErr         comb                      ; set carry for an error
+                    ldb       #$01            ; the IF line is not valid
+                    lbra      ShellError      ; go to the error handler
 
-L0F3B               inc       <u0044
-                    bra       L0F43
+SkipConditional     cmpa      #$03            ; is it CLRIF
+                    beq       CmdCLRIF        ; yes so stop skipping
+                    cmpa      #$02            ; is it ENDIF or FI
+                    bne       SkipNotEndif    ; branch if not
+                    dec       <iflevel        ; close one skipped nested IF
+                    blt       CmdCLRIF        ; branch if that ends the IF we are skipping
+                    bra       SkipLineDone    ; otherwise keep skipping
 
-CmdCLRIF            clr       <u0043
-                    clr       <u0044
-L0F43               clrb
-                    rts
+SkipNotEndif        cmpa      #$01            ; is it ELSE
+                    bne       SkipNestedIf    ; branch if not
+                    lda       <ifstate        ; get the IF state
+                    cmpa      #$02            ; were we skipping a false condition
+                    bne       SkipLineDone    ; no so keep skipping to ENDIF
+                    tst       <iflevel        ; is this ELSE inside a skipped nested IF
+                    beq       CmdCLRIF        ; no so start running the ELSE lines
+                    bra       SkipLineDone    ; yes so keep skipping
 
-* Table: 7 bytes/entry:
-* 1st 5 bytes is name, high bit set & NUL padded
-* Byte 6 is # bytes actually used
-L0F45               fcs       'IF'
-                    fcb       0,0,0,2,0
-                    fcs       'ELSE'
-                    fcb       0,4,1
-                    fcs       'ENDIF'
-                    fcb       5,2
-                    fcs       'FI'
-                    fcb       0,0,0,2,2
-                    fcs       'CLRIF'
-                    fcb       5,3
-                    fcb       $ff
+SkipNestedIf        inc       <iflevel        ; it is an IF so count one more nested IF
+                    bra       SkipLineDone    ; and keep skipping
 
-L0F69               leay      <L0F45,pc           Point to conditionals table
-L0F6D               ldb       5,y                 Get actual length of string we are checking
-                    os9       F$CmpNam            Compare with string pointed to by X
-                    bcs       L0F80               If they don't match, skip ahead
-                    lda       6,y                 Get conditional token(?) number
-                    ldb       b,x                 Get char past end of matching string
-                    cmpb      #C$CR               Is it a CR?
-                    beq       L0F8B               Yes, return
-                    cmpb      #C$SPAC             Is it a space?
-                    beq       L0F8B               Yes, return
-L0F80               leay      7,y                 Point to next command in table
-                    lda       ,y                  Get 1st char from this entry
-                    cmpa      #$FF                End of table marker?
-                    beq       L0F8B               Yes, return
-* NOTE: THIS INCA SEEMS TO BE USELESS, AS F$CMPNAM DOESN'T USE A
-                    inca                          No, ???
-                    bra       L0F6D               Process this one
+CmdCLRIF            clr       <ifstate        ; no IF in effect
+                    clr       <iflevel        ; no nested IF depth
+SkipLineDone        clrb                      ; no error
+                    rts                       ; return
 
-CmdELSE             lda       #$01
-                    sta       <u0043
-                    lbra      CmdTHEN
+* table of 7 bytes per entry
+* the first 5 bytes are the name, high bit set and NUL padded
+* byte 6 is the number of name bytes used and byte 7 is the token (0 to 3)
+IfWordTable         fcs       'IF'            ; IF entry name
+                    fcb       0,0,0,2,0       ; padding then length two and token zero
+                    fcs       'ELSE'          ; ELSE entry name
+                    fcb       0,4,1           ; padding then length four and token one
+                    fcs       'ENDIF'         ; ENDIF entry name
+                    fcb       5,2             ; length five and token two
+                    fcs       'FI'            ; FI entry name
+                    fcb       0,0,0,2,2       ; padding then length two and token two
+                    fcs       'CLRIF'         ; CLRIF entry name
+                    fcb       5,3             ; length five and token three
+                    fcb       $ff             ; end of table marker
 
-CmdONERR            lbsr      L0907               Go find 1st non-space char or single char modifier
-                    bne       L0F9B
-                    clr       <u0046
-L0F8B               rts
+FindIfWord          leay      <IfWordTable,pc ; point at the IF keyword table
+IfWordLoop          ldb       5,y             ; get the length of the keyword in this entry
+                    os9       F$CmpNam        ; does the line start with this keyword
+                    bcs       NextIfWord      ; branch if not
+                    lda       6,y             ; get the token number of the keyword
+                    ldb       b,x             ; get the character after the keyword
+                    cmpb      #C$CR           ; is it a carriage return
+                    beq       IfWordDone      ; yes so the keyword matched
+                    cmpb      #C$SPAC         ; is it a space
+                    beq       IfWordDone      ; yes so the keyword matched
+NextIfWord          leay      7,y             ; point at the next table entry
+                    lda       ,y              ; get its first character
+                    cmpa      #$FF            ; is it the end of table marker
+                    beq       IfWordDone      ; yes so return with A negative for no match
+* note: this inca seems to be useless as F$CmpNam does not use A
+                    inca                      ; not needed since the compare does not use A
+                    bra       IfWordLoop      ; try this entry
 
-L0F9B               leay      >L03AC,pc           Point to 'GOTO'
-                    ldb       #4                  4 chars to compare
-                    os9       F$CmpNam            Does it match?
-                    lbcs      L0BCF               No, print 'WHAT?'
-                    leax      4,x                 Yes, skip X past 'GOTO'
-                    lbsr      L091F               Go find 1st non-space char past 'GOTO'
-                    leay      >u0C4C,u            Point to some sort of buffer
-                    lda       ,x                  Get char from GOTO label
-                    cmpa      #'+                 Is label after current pos. in script file?
-                    bne       L0FBB               No, skip ahead
-                    sta       ,y+                 Save '+' in buffer
-                    leax      1,x                 Bump up source ptr past '+'
-L0FBB               bsr       L100B               Go copy label name into buffer
-                    inc       <u0046              Set flag that a GOTO was found
-L0FBF               lda       ,x+                 Get 1st char from user's label again
-                    leay      >L0408,pc           Point to single char modifiers table
-L0FC5               cmpa      ,y+                 Illegal modifier char in label name?
-                    bhi       L0FC5               Not yet, check other modifiers
-                    blo       L0FBF               This char ok, check rest of label name
-                    leax      -1,x                Point to last char (terminator) of label name
-                    stx       <u0058              Save it & return
-                    rts
+CmdELSE             lda       #$01            ; state one means skip lines until ENDIF
+                    sta       <ifstate        ; skip lines from the ELSE onwards
+                    lbra      CmdTHEN         ; ignore the rest of the line
 
-CmdGOTO             lda       ,x
-                    cmpa      #'+
-                    bne       L0FDA
-                    leax      1,x
-                    bra       L0FFB
-L0FDA               tst       <u006B
-                    beq       L0FEA
-                    ldy       <u0067
-                    ldd       $09,y
-                    leay      d,y
-                    sty       <u0065
-                    bra       L0FFB
-L0FEA               pshs      u,x
-                    clra
-                    ldx       #$0000              Seek to beginning
-                    tfr       x,u
-                    os9       I$Seek
-                    puls      u,x
-                    lbcs      L0191
-L0FFB               lbsr      L091F
-                    leay      >u0BFC,u
-                    bsr       L100B
-                    lda       #C$CR
-                    sta       ,x
-                    inc       <u0045
-                    rts
+CmdONERR            lbsr      CheckSeparator  ; is there anything after ONERR
+                    bne       DoOnErrGoto     ; branch if so
+                    clr       <onerrgoto      ; ONERR alone cancels the error trap
+IfWordDone          rts                       ; return
 
-* Copy label from X to buffer @ Y, terminate at 1st illegal char with CR
-* Exit: X=ptr to start of label name from user's buffer
-*       Y=ptr to start of buffer entry copy of label name
-L100B               pshs      y,x                 Preserve buffer & source ptrs
-                    ldb       #79                 (78 bytes to check)
-L100F               decb                          Dec # chars left to check
-                    beq       L1022               If done max, skip ahead
-                    lda       ,x+                 Get char for label
-                    sta       ,y+                 Save in buffer
-                    cmpa      #'A                 Is it a letter or higher?
-                    bhs       L100F               Yes, continue copying
-                    cmpa      #'0                 Is it lower than a #?
-                    blo       L1022               Yes, not allowed, force end of label name
-                    cmpa      #'9                 Is it a #?
-                    bls       L100F               Yes, that is fine
-L1022               lda       #C$CR               All others illegal, force CR in buffer copy
-                    sta       -1,y                Save it
-                    clrb                          No error
-                    puls      pc,y,x              Restore regs & return
+DoOnErrGoto         leay      >GotoName,pc    ; point at the GOTO keyword
+                    ldb       #4              ; it is four characters long
+                    os9       F$CmpNam        ; does GOTO come next
+                    lbcs      PrintWhat       ; no so say WHAT
+                    leax      4,x             ; skip past GOTO
+                    lbsr      SkipToNonSpace  ; skip spaces before the label
+                    leay      >onerrlabel,u   ; point at the error label buffer
+                    lda       ,x              ; get the first character of the label
+                    cmpa      #'+             ; is the label further on in the script
+                    bne       SaveOnErrLabel  ; branch if not
+                    sta       ,y+             ; keep the plus sign in the buffer
+                    leax      1,x             ; skip past the plus sign
+SaveOnErrLabel      bsr       CopyLabel       ; copy the label name to the buffer
+                    inc       <onerrgoto      ; flag that an error trap is set
+FindLabelEnd        lda       ,x+             ; get a character from the line
+                    leay      >SingleModChars,pc ; point at the command terminator table
+CheckTermLoop       cmpa      ,y+             ; is it this terminator
+                    bhi       CheckTermLoop   ; not yet so try the next one
+                    blo       FindLabelEnd    ; not a terminator so try the next character
+                    leax      -1,x            ; point back at the terminator
+                    stx       <onerrend       ; save where the label ends
+                    rts                       ; return
 
-* M= command (???)
-CmdMEq              ldb       #C$CR
-                    stb       -$01,x
-                    tst       <u006B
-                    bne       L1057
-                    tst       <u006C
-                    bne       L1057
-                    lda       #Data               Data module type
-                    pshs      u,y,x
-                    os9       F$Link
-                    bcs       L1055
-                    stu       <u0067              Save start address of module
-                    sty       <u0065              Save execution address of module
-                    ldd       2,u
-                    addd      <u0067
-                    subd      #$0003
-                    std       <u0069
-                    inc       <u006B
-                    puls      u,y,x
-                    leax      -$01,x
-                    lbra      L0907
+CmdGOTO             lda       ,x              ; get the first character of the label
+                    cmpa      #'+             ; is the label further on in the script
+                    bne       GotoFromStart   ; branch if not
+                    leax      1,x             ; skip past the plus sign
+                    bra       SaveGotoLabel   ; search from here on
 
-L1055               puls      u,y,x
-L1057               lbra      L0BCF
+GotoFromStart       tst       <scriptlinked   ; is the script in a linked data module
+                    beq       RewindScript    ; branch if not
+                    ldy       <scriptmod      ; point at the start of the module
+                    ldd       M$Exec,y        ; get the offset to the script text
+                    leay      d,y             ; point at the first line of the script
+                    sty       <scriptpos      ; read from the first line again
+                    bra       SaveGotoLabel   ; go and save the label
+
+RewindScript        pshs      u,x             ; save the data area and line pointers
+                    clra                      ; on the standard input path
+                    ldx       #$0000          ; seek to the beginning of the file
+                    tfr       x,u             ; with the position high and low words both zero
+                    os9       I$Seek          ; rewind the script file
+                    puls      u,x             ; get the data area and line pointers back
+                    lbcs      ShellError      ; branch if the seek failed
+SaveGotoLabel       lbsr      SkipToNonSpace  ; skip spaces before the label
+                    leay      >gotolabel,u    ; point at the GOTO label buffer
+                    bsr       CopyLabel       ; copy the label name to the buffer
+                    lda       #C$CR           ; end the line at the label
+                    sta       ,x              ; so nothing more on this line is run
+                    inc       <seekinglabel   ; flag that we are searching for a label
+                    rts                       ; return
+
+* copy a label from X to Y, ending it at the first illegal character with C$CR
+* Exit: X = pointer to the start of the label name in the user's buffer
+*       Y = pointer to the start of the buffer copy of the label name
+CopyLabel           pshs      y,x             ; save the source and buffer pointers
+                    ldb       #79             ; allow up to 78 characters
+CopyLabelLoop       decb                      ; count one more character
+                    beq       EndLabel        ; branch if the label is at its limit
+                    lda       ,x+             ; get a character of the label
+                    sta       ,y+             ; store it in the buffer
+                    cmpa      #'A             ; is it a letter or above
+                    bhs       CopyLabelLoop   ; yes so it belongs to the label
+                    cmpa      #'0             ; is it below the digits
+                    blo       EndLabel        ; yes so the label ends here
+                    cmpa      #'9             ; is it a digit
+                    bls       CopyLabelLoop   ; yes so it belongs to the label
+EndLabel            lda       #C$CR           ; end the label with a carriage return
+                    sta       -1,y            ; over the character that ended it
+                    clrb                      ; no error
+                    puls      pc,y,x          ; restore the pointers and return
+
+* M= command (run a data module as a script, startup parameters only)
+CmdMEq              ldb       #C$CR           ; get a carriage return
+                    stb       -$01,x          ; end the command word before the module name
+                    tst       <scriptlinked   ; is a script module already linked
+                    bne       MEqWhat         ; yes so say WHAT
+                    tst       <initdone       ; are we past the startup parameters
+                    bne       MEqWhat         ; yes so M= is no longer allowed
+                    lda       #Data           ; the script must be a data module
+                    pshs      u,y,x           ; save the data area and line pointers
+                    os9       F$Link          ; link to the named module
+                    bcs       MEqLinkErr      ; branch if it is not there
+                    stu       <scriptmod      ; save the start address of the module
+                    sty       <scriptpos      ; save the first line of the script
+                    ldd       M$Size,u        ; get the module size
+                    addd      <scriptmod      ; add the start of the module
+                    subd      #$0003          ; less the three byte CRC
+                    std       <scriptend      ; save where the script ends
+                    inc       <scriptlinked   ; flag that a script module is linked
+                    puls      u,y,x           ; get the data area and line pointers back
+                    leax      -$01,x          ; back up to the end of the name
+                    lbra      CheckSeparator  ; go on parsing the line
+
+MEqLinkErr          puls      u,y,x           ; get the data area and line pointers back
+MEqWhat             lbra      PrintWhat       ; say WHAT
 
 * VAR. command
-CmdVAR              leay      >u05A8,u
-                    lda       ,x+
-                    cmpa      #'?
-                    beq       L10C9
-                    cmpa      #'=
-                    beq       L1096
-                    cmpa      #C$SPAC
-                    beq       L1085
-                    cmpa      #';
-                    beq       L1085
-                    cmpa      #'9
-                    bhi       L1085
-                    cmpa      #'0
-                    bcs       L1085
-                    suba      #$30
-                    ldb       #$51                Multiply by 81 (size of each VAR entry)
-                    mul
-                    leay      d,y
-                    lda       ,x+
-                    cmpa      #'=
-                    beq       L1096
-L1085               leax      -$01,x
-                    pshs      x
-                    tfr       y,x
-                    ldy       #$0051
-                    lda       #$02
-                    os9       I$ReadLn
-                    puls      pc,x
+CmdVAR              leay      >uservars,u     ; point at the user variables
+                    lda       ,x+             ; get the character after VAR.
+                    cmpa      #'?             ; is it a question mark
+                    beq       ListVariables   ; yes so list all variables
+                    cmpa      #'=             ; is it an equals sign
+                    beq       SetVariable     ; yes so load variable zero from the line
+                    cmpa      #C$SPAC         ; is it a space
+                    beq       ReadVariable    ; yes so read variable zero
+                    cmpa      #';             ; is it a semicolon
+                    beq       ReadVariable    ; yes so read variable zero
+                    cmpa      #'9             ; is it above the digits
+                    bhi       ReadVariable    ; yes so read variable zero
+                    cmpa      #'0             ; is it below the digits
+                    bcs       ReadVariable    ; yes so read variable zero
+                    suba      #'0             ; make the digit a variable number
+                    ldb       #81             ; each variable is 81 bytes
+                    mul                       ; work out its offset
+                    leay      d,y             ; point at that variable
+                    lda       ,x+             ; get the next character
+                    cmpa      #'=             ; is it an equals sign
+                    beq       SetVariable     ; yes so load the variable from the line
+ReadVariable        leax      -$01,x          ; back up over the character just read
+                    pshs      x               ; save the line pointer
+                    tfr       y,x             ; point at the variable
+                    ldy       #81             ; read up to 81 characters
+                    lda       #$02            ; from the standard error path
+                    os9       I$ReadLn        ; read the variable from the keyboard
+                    puls      pc,x            ; restore the line pointer and return
 
-L1096               ldb       #80
-                    lbsr      L0A25
-                    lda       #C$CR
-                    sta       ,y
-                    rts
+SetVariable         ldb       #80             ; allow up to 80 characters
+                    lbsr      CopyQuotedWord  ; copy the string into the variable
+                    lda       #C$CR           ; get a carriage return
+                    sta       ,y              ; end the variable with it
+                    rts                       ; return
 
-L10A0               fcb       C$LF
-                    fcc       'User Variables :'
-                    fcb       C$CR
+UserVarsMsg         fcb       C$LF            ; line feed before the heading
+                    fcc       'User Variables :' ; heading for the user variables
+                    fcb       C$CR            ; end of the heading
 
-L10B2               fcb       C$LF
-                    fcc       'Shell Sub Variables :'
-                    fcb       C$CR
+SubVarsMsg          fcb       C$LF            ; line feed before the heading
+                    fcc       'Shell Sub Variables :' ; heading for the shell sub variables
+                    fcb       C$CR            ; end of the heading
 
-L10C9               pshs      x
-                    clrb
-                    leax      >L10A0,pc
-                    bsr       L10DF
-                    leay      >u08D2,u
-                    clrb
-                    leax      >L10B2,pc
-                    bsr       L10DF
-                    puls      pc,x
+ListVariables       pshs      x               ; save the line pointer
+                    clrb                      ; start at variable zero
+                    leax      >UserVarsMsg,pc ; point at the user variables heading
+                    bsr       ListVarSet      ; list the user variables
+                    leay      >subvars,u      ; point at the shell sub variables
+                    clrb                      ; start at variable zero
+                    leax      >SubVarsMsg,pc  ; point at the shell sub variables heading
+                    bsr       ListVarSet      ; list the shell sub variables
+                    puls      pc,x            ; restore the line pointer and return
 
-L10DF               pshs      y,b
-                    lbsr      L021B
-                    puls      y,b
-L10E6               pshs      y,b
-                    lda       #$51
-                    mul
-                    leay      d,y
-                    leax      >u0124,u
-                    ldd       #'V*256+'A
-                    std       ,x++
-                    ldd       #'R*256+'.
-                    std       ,x++
-                    lda       ,s
-L10FD               adda      #$30
-                    ldb       #'=
-                    std       ,x++
-L1103               lda       ,y+
-                    sta       ,x+
-                    cmpa      #C$CR
-                    bne       L1103
-                    leax      >u0124,u
-                    ldy       #$0057
-                    lda       #$01
-                    os9       I$WritLn
-                    puls      y,b
-                    bcs       L1122
-                    incb
-                    cmpb      #C$LF
-                    bcs       L10E6
-                    rts
+ListVarSet          pshs      y,b             ; save the variables pointer and number
+                    lbsr      WriteStdErr     ; print the heading to standard error
+                    puls      y,b             ; get the variables pointer and number back
+ListVarLoop         pshs      y,b             ; save the variables pointer and number
+                    lda       #81             ; each variable is 81 bytes
+                    mul                       ; work out the offset of this one
+                    leay      d,y             ; point at this variable
+                    leax      >linebuf,u      ; point at the temporary buffer for the line
+                    ldd       #'V*256+'A      ; get the first two characters of VAR.
+                    std       ,x++            ; store them
+                    ldd       #'R*256+'.      ; get the last two characters of VAR.
+                    std       ,x++            ; store them
+                    lda       ,s              ; get the variable number
+                    adda      #'0             ; make it a digit
+                    ldb       #'=             ; follow it with an equals sign
+                    std       ,x++            ; store them
+CopyValueLoop       lda       ,y+             ; get a character of the variable
+                    sta       ,x+             ; copy it to the line
+                    cmpa      #C$CR           ; end of the variable
+                    bne       CopyValueLoop   ; branch if not
+                    leax      >linebuf,u      ; point at the line
+                    ldy       #87             ; write up to 87 characters
+                    lda       #$01            ; to the standard output path
+                    os9       I$WritLn        ; show the variable
+                    puls      y,b             ; get the variables pointer and number back
+                    bcs       ListVarErr      ; branch if the write failed
+                    incb                      ; next variable number
+                    cmpb      #10             ; are all ten done
+                    bcs       ListVarLoop     ; branch if not
+                    rts                       ; return
 
-L1122               puls      y
-                    puls      pc,x
+ListVarErr          puls      y               ; drop the return address of the listing
+                    puls      pc,x            ; restore the line pointer and return the error
 
-* INC. command (increment shell variable by 1)
-CmdINC              bsr       L1144
-                    lbcs      L0191
-                    addd      #$0001
-                    bra       L113A
+* INC. command (increment a shell variable by one)
+CmdINC              bsr       ReadVarNumber   ; get the variable value as a number
+                    lbcs      ShellError      ; branch if that failed
+                    addd      #$0001          ; add one to it
+                    bra       StoreVarNumber  ; go and store it back
 
-* DEC. command (decrement shell variable by 1)
-CmdDEC              bsr       L1144
-                    lbcs      L0191
-                    subd      #$0001
-L113A               bsr       L11A7
-                    lda       #C$CR
-                    sta       $05,y
-                    ldx       <u0048
-                    clrb
-                    rts
+* DEC. command (decrement a shell variable by one)
+CmdDEC              bsr       ReadVarNumber   ; find the variable and read its number
+                    lbcs      ShellError      ; branch if that failed
+                    subd      #$0001          ; count it down by one
+StoreVarNumber      bsr       FormatDecimal   ; write the number back as five digits
+                    lda       #C$CR           ; terminate the variable
+                    sta       $05,y           ; after its five digits
+                    ldx       <nextptr        ; point past the variable name on the command line
+                    clrb                      ; no error
+                    rts                       ; return
 
-L1144               inc       <u0014
-                    leay      >u05A8,u
-                    lda       ,x+
-                    stx       <u0048
-                    cmpa      #'0
-                    bcs       L1161
-                    cmpa      #'9
-                    bhi       L1161
-                    suba      #$30
-                    ldb       #81
-                    mul
-                    leay      d,y
-                    tfr       y,x
-                    bra       L1166
+ReadVarNumber       inc       <allowzero      ; allow a zero result in later number parsing
+                    leay      >uservars,u     ; point at the shell variables
+                    lda       ,x+             ; get the variable number
+                    stx       <nextptr        ; save the parse pointer past it
+                    cmpa      #'0             ; below the digit zero
+                    bcs       BadVarName      ; branch if so as it is no variable
+                    cmpa      #'9             ; above the digit nine
+                    bhi       BadVarName      ; branch if so as it is no variable
+                    suba      #'0             ; turn the digit into the variable number
+                    ldb       #81             ; each variable is 81 bytes long
+                    mul                       ; find the offset of this one
+                    leay      d,y             ; point at its contents
+                    tfr       y,x             ; read the number from there
+                    bra       ParseDecimal    ; go read it
 
-L1161               leas      2,s
-                    lbra      L0BCF
+BadVarName          leas      2,s             ; discard our return address
+                    lbra      PrintWhat       ; report WHAT to the command caller
 
-L1166               pshs      y
-                    leas      -$05,s
-                    tfr       s,y
-                    clr       $03,y
-                    clr       $04,y
-L1170               clr       $02,y
-                    lda       ,x+
-                    suba      #$30
-                    cmpa      #$09
-                    bhi       L1195
-                    pshs      a
-                    lda       #10
-                    ldb       $03,y
-                    mul
-                    std       ,y
-                    lda       $04,y
-                    ldb       #10
-                    mul
-                    addd      $01,y
-                    std       $01,y
-                    clra
-                    puls      b
-                    addd      $01,y
-                    std       $03,y
-                    bra       L1170
+ParseDecimal        pshs      y               ; keep the start of the variable
+                    leas      -$05,s          ; make a five byte work area
+                    tfr       s,y             ; point at it
+                    clr       $03,y           ; start the total at zero
+                    clr       $04,y           ; both bytes of it
+ParseDigitLoop      clr       $02,y           ; clear the high byte for the addition below
+                    lda       ,x+             ; get the next character
+                    suba      #'0             ; turn a digit into its value
+                    cmpa      #$09            ; is it a decimal digit
+                    bhi       GotNonDigit     ; branch if not as the number has ended
+                    pshs      a               ; keep the digit value
+                    lda       #10             ; ten times
+                    ldb       $03,y           ; the high byte of the total
+                    mul                       ; multiply
+                    std       ,y              ; keep that product
+                    lda       $04,y           ; get the low byte of the total
+                    ldb       #10             ; ten times
+                    mul                       ; multiply
+                    addd      $01,y           ; add the low byte of the high product shifted up
+                    std       $01,y           ; keep the total times ten
+                    clra                      ; clear the high byte of the digit
+                    puls      b               ; get the digit value back
+                    addd      $01,y           ; add it to the total times ten
+                    std       $03,y           ; save the new total
+                    bra       ParseDigitLoop  ; go for the next digit
 
-L1195               ldd       3,y
-                    leas      5,s
-                    puls      pc,y
+GotNonDigit         ldd       3,y             ; return the total
+                    leas      5,s             ; discard the work area
+                    puls      pc,y            ; restore the start of the variable and return
 
-* 2 byte ASCII conversion table
-L119B               fdb       10000
-                    fdb       1000
-                    fdb       100
-                    fdb       10
-                    fdb       1
-                    fdb       0
+* powers of ten for converting a two byte number to ASCII
+PowersOfTen         fdb       10000           ; ten thousands
+                    fdb       1000            ; thousands
+                    fdb       100             ; hundreds
+                    fdb       10              ; tens
+                    fdb       1               ; units
+                    fdb       0               ; end of the table
 
-L11A7               pshs      y,x,d
-                    pshs      b
-                    leax      >L119B,pc
-L11AF               pshs      d
-                    ldb       #'/
-                    stb       2,s
-                    puls      d
-L11B7               inc       ,s
-                    subd      ,x
-                    bcc       L11B7
-                    addd      ,x++
-                    pshs      d
-                    ldb       $02,s
-                    stb       ,y+
-                    lda       $01,x
-                    puls      d
-                    bne       L11AF
-                    puls      b
-                    puls      pc,y,x,d
+FormatDecimal       pshs      y,x,d           ; save the registers
+                    pshs      b               ; make room for the digit character
+                    leax      >PowersOfTen,pc ; point at the powers of ten
+FormatDigitLoop     pshs      d               ; keep the number
+                    ldb       #'/             ; one below the digit zero
+                    stb       2,s             ; start the digit there
+                    puls      d               ; get the number back
+CountDigitLoop      inc       ,s              ; count one more of this power
+                    subd      ,x              ; take the power off
+                    bcc       CountDigitLoop  ; branch while the number is not used up
+                    addd      ,x++            ; undo the last subtraction and move to the next power
+                    pshs      d               ; keep the remainder
+                    ldb       $02,s           ; get the digit
+                    stb       ,y+             ; add it to the variable
+                    lda       $01,x           ; see if the next power is the end of the table
+                    puls      d               ; get the remainder back leaving the flags
+                    bne       FormatDigitLoop ; branch if there are more digits to do
+                    puls      b               ; discard the digit character
+                    puls      pc,y,x,d        ; restore the registers and return
 
-* PAUSE command - may display text message, and then waits for key press or
-* mouse button
-CmdPAUSE            ldy       #394                Write up to 394 chars of pause string
-                    lda       #$02                To standard error
-                    os9       I$WritLn
-                    lbcs      L0191
-                    tfr       y,d                 Tfr # chars written to D
-                    leax      d,x                 Point X to next char after ones written
-                    leax      -1,x                Point to last char written
-                    pshs      x                   Save ptr
-                    ldd       #$02*256+SS.SSig    Std Err/Send signal when key pressed
-                    ldx       #$000A              Signal $A is the one to send
-                    os9       I$SetStt
-                    lbcs      L0191               Error, use main shell error handler
-                    ifgt      Level-1
-                    ldb       #SS.MsSig           Send signal on mouse button press
-                    os9       I$SetStt
-                    lbcs      L0191
+* PAUSE command - may display a text message, then waits for a key press or
+* a mouse button (Level 2 only)
+CmdPAUSE            ldy       #394            ; write up to 394 characters of the message
+                    lda       #$02            ; on standard error
+                    os9       I$WritLn        ; display the message
+                    lbcs      ShellError      ; branch if that failed
+                    tfr       y,d             ; get the number of characters written
+                    leax      d,x             ; point past them
+                    leax      -1,x            ; point at the last character written
+                    pshs      x               ; keep it as the new parse pointer
+                    ldd       #$02*256+SS.SSig ; ask standard error to signal when a key is pressed
+                    ldx       #$000A          ; with signal 10
+                    os9       I$SetStt        ; set up the key signal
+                    lbcs      ShellError      ; branch if that failed
+                    ifgt      Level-1         ; Level 2 only
+                    ldb       #SS.MsSig       ; and on a mouse button press
+                    os9       I$SetStt        ; set up the button signal
+                    lbcs      ShellError      ; branch if that failed
                     endc
-                    ldx       #$0000              Go to sleep until one of the 2 is received
-                    os9       F$Sleep
-                    ldb       #SS.Relea           Signal gotten, release all signals
-                    os9       I$SetStt
-                    clrb                          No error & return
-                    puls      pc,x
+                    ldx       #$0000          ; sleep until one of the signals arrives
+                    os9       F$Sleep         ; wait for the key or button
+                    ldb       #SS.Relea       ; then release the signals
+                    os9       I$SetStt        ; on standard error
+                    clrb                      ; no error
+                    puls      pc,x            ; return with the parse pointer after the message
 
-* Parse PATH=, add paths to PATH buffer list
-CmdPATHEq
-                    pshs      x                   Preserve ptr to string after 'PATH='
-                    lda       ,x                  Get 1st char
-                    cmpa      #'?                 User requesting current paths?
-                    beq       L1245               Yes, go do that
-                    pshs      u                   Preserve U
-                    leau      >u0CDD,u            Point to PATH= buffer
-L1217               lda       ,x+                 Get char from user-requested path
-                    cmpa      #C$SPAC             Space?
-                    beq       L1217               Yes, eat spaces until 1st real char found
-                    sta       ,u+                 No, save char
-L121F               leay      >L0408,pc           Point to command modifier list
-L1223               cmpa      ,y+                 Match char?
-                    bhi       L1223               No, our char is higher, check next modifier
-                    beq       L1237               Found match, skip ahead
-                    lda       ,x+                 No modifier found, get next char
-                    sta       ,u+                 Save in PATH buffer
-                    cmpa      #C$SPAC             Was it a space?
-                    bne       L121F               No, check this char vs. modifier list
-                    lda       #C$CR               Yes, change to CR
-                    sta       -1,u                Save CR instead (terminate 1 path entry)
-                    bra       L1217               Do whole list
+* parse PATH= and add the paths to the PATH= buffer list
+CmdPATHEq                                     ; set the paths searched for commands
+                    pshs      x               ; keep the pointer to the text after PATH=
+                    lda       ,x              ; get the first character
+                    cmpa      #'?             ; is it a question mark
+                    beq       ShowPaths       ; branch if so to list the current paths
+                    pshs      u               ; keep the data area pointer
+                    leau      >execpaths,u    ; point at the PATH= buffer
+PathEntryLoop       lda       ,x+             ; get a character of the next path
+                    cmpa      #C$SPAC         ; is it a space
+                    beq       PathEntryLoop   ; branch if so to skip spaces before the path
+                    sta       ,u+             ; start the path with it
+PathCharLoop        leay      >SingleModChars,pc ; point at the command modifier characters
+ModifierScanLoop    cmpa      ,y+             ; is it this modifier
+                    bhi       ModifierScanLoop ; branch while the character sorts after it
+                    beq       PathListEnd     ; branch if a modifier ends the path list
+                    lda       ,x+             ; get the next character of the path
+                    sta       ,u+             ; add it to the buffer
+                    cmpa      #C$SPAC         ; is it a space
+                    bne       PathCharLoop    ; branch if not to check it against the modifiers
+                    lda       #C$CR           ; a space ends one path
+                    sta       -1,u            ; so replace it with a carriage return
+                    bra       PathEntryLoop   ; go start the next path
 
-* NOTE: ANY modifier (not just CR, but ! # & ; < > ^ |) stops PATH=parsing
-L1237               leax      -1,x                Bump ptr back to last char from user
-                    stx       2,s                 Save ptr on stack over original X
-                    lda       #C$CR               Get CR
-                    sta       -1,u                Save CR as current path end
-                    sta       ,u                  And 1 extra for parse routines
-                    puls      u                   Get U back
-                    puls      pc,x                Restore new X & return
+* note: any modifier (not only C$CR but ! # & ; < > ^ |) stops PATH= parsing
+PathListEnd         leax      -1,x            ; back up to the modifier character
+                    stx       2,s             ; return the parse pointer from there
+                    lda       #C$CR           ; get a carriage return
+                    sta       -1,u            ; end the last path with it
+                    sta       ,u              ; and one more to end the list
+                    puls      u               ; restore the data area pointer
+                    puls      pc,x            ; return with the new parse pointer
 
-L1245               leax      >u0CDD,u            Point to start of PATH=buffer
-L1249               ldy       #400                Write up to 400 chars to standard out
-                    lda       #$01
-                    os9       I$WritLn            Print text of one path
-                    lbcs      L0191               Error, go process shell error
-                    tfr       y,d                 Tfr # bytes written to D
-                    leax      d,x                 Offset X to end of what was printed
-                    lda       ,x                  Get char from there
-                    cmpa      #C$CR               CR (end of path list)?
-                    bne       L1249               No, go write next path out
-                    puls      x                   Restore ptr to next set of PATH=
-                    leax      1,x                 Bump ptr up by 1 & return
-                    rts
+ShowPaths           leax      >execpaths,u    ; point at the start of the PATH= buffer
+ShowPathLoop        ldy       #400            ; write up to 400 characters
+                    lda       #$01            ; on standard output
+                    os9       I$WritLn        ; print one path
+                    lbcs      ShellError      ; branch if that failed
+                    tfr       y,d             ; get the number of characters written
+                    leax      d,x             ; point past them
+                    lda       ,x              ; get the next character
+                    cmpa      #C$CR           ; is it the carriage return ending the list
+                    bne       ShowPathLoop    ; branch if not to print the next path
+                    puls      x               ; restore the parse pointer
+                    leax      1,x             ; step past the question mark and return
+                    rts                       ; return
 
-* ^ (set priority on the fly) command
-CmdCaret            ldb       #C$CR               Plop a CR onto the end
-                    stb       -$01,x
-                    ldb       <u0022              Any priority already set?
-                    lbne      L0BCF               Yes, print 'WHAT?'
-                    lbsr      L16EB               Go calculate binary priority into B
-                    stb       <u0022              Save priority to fork module with
-                    lbra      L0907               Continue processing for modifiers
+* ^ (set the priority on the fly) command
+CmdCaret            ldb       #C$CR           ; get a carriage return
+                    stb       -$01,x          ; to end the command before the modifier
+                    ldb       <forkpriority   ; has a priority been set already
+                    lbne      PrintWhat       ; branch if so to report WHAT
+                    lbsr      GetDecimal      ; read the priority as a number
+                    stb       <forkpriority   ; keep it for the fork
+                    lbra      CheckSeparator  ; go parse the rest of the modifiers
 
-* # (set data memory size) command
-CmdMem              ldb       #C$CR
-                    stb       -1,x
-                    ldb       <u0003              Already have a data mem size set?
-                    lbne      L0BCF               Yes, print 'WHAT?'
-                    lbsr      L16EB
-                    eora      #'K
-                    anda      #$DF                Force uppercase
-                    bne       L1294               No 'K', just save # of 256 byte pages
-                    leax      1,x
-                    lda       #4                  Multiply # of K by 4 to get # pages
-                    mul
-                    tsta
-                    lbne      L0BCF               Ended up too big, print 'WHAT?'
-L1294               stb       <u0003              Save data mem size to use
-                    lbra      L0907               Continue processing command line
+* # (set the data memory size) command
+CmdMem              ldb       #C$CR           ; get a carriage return
+                    stb       -1,x            ; to end the command before the modifier
+                    ldb       <datapages      ; has a data memory size been set already
+                    lbne      PrintWhat       ; branch if so to report WHAT
+                    lbsr      GetDecimal      ; read the size as a number
+                    eora      #'K             ; is the next character a K
+                    anda      #$DF            ; in either case
+                    bne       SaveMemSize     ; branch if not as the size is in 256 byte pages
+                    leax      1,x             ; step past the K
+                    lda       #4              ; four pages to a kilobyte
+                    mul                       ; turn kilobytes into pages
+                    tsta                      ; more than 255 pages
+                    lbne      PrintWhat       ; branch if so to report WHAT
+SaveMemSize         stb       <datapages      ; keep the data memory size for the fork
+                    lbra      CheckSeparator  ; go parse the rest of the command line
 
-* Carriage return processing
-CmdCR               leax      -1,x
-                    lbsr      L145D
-                    bra       L12A3
+* carriage return processing
+CmdCR               leax      -1,x            ; back up to the carriage return
+                    lbsr      RunCommand      ; start the command
+                    bra       CommandStarted  ; go wait for it
 
 * ; (separator) command (also called by others)
-CmdSEMIC            lbsr      L1459
-L12A3               bcs       L12BA
-                    lbsr      L0B96               Go do the path stuff
-                    tst       <u005D              Is there a module that is unlinking?
-                    bne       L12AE               Yes
-                    bsr       L12D2               Go wait for child process to die (A=process #)
+CmdSEMIC            lbsr      RunAtSeparator  ; end the command and start it
+CommandStarted      bcs       EndShellSub     ; branch if that failed
+                    lbsr      RestorePaths    ; restore the standard paths
+                    tst       <nowait         ; was it a shellsub with no child to wait for
+                    bne       ChildDone       ; branch if so
+                    bsr       WaitForChild    ; wait for the child to finish
 
-L12AE               bcs       L12BA               If child exited with status/signal code,skip
-                    lbsr      L0907               Go parse for modifiers
-                    cmpa      #C$CR               Was the next non-space/comma char a CR?
-                    bne       L12B9               No, skip ahead
-                    leas      4,s                 Yes, eat stack
-L12B9               clrb                          No error
+ChildDone           bcs       EndShellSub     ; branch if the child failed or was signalled
+                    lbsr      CheckSeparator  ; skip to the next field
+                    cmpa      #C$CR           ; is it the end of the line
+                    bne       ClearError      ; branch if not
+                    leas      4,s             ; discard two return addresses to end the line
+ClearError          clrb                      ; no error
 
-* Child process had a signal/status code
-L12BA               pshs      cc                  Preserve error status
-                    clr       <u005D              ???
-                    puls      cc                  Restore carry
-                    lbra      L0B96               ??? Go close some paths & return?
+* child process had a signal or status code
+EndShellSub         pshs      cc              ; keep the error status
+                    clr       <nowait         ; no shellsub is waiting any more
+                    puls      cc              ; restore the error status
+                    lbra      RestorePaths    ; restore the standard paths and return
 
 * & (background operation) command
-CmdAmp              lbsr      L1459
-                    bcs       L12BA
-                    bsr       L12BA
-                    ldb       #$26
-                    lbsr      L16B3
-                    bra       L12AE
+CmdAmp              lbsr      RunAtSeparator  ; end the command and start it
+                    bcs       EndShellSub     ; branch if that failed
+                    bsr       EndShellSub     ; restore the standard paths
+                    ldb       #'&             ; an ampersand before the process number
+                    lbsr      WriteProcessNum ; print the process number
+                    bra       ChildDone       ; go on with the line without waiting
 
-* W command - Wait for a child to die
-CmdW                clra                          Clear process ID #
-* Entered here if commands are separated with ';' (or '()' groups)
-L12D2               pshs      a                   Save ID # of process?
-L12D4               os9       F$Wait              Wait for child to die or until signal received
-                    tst       <u000E              Signal received (which would be in SHELL)?
-                    beq       L12EC               No, child was exited (or got signal), go process
-* Shell was interrupted by signal while Waiting
-                    ldb       <u000E              Get signal that we received
-                    cmpb      #S$Abort            Was it a PD.QUT (<CTRL>-<E>) (quit 'W'aiting?)
-                    bne       L1304               No, skip ahead
-                    lda       ,s                  Get process #
-                    beq       L1304               None, exit
-                    os9       F$Send              Send the signal to the child as well
-                    clr       ,s                  Clear process #
-                    bra       L12D4               Go Wait again (until child dies)
+* W command - wait for a child to die
+CmdW                clra                      ; wait for any child
+* entered here if commands are separated with ; (or () groups)
+WaitForChild        pshs      a               ; keep the process number we want
+ChildWaitLoop       os9       F$Wait          ; wait for a child to finish or for a signal
+                    tst       <lastsignal     ; did the shell get a signal
+                    beq       ChildExited     ; branch if not as a child has finished
+* shell was interrupted by a signal while waiting
+                    ldb       <lastsignal     ; get the signal
+                    cmpb      #S$Abort        ; was it a keyboard abort
+                    bne       CheckExitCode   ; branch if not
+                    lda       ,s              ; get the process number we want
+                    beq       CheckExitCode   ; branch if there is none
+                    os9       F$Send          ; pass the abort on to the child
+                    clr       ,s              ; stop waiting for a particular process
+                    bra       ChildWaitLoop   ; wait again until the child finishes
 
-* Child F$Exited or was aborted - eat should go here
-* Entry: A=ID # of deceased child
-*        B=Exit (error) code from child
-L12EC               lbcs      L1308               If F$Wait exited with error, return with it
-                    cmpa      ,s                  Same process # as one we were waiting for?
-                    beq       L1304               Yes, exit
-                    tst       ,s                  No, was there a specific process # we wanted?
-                    beq       L12F9               No, skip ahead
-* Child died, but not the one we were waiting for
-                    tstb                          Was there an error status?
-                    beq       L12D4               No, ignore dead child and wait for one we wanted
-* Child died with error on exit
-L12F9               pshs      b                   Preserve child's exit status code
-                    bsr       L12BA               ??? Go close & re-dupe paths?
-                    ldb       #'-                 Get a '-' (for a '-003' process finished msg)
-                    lbsr      L16B3               Print that out
-                    puls      b                   Get back exit status code
+* child did F$Exit or was aborted - the key eating should go here
+* Entry: A = process ID number of the dead child
+*        B = exit (error) code from the child
+ChildExited         lbcs      WaitReturn      ; branch if the wait failed
+                    cmpa      ,s              ; is it the child we wanted
+                    beq       CheckExitCode   ; branch if so
+                    tst       ,s              ; did we want a particular child
+                    beq       ShowDeadChild   ; branch if not
+* a child died, but not the one we were waiting for
+                    tstb                      ; did this other child fail
+                    beq       ChildWaitLoop   ; branch if not to wait for the one we want
+* child died with an error on exit
+ShowDeadChild       pshs      b               ; keep the exit status of the child
+                    bsr       EndShellSub     ; restore the standard paths
+                    ldb       #'-             ; a minus sign before the process number
+                    lbsr      WriteProcessNum ; report the finished process
+                    puls      b               ; get the exit status back
 
-L1304               tstb                          is there an Error/signal code?
-                    beq       L1308               No, exit
-                    cmpb      #S$Intrpt           Yes, is it a keyboard interrupt signal?
-                    beq       eatchar             Yes, eat the key
-                    cmpb      #S$Abort            Keyboard abort signal?
-                    bne       errexit             No, exit with unknown error/signal code
+CheckExitCode       tstb                      ; is there an error or signal code
+                    beq       WaitReturn      ; branch if not
+                    cmpb      #S$Intrpt       ; was it a keyboard interrupt
+                    beq       eatchar         ; branch if so to eat the key
+                    cmpb      #S$Abort        ; was it a keyboard abort
+                    bne       errexit         ; branch if not to return the code as an error
 
-* At this point, child died from signal 2 or 3 (CTRL-C or CTRL-E). The corres-
-*  ponding key is also sitting in this devices PD.BUF as the 1st char. We musts
-* 1) Disable keyboard signal & eat the key from the buffer
-* 2) Exit from here with Carry set & signal (2 or 3) in B
-eatchar             pshs      b,x,y               Preserve signal code & regs used
-                    ldd       #SS.Ready           Std in, check for data ready on device
-                    os9       I$GetStt            Check it
-                    bcs       NotSCF              No chars waiting on device, exit with signal
-                    lda       <u0018              Is the shell immortal?
-                    beq       NotSCF              No, don't try to eat the char
-eat                 clra                          Standard in path
-                    leas      -PD.OPT,s           Make 32 byte buffer for OPT's
-                    leax      ,s                  Point X to it
-                    clrb                          SS.Opt call
-                    os9       I$GetStt            Get current path options
-                    lda       ,x                  Get device type
-                    beq       Eatkey              SCF (not script file) so go eat key
-NoChar              leas      PD.OPT,s            Eat temp buffer
-                    bra       NotSCF              Exit with signal code (script file got signal)
+* at this point the child died from signal 2 or 3 (CTRL-E or CTRL-C) and the
+*  matching key is still the first character in the PD.BUF of this device so
+* 1) if immortal, disable the keyboard signal and eat the key from the buffer
+* 2) exit from here with carry set and the signal (2 or 3) in B
+eatchar             pshs      b,x,y           ; keep the signal and the registers
+                    ldd       #SS.Ready       ; ask whether standard input has data ready
+                    os9       I$GetStt        ; check the device
+                    bcs       NotSCF          ; branch if no character is waiting
+                    lda       <immortalshell  ; is the shell immortal
+                    beq       NotSCF          ; branch if not so leave the character
+eat                 clra                      ; on standard input
+                    leas      -PD.OPT,s       ; make a buffer for the path options
+                    leax      ,s              ; point at it
+                    clrb                      ; read the options
+                    os9       I$GetStt        ; get the path options
+                    lda       ,x              ; get the device type
+                    beq       Eatkey          ; branch if a terminal to eat the key
+NoChar              leas      PD.OPT,s        ; discard the option buffer
+                    bra       NotSCF          ; leave a script file alone
 
-* Have to eat key: Shut echo off 1st
-Eatkey              clr       4,x                 PD.EKO flag off
-                    os9       I$SetStt            Shut echo off
-                    ldd       #SS.Relea           Std In, Release keyboard/mouse signals
-                    os9       I$SetStt            Shut signals off so we don't get stuck
-                    leax      ,-s                 Make 1 byte buffer on stack
-                    ldy       #1                  1 byte to read
-                    os9       I$Read              Eat the char
-                    leas      1,s                 eat buffer
-                    ldd       #SS.SSig            Std In, send signal on key ready
-                    ldx       #$B                 Signal to send
-                    os9       I$SetStt            Turn keyboard signal on again
-                    leax      ,s                  Point to temp buffer again
-                    inc       4,x                 PD.EKO flag on
-                    clra                          Std In
-                    clrb                          Set Options
-                    os9       I$SetStt            Turn echo back on
-                    leas      PD.OPT,s            Deallocate temp buffer
-                    ldb       u180D,u             Get current history line #
-                    cmpb      #1                  First one?
-                    bhi       Previous            No, B=previous one
-                    ldb       u180C,u             Was on first, so get last
-                    incb                          Adjust for dec
-Previous            decb                          Point to previous one
-                    lbsr      L19D3               Go get ptr to history
-                    lda       ,y                  Get 1st char from previous line in history
-                    sta       ,x                  Save char there
-                    ldd       #SS.Fill            Fill keyboard buffer call to Std In
-                    ldy       #$8001              1 char long, don't append CR
-                    os9       I$SetStt            Stick that key into the keyboard buffer
-NotSCF              puls      b,x,y               Restore regs (and exit status byte in B)
-errexit             coma                          Yes, set carry & exit
-L1308               puls      pc,a
+* have to eat the key so turn echo off first
+Eatkey              clr       PD.EKO-PD.OPT,x ; turn echo off
+                    os9       I$SetStt        ; while the key is read
+                    ldd       #SS.Relea       ; release the keyboard and mouse signals on standard input
+                    os9       I$SetStt        ; so reading the key raises no signal
+                    leax      ,-s             ; make a one byte buffer
+                    ldy       #1              ; read one character
+                    os9       I$Read          ; eat the key
+                    leas      1,s             ; discard the buffer
+                    ldd       #SS.SSig        ; ask standard input to signal when a key is ready
+                    ldx       #$B             ; with signal 11
+                    os9       I$SetStt        ; turn the key signal back on
+                    leax      ,s              ; point at the option buffer again
+                    inc       PD.EKO-PD.OPT,x ; turn echo back on
+                    clra                      ; on standard input
+                    clrb                      ; write the options
+                    os9       I$SetStt        ; restore echo
+                    leas      PD.OPT,s        ; discard the option buffer
+                    ldb       historyline,u   ; get the current history line number
+                    cmpb      #1              ; is it the first
+                    bhi       Previous        ; branch if not
+                    ldb       historycount,u  ; wrap round to the last line
+                    incb                      ; one past it for the decrement
+Previous            decb                      ; step back to the previous line
+                    lbsr      FindHistEntry   ; point at that history line
+                    lda       ,y              ; get its first character
+                    sta       ,x              ; put it in the freed option buffer
+                    ldd       #SS.Fill        ; fill the keyboard buffer of standard input
+                    ldy       #$8001          ; with one character and no carriage return
+                    os9       I$SetStt        ; so the character is read next
+NotSCF              puls      b,x,y           ; restore the signal and the registers
+errexit             coma                      ; return the code as an error
+WaitReturn          puls      pc,a            ; discard the process number and return
 
-* Level 2: If data area <4.25K, force up to 7.5K
-* Exit: A=Type/language
-*       X=Current source line parsing ptr (module name to chain)
-*       Y=Size of parameter area
-*       U=Ptr to parameter area
-*       B=Size of data area
-L130A               lda       #Prgrm+Objct        Module type/language
-                    ldb       <u0003              Get # pages of data mem needed for forked module
-                    ifgt      Level-1
-                    cmpb      #$11                Is it at least 17?
-                    bhs       L1316               Yes, skip ahead
-                    ldb       #$1F                Otherwise, force to 7.5K minimum
-                    stb       <u0003              Save it
+* Level 2: if the data area is under 4.25K (17 pages) force it up to 7.75K
+* Exit: A = type and language
+*       X = current source line parsing pointer (module name to chain)
+*       Y = size of the parameter area
+*       U = pointer to the parameter area
+*       B = size of the data area in pages
+SetForkRegs         lda       #Prgrm+Objct    ; a program module in 6809 object code
+                    ldb       <datapages      ; get the data memory size in pages
+                    ifgt      Level-1         ; Level 2 only
+                    cmpb      #$11            ; is it at least 17 pages
+                    bhs       GotDataSize     ; branch if so
+                    ldb       #$1F            ; otherwise give it 31 pages
+                    stb       <datapages      ; keep that size
                     endc
-L1316               andcc     #^Carry             Clear carry
-                    ldx       <u0004              Get mem module ptr
-                    ldy       <u0006              Get size of current command group
-                    ldu       <u0008              Get ptr to start of current command group
-                    rts
+GotDataSize         andcc     #^Carry         ; no error
+                    ldx       <cmdname        ; point at the module name
+                    ldy       <paramsize      ; get the size of the parameters
+                    ldu       <paramptr       ; point at the parameters
+                    rts                       ; return
 
-* Copy string from X to Y until CR is hit
-L1320               lda       ,x+                 Get char
-                    sta       ,y+                 Save it
-                    cmpa      #C$CR               Carriage return?
-                    bne       L1320               No, keep copying
-                    rts                           Done, return
+* copy a string from X to Y until a carriage return is copied
+CopyToCR            lda       ,x+             ; get a character
+                    sta       ,y+             ; copy it
+                    cmpa      #C$CR           ; is it a carriage return
+                    bne       CopyToCR        ; branch if not to copy more
+                    rts                       ; return
 
-* Attempt load in module to execute (it's not in memory)
-* Entry: X=Ptr to module name
-L1329               lda       #EXEC.              1st, attempt to get it from current Exec DIR
-                    os9       I$Open              Attempt to open it
-                    bcc       L1362               Found it, continue
-* Possible search thru PATH= settings
-                    inc       <u000F              ??? Set flag to indicate using PATH=
-                    leax      >u0CDD,u            Point to start of PATH= list
-L1336               clrb
-                    lda       ,x                  Get 1st char from next PATH= line
-                    cmpa      #C$CR               End of list?
-                    lbeq      L1564               Yes, ???
-                    leay      >u0124,u            No, point to temp buffer
-                    bsr       L1320               Copy path to temp buffer until CR
-                    pshs      x                   Preserve ptr to next possible path
-                    lda       #'/                 Add slash since we want file from this path
-                    sta       -1,y                Save at end of path in temp buffer
-                    ldx       <u0004              Get ptr to module/script name we are looking for
-                    bsr       L1320               Copy it into temp buffer up to CR
-                    leax      >u0124,u            Point to start of full path list
-                    lda       #READ.              Attempt to open file
-                    os9       I$Open
-                    puls      x                   Restore ptr to next possible path
-                    bcs       L1336               Didn't find file there, try next path
-                    leax      >u0124,u            Point to full pathlist again
-                    stx       <u0004              Replace ptr to module with full pathlist ptr
-L1362               leax      >u00D6,u            Point to buffer to hold beginning of file
-                    ldy       #77                 77 bytes to read
-                    os9       I$Read              Read it in
-                    bcc       L1373               No error, skip ahead
-                    cmpb      #E$EOF              Just EOF error?
-                    bne       L13CE               No, something more serious, skip ahead
-L1373               tst       <u000F
-                    bne       L137B
-                    ldb       #$04
-                    stb       <u000F
-L137B               pshs      a                   Save path # a sec
-                    ldd       M$ID,x              Get possible module header bytes
-                    cmpd      #M$ID12             Legit module header?
-                    puls      a                   Restore path #
-                    beq       L1396               OS9 module, skip ahead
-* Not module...possible shell script?
-                    os9       I$Close             Not OS9 module, close file
-                    clrb
-                    dec       <u000F              Dec flag
-                    lbeq      L1564               If 0, skip ahead
-                    inc       <u000F              If not, inc & skip ahead
-                    lbra      L1564
+* try to load the module to execute from a file (it is not in memory)
+* Entry: X = pointer to the module name
+FindCommandFile     lda       #EXEC.          ; look in the execution directory first
+                    os9       I$Open          ; open the file there
+                    bcc       FoundCommand    ; branch if it was found
+* possibly search through the PATH= settings
+                    inc       <scriptmode     ; open a script found on a path for reading
+                    leax      >execpaths,u    ; point at the PATH= list
+PathSearchLoop      clrb                      ; no error
+                    lda       ,x              ; get the first character of the next path
+                    cmpa      #C$CR           ; is it the end of the list
+                    lbeq      RunScript       ; branch if so as it was found nowhere
+                    leay      >linebuf,u      ; point at the work buffer
+                    bsr       CopyToCR        ; copy the path into it
+                    pshs      x               ; keep the pointer to the next path
+                    lda       #'/             ; get a slash
+                    sta       -1,y            ; to join the path and the name
+                    ldx       <cmdname        ; point at the command name
+                    bsr       CopyToCR        ; add it to the path
+                    leax      >linebuf,u      ; point at the full pathname
+                    lda       #READ.          ; open for reading
+                    os9       I$Open          ; try to open it
+                    puls      x               ; restore the pointer to the next path
+                    bcs       PathSearchLoop  ; branch if not there to try the next path
+                    leax      >linebuf,u      ; point at the full pathname
+                    stx       <cmdname        ; use it as the command name from now on
+FoundCommand        leax      >modheader,u    ; point at the buffer for the module header
+                    ldy       #77             ; read the header and up to 64 name characters
+                    os9       I$Read          ; read the start of the file
+                    bcc       HeaderRead      ; branch if that worked
+                    cmpb      #E$EOF          ; was the file just short
+                    bne       CloseCmdFile    ; branch if not as that is a real error
+HeaderRead          tst       <scriptmode     ; was it found on a path
+                    bne       CheckModuleID   ; branch if so
+                    ldb       #EXEC.          ; otherwise open a script in the execution directory
+                    stb       <scriptmode     ; keep that open mode
+CheckModuleID       pshs      a               ; keep the path number
+                    ldd       M$ID,x          ; get the first two bytes
+                    cmpd      #M$ID12         ; is it a module header
+                    puls      a               ; restore the path number
+                    beq       IsModule        ; branch if so
+* not a module so possibly a shell script
+                    os9       I$Close         ; close the file as it is not a module
+                    clrb                      ; no error
+                    dec       <scriptmode     ; was it found on a path
+                    lbeq      RunScript       ; branch if so to run it as a script
+                    inc       <scriptmode     ; otherwise restore the execution mode
+                    lbra      RunScript       ; go run it as a script
 
-* Seems to be OS9 module
-L1396               clr       <u000F              Clear flag
-                    ldy       M$Name,x            Get offset to module name
-                    leax      >u00E3,u            Point X to offset $E in module
-                    cmpy      #$000D              Does the name start at offset $D?
-                    beq       L13C0               Yes, skip ahead
-                    pshs      u                   Preserve U
-                    tfr       y,u                 Move name offset to U
-                    ldx       #$0000              MSW of file pos=0
-                    os9       I$Seek              Go seek to that spot in file
-                    puls      u                   Restore U
-                    bcs       L13CE               Error seeking, go handle
-                    ldy       #64                 Go read up to 64 char filename
-                    leax      >u00E3,u            Point to spot to hold filename
-                    os9       I$Read              Read it in
-                    bcs       L13CE               Error reading, go handle
-L13C0               pshs      a                   Save path #
-                    os9       F$PrsNam            Parse module name
-                    puls      a                   Restore path #
-                    bcs       L13CE
-                    cmpb      #$40
-                    bhi       L1422
-                    clrb
-L13CE               pshs      b,cc                Preserve error status
-                    os9       I$Close             Close file
-                    puls      b,cc                Restore error status
-                    lbcs      L162B               If error, exit with it (S/B L162C)
-                    leax      >u00D6,u            Point to buffer holding 77 bytes of file
-                    lda       $06,x
-                    ldy       $0B,x
-                    cmpa      #$40
-                    bne       L1407
-                    bsr       L13EF
-                    lbcs      L162B
-                    lbra      L14AF
-L13EF               leax      >u00E3,u
-                    ifgt      Level-1
-                    os9       F$NMLink
+* seems to be an OS-9 module
+IsModule            clr       <scriptmode     ; open no script
+                    ldy       M$Name,x        ; get the offset of the module name
+                    leax      >modname,u      ; point where the name is when it follows the header
+                    cmpy      #M$Mem+2        ; does the name follow the header directly
+                    beq       ParseModName    ; branch if so as it has been read already
+                    pshs      u               ; keep the data area pointer
+                    tfr       y,u             ; seek to the name
+                    ldx       #$0000          ; in the first 64 kilobytes
+                    os9       I$Seek          ; move to the module name
+                    puls      u               ; restore the data area pointer
+                    bcs       CloseCmdFile    ; branch if that failed
+                    ldy       #64             ; read up to 64 characters
+                    leax      >modname,u      ; into the name buffer
+                    os9       I$Read          ; read the module name
+                    bcs       CloseCmdFile    ; branch if that failed
+ParseModName        pshs      a               ; keep the path number
+                    os9       F$PrsNam        ; find the end of the module name
+                    puls      a               ; restore the path number
+                    bcs       CloseCmdFile    ; branch if it is not a valid name
+                    cmpb      #64             ; is it longer than 64 characters
+                    bhi       NameTooLong     ; branch if so to report a bad pathname
+                    clrb                      ; no error
+CloseCmdFile        pshs      b,cc            ; keep the error status
+                    os9       I$Close         ; close the file
+                    puls      b,cc            ; restore the error status
+                    lbcs      RunCommandErr   ; branch if there was an error
+                    leax      >modheader,u    ; point at the module header
+                    lda       M$Type,x        ; get the module type
+                    ldy       M$Mem,x         ; get the data size of the module
+                    cmpa      #Data           ; is it a data module
+                    bne       FileNotData     ; branch if not
+                    bsr       LinkOrLoad      ; link or load it
+                    lbcs      RunCommandErr   ; branch if that failed
+                    lbra      RunDataModule   ; go run the data module
+
+LinkOrLoad          leax      >modname,u      ; point at the module name
+                    ifgt      Level-1         ; Level 2 only
+                    os9       F$NMLink        ; link it without mapping it in
                     else
-                    pshs      u
-                    os9       F$Link
-                    puls      u
+                    pshs      u               ; keep the data area pointer which the link replaces
+                    os9       F$Link          ; link the module if it is in memory
+                    puls      u               ; restore the data area pointer
                     endc
-                    bcc       L1400
-                    ldx       <u0004
-                    ifgt      Level-1
-                    os9       F$NMLoad
+                    bcc       UseHeaderName   ; branch if it was in memory
+                    ldx       <cmdname        ; point at the command pathname
+                    ifgt      Level-1         ; Level 2 only
+                    os9       F$NMLoad        ; load it without mapping it in
                     else
-                    pshs      u
-                    os9       F$Load
-                    puls      u
+                    pshs      u               ; keep the data area pointer which the load replaces
+                    os9       F$Load          ; load the module from the file
+                    puls      u               ; restore the data area pointer
                     endc
-                    bcc       L1400
-                    rts
-L1400               leax      >u00E3,u
-                    stx       <u0004
-                    rts
-L1407               cmpa      #$51
-                    bne       L1413
-                    bsr       L13EF
-                    lbcs      L162B
-                    bra       L1427
-L1413               cmpa      #$11
-                    lbne      L14D7
-                    leax      >u00E3,u
-                    stx       <u0010
-                    lbra      L15D7
-L1422               lbsr      L08CB
-                    bra       L13CE
+                    bcc       UseHeaderName   ; branch if it loaded
+                    rts                       ; return with the error
 
-* Call a shellsub module
-L1427               clra                          Type/language byte to wildcard:any will match
-                    ldx       <u0004              Get ptr to module name
-                    pshs      u                   Preserve U
-                    os9       F$Link              Attempt to link it in
-                    puls      u                   Restore U
-                    lbcs      L162B               If we couldn't link, Exit with error
-                    ldx       <u0004              Get ptr to module name again
-                    ifgt      Level-1
-                    os9       F$UnLoad            Unlink it
+UseHeaderName       leax      >modname,u      ; point at the name from the module header
+                    stx       <cmdname        ; run the module by that name
+                    rts                       ; return with carry clear
+
+FileNotData         cmpa      #ShellSub+Objct ; is the file a shellsub module
+                    bne       FileNotSub      ; branch if not
+                    bsr       LinkOrLoad      ; link it or load it from the file
+                    lbcs      RunCommandErr   ; branch if that failed
+                    bra       CallShellSub    ; go and call the shellsub
+
+FileNotSub          cmpa      #Prgrm+Objct    ; is the file a 6809 program module
+                    lbne      FindRuntime     ; branch if not to look for a run time language
+                    leax      >modname,u      ; point at the name from the module header
+                    stx       <filemodname    ; unlink by that name after the fork
+                    lbra      ForkModule      ; go and fork it
+
+NameTooLong         lbsr      BadPathNameErr  ; module name too long so make a bad pathname error
+                    bra       CloseCmdFile    ; close the file and return the error
+
+* call a shellsub module
+CallShellSub        clra                      ; any type or language will match
+                    ldx       <cmdname        ; point at the module name
+                    pshs      u               ; save the data area pointer
+                    os9       F$Link          ; link to the shellsub to find its entry point
+                    puls      u               ; restore the data area pointer
+                    lbcs      RunCommandErr   ; branch if it could not be linked
+                    ldx       <cmdname        ; point at the module name again
+                    ifgt      Level-1         ; Level 2 can unload by name
+                    os9       F$UnLoad        ; drop the extra link from the name lookup
                     else
-                    pshs      a,b,x,y,u
-                    os9       F$Link
-                    os9       F$Unlink
-                    os9       F$Unlink
-                    puls      a,b,x,y,u
+                    pshs      a,b,x,y,u       ; save the registers
+                    os9       F$Link          ; link to find the module header
+                    os9       F$Unlink        ; drop that link
+                    os9       F$Unlink        ; and drop the extra link from the name lookup
+                    puls      a,b,x,y,u       ; restore the registers
                     endc
-                    lbcs      L162B               If we couldn't unlink exit with error
-                    ldx       <u0008              Get ptr to current group (param ptr for shellsub)
-                    ldd       <u0006              Get size of param area for shellsub
-                    leau      >u08D2,u            Point to shellsub variable area
-                    jsr       ,y                  Execute shellsub module
-                    pshs      b,a,cc              Preserve error status & A
-                    clra
-                    clrb
-                    std       <u0010              ? (originally pointing to E3 if type $11 module)
-                    ldx       <u0004              Get shellsub module ptr
-                    ifgt      Level-1
-                    os9       F$UnLoad            Unlink it
+                    lbcs      RunCommandErr   ; branch if it could not be unlinked
+                    ldx       <paramptr       ; point at the current group as the parameters
+                    ldd       <paramsize      ; get the size of the parameter area
+                    leau      >subvars,u      ; point at the shellsub variable area
+                    jsr       ,y              ; call the shellsub module
+                    pshs      b,a,cc          ; save its error status
+                    clra                      ; clear the pointer
+                    clrb                      ; to the name from the module header
+                    std       <filemodname    ; as a shellsub needs no unlink by that name
+                    ldx       <cmdname        ; point at the shellsub module name
+                    ifgt      Level-1         ; Level 2 can unload by name
+                    os9       F$UnLoad        ; drop our link to the shellsub
                     else
-                    pshs      a,b,x,y,u
-                    os9       F$Link
-                    os9       F$Unlink
-                    os9       F$Unlink
-                    puls      a,b,x,y,u
+                    pshs      a,b,x,y,u       ; save the registers
+                    os9       F$Link          ; link to find the module header
+                    os9       F$Unlink        ; drop that link
+                    os9       F$Unlink        ; and drop our link to the shellsub
+                    puls      a,b,x,y,u       ; restore the registers
                     endc
-                    std       <u0004              Clear shellsub module ptr
-                    inc       <u005D              Set flag that we should wait for module to exit?
-                    puls      pc,u,y,x,d,cc       restore regs & return
+                    std       <cmdname        ; clear the module name pointer
+                    inc       <nowait         ; flag that there is no child process to wait for
+                    puls      pc,u,y,x,d,cc   ; restore the registers and the shellsub status and return
 
-L1459               lda       #C$CR
-                    sta       -1,x
-L145D               clr       <u0060
-                    pshs      u,y,x
-                    ldx       <u0004              Get ptr to name
-                    ldd       ,x                  Get 2 chars of name
-                    andb      #$5F                Force 2nd one to uppercase
-                    cmpd      #$2F57              Is it a /W?
-                    bne       L1473               No, check for shellsub
-                    comb                          Yes, exit with bad mode error
-                    ldb       #E$BMode
-                    lbra      L162B
+RunAtSeparator      lda       #C$CR           ; get a carriage return
+                    sta       -1,x            ; to end the command at the separator
+RunCommand          clr       <datamodule     ; no data module linked yet
+                    pshs      u,y,x           ; save the registers
+                    ldx       <cmdname        ; point at the command name
+                    ldd       ,x              ; get its first two characters
+                    andb      #$5F            ; force the second one to uppercase
+                    cmpd      #'/*256+'W      ; is it a /W window device
+                    bne       NotWindow       ; branch if not
+                    comb                      ; set the carry for an error
+                    ldb       #E$BMode        ; a window is not a command so bad mode error
+                    lbra      RunCommandErr   ; return the error
 
-L1473               clra                          Wildcard NMLink
-                    ifgt      Level-1
-                    os9       F$NMLink            Link to module
+NotWindow           clra                      ; any type or language will match
+                    ifgt      Level-1         ; Level 2 can link by name without mapping
+                    os9       F$NMLink        ; is the module already in memory
                     else
-                    pshs      u
-                    os9       F$Link              Link to module
-                    puls      u
+                    pshs      u               ; save the data area pointer
+                    os9       F$Link          ; is the module already in memory
+                    puls      u               ; restore the data area pointer
                     endc
-                    lbcs      L1329               Error, do something
-                    cmpa      #ShellSub+Objct     ShellSub module?
-                    beq       L1427               Yes, go set up for it
-                    ldx       <u0004              Get ptr to name back
-                    ifgt      Level-1
-                    os9       F$UnLoad            Drop the link count back down
+                    lbcs      FindCommandFile ; branch if not to look for it on disk
+                    cmpa      #ShellSub+Objct ; is it a shellsub module
+                    beq       CallShellSub    ; branch if so to call it
+                    ldx       <cmdname        ; point at the module name again
+                    ifgt      Level-1         ; Level 2 can unload by name
+                    os9       F$UnLoad        ; drop the link count back down
                     else
-                    pshs      a,b,x,y,u
-                    os9       F$Link
-                    os9       F$Unlink
-                    os9       F$Unlink
-                    puls      a,b,x,y,u
+                    pshs      a,b,x,y,u       ; save the registers
+                    os9       F$Link          ; link to find the module header
+                    os9       F$Unlink        ; drop that link
+                    os9       F$Unlink        ; and drop the link from the name lookup
+                    puls      a,b,x,y,u       ; restore the registers
                     endc
-                    pshs      y                   Save data area size
-                    ldx       <u0004              Get ptr to module name again
-                    leay      >L000D,pc           Point to 'Shell'
-                    ldb       #$05                Size of 'Shell'
-                    os9       F$CmpNam            Is the module requested Shell?
-                    puls      y                   Restore data area size
-                    bcs       L14A3               Not shell, skip ahead
-                    ldb       5,x                 Get char right after 'shell'
-                    cmpb      #C$CR               Is 'shell' the only thing on the line?
-                    lbeq      L158D               Yes, skip ahead
-                    cmpb      #C$SPAC             Is it a space?
-                    lbeq      L158D               Yes, skip ahead
-* Not Shell or Shellsub module
-L14A3               cmpa      #Prgrm+Objct        ML program?
-                    lbeq      L15D7               Yes, skip ahead
-                    cmpa      #Data               Is it a data module?
-                    bne       L14D7               No, skip ahead
-                    inc       <u0060              Set flag - data module
-L14AF               inc       <u0060              Bump it up
-                    ldx       <u0004              Get ptr to module name
-                    os9       F$PrsNam            Parse the name
-                    ldy       <u0063              Get ptr to Intercept routines data mem ($418)
-                    leay      $0A,y               Bump up to $422
-                    sty       <u0008              Save ptr to start of current group
-                    sty       <u0061              ??? Ptr to data modules name?
-                    ldx       #60                 Max size of group
-                    stx       <u0006              Save it
-                    ldx       <u0004              Get ptr to module name
-L14C8               lda       ,x+                 Copy it to buffer @ $422
-                    sta       ,y+
-                    decb
-                    bne       L14C8
-                    lda       #C$CR               Append a CR to it
-                    sta       ,y+
-                    clrb
-                    lbra      L1564
-* Not 6809 object code or data module either
-L14D7               sty       <u000A              Save data area size
-                    leax      >L0013,pc           Point to alternate languages table
-L14DE               tst       ,x                  Is this entry active?
-                    lbeq      L1629               No, exit with non-existing module error
-                    cmpa      ,x+                 Same module type as we want?
-                    beq       L14EE               Yes, skip ahead
-L14E8               tst       ,x+                 No, eat module name
-                    bpl       L14E8
-                    bra       L14DE               Try next module
-* Found run-time language match
-L14EE               ldd       <u0008              Get ptr to start of current command group
-                    subd      <u0004              Calculate size of whole group
-                    addd      <u0006              Don't include size of current group
-                    std       <u0006              Save remainder size
-                    ldd       <u0004              Get ptr to start of sub-module
-                    std       <u0008              Save it
-                    pshs      y,x                 Preserve data area size & primary module ptr
-                    leax      >L0021,pc           Point to 'RUNB'
-                    cmpx      ,s                  Is that the run-time module we want?
-                    bne       L1546               No, skip ahead
-* RUNB needed - have to () & quote/commas between params
-                    ldx       <u0008              Yes, get sub-module ptr?
-                    leay      >u0418,u            Point to before sub-module
-                    bsr       L154B               Copy buffer up to next param (or end of line)
-                    beq       L1535               If it was end of line, add CR & continue
-                    ldd       ,x                  Get 2 param chars
-                    cmpd      #$2822              Is it '("' (RUNB variables ahead?)
-                    beq       L1546               Yes, skip ahead (we won't have to add them)
-                    lda       #C$SPAC             No, add ' ("'
-                    sta       ,y+
-                    ldd       #$2822
-                    std       ,y++
-L151F               bsr       L154B               Copy buffer up to next param (or end of line)
-                    beq       L152E               If end of line, add '")' (close params)
-                    ldd       #$222C              Add '","' (Basic09 param separators
-                    std       ,y++
-                    lda       #$22                2nd quote of above
-                    sta       ,y+
-                    bra       L151F               Keep doing for all parameters
+                    pshs      y               ; save the data area size
+                    ldx       <cmdname        ; point at the module name again
+                    leay      >ShellName,pc   ; point at the name Shell
+                    ldb       #$05            ; length of the name Shell
+                    os9       F$CmpNam        ; is the command Shell
+                    puls      y               ; restore the data area size
+                    bcs       NotShell        ; branch if not
+                    ldb       5,x             ; get the character after the name
+                    cmpb      #C$CR           ; is Shell the whole command
+                    lbeq      RunSubShell     ; branch if so to pass on the paths
+                    cmpb      #C$SPAC         ; is it followed by a space
+                    lbeq      RunSubShell     ; branch if so to pass on the paths
+* not a Shell or shellsub module
+NotShell            cmpa      #Prgrm+Objct    ; is it a 6809 program module
+                    lbeq      ForkModule      ; branch if so to fork it
+                    cmpa      #Data           ; is it a data module
+                    bne       FindRuntime     ; branch if not to look for a run time language
+                    inc       <datamodule     ; flag a data module that is already in memory
+RunDataModule       inc       <datamodule     ; flag a data module to run as a memory script
+                    ldx       <cmdname        ; point at the module name
+                    os9       F$PrsNam        ; find the length of the name
+                    ldy       <interceptptr   ; point at the intercept data area
+                    leay      $0A,y           ; skip its first ten bytes
+                    sty       <paramptr       ; make it the start of the current group
+                    sty       <datamodname    ; remember where the data module name is
+                    ldx       #60             ; largest size of a group
+                    stx       <paramsize      ; save it as the group size
+                    ldx       <cmdname        ; point at the module name
+CopyDataName        lda       ,x+             ; get a character of the name
+                    sta       ,y+             ; and copy it into the buffer
+                    decb                      ; count it
+                    bne       CopyDataName    ; branch until the whole name is copied
+                    lda       #C$CR           ; get a carriage return
+                    sta       ,y+             ; to end the name
+                    clrb                      ; no error so far
+                    lbra      RunScript       ; go and run it in a shell
 
-L152E               ldd       #$2229              Add  '")' to end parameter list
-                    std       ,y++
-                    lda       #C$CR               Add CR
-L1535               sta       ,y+
-                    tfr       y,d                 Move end of param ptr to D
-                    leay      >u0418,u            Point to start of param
-                    sty       <u0008              Save as start ptr
-                    subd      <u0008              Calculate param size
-                    std       <u0006              Save it
-L1546               puls      y,x                 Restore data area size & primary module ptr
-                    lbra      L15D5
+* not 6809 object code or a data module either
+FindRuntime         sty       <progdatasize   ; save the data area size the module needs
+                    leax      >LanguageTable,pc ; point at the run time language table
+RuntimeLoop         tst       ,x              ; is this the end of the table
+                    lbeq      NoModuleErr     ; branch if so with a module not found error
+                    cmpa      ,x+             ; does the module type match this entry
+                    beq       GotRuntime      ; branch if so
+SkipRuntimeName     tst       ,x+             ; skip a character of the run time name
+                    bpl       SkipRuntimeName ; branch until the last character is passed
+                    bra       RuntimeLoop     ; go and try the next entry
 
-* Copy from X to Y until either a CR or a space char is hit
-* If it finds a space, it will eat them until the next non-space char is found
-L154B               lda       ,x+                 Get char
-                    cmpa      #C$SPAC             Is it a space?
-* Was L155B
-                    beq       L1559               yes, skip ahead
-                    cmpa      #C$CR               Is it the end of the line?
-                    beq       L155F               Yes, bump ptr back to CR & exit
-                    sta       ,y+                 Save the char
-                    bra       L154B               Keep doing it
+* found a run time language match
+GotRuntime          ldd       <paramptr       ; get the start of the current group
+                    subd      <cmdname        ; less the start of the module name
+                    addd      <paramsize      ; plus the group size
+                    std       <paramsize      ; is the size from the module name to the end
+                    ldd       <cmdname        ; get the start of the module name
+                    std       <paramptr       ; so the module name becomes the first parameter
+                    pshs      y,x             ; save the data area size and the run time name
+                    leax      >RunBName,pc    ; point at the name RunB
+                    cmpx      ,s              ; is RunB the run time module needed
+                    bne       RuntimeReady    ; branch if not to fork it as it is
+* RunB needed so put the parameters in parentheses with quotes and commas
+                    ldx       <paramptr       ; point at the program name
+                    leay      >interceptarea,u ; point at the buffer to build the RunB line in
+                    bsr       CopyParam       ; copy the program name
+                    beq       EndRunBLine     ; branch if there are no parameters
+                    ldd       ,x              ; get the first two parameter characters
+                    cmpd      #'(*256+'"      ; are the parameters already in RunB form
+                    beq       RuntimeReady    ; branch if so to use the line as it is
+                    lda       #C$SPAC         ; get a space
+                    sta       ,y+             ; to start the parameter list
+                    ldd       #'(*256+'"      ; get an open parenthesis and quote
+                    std       ,y++            ; to open the first parameter
+QuoteParamLoop      bsr       CopyParam       ; copy the next parameter
+                    beq       CloseParams     ; branch if it was the last one
+                    ldd       #'"*256+',      ; get a quote and a comma
+                    std       ,y++            ; to close this parameter
+                    lda       #'"             ; get a quote
+                    sta       ,y+             ; to open the next parameter
+                    bra       QuoteParamLoop  ; go and copy the next parameter
 
-L1559               lda       ,x+                 Get char
-L155B               cmpa      #C$SPAC             Is it another space?
-                    beq       L1559               Yes, keep eating spaces
-L155F               leax      -$01,x              Bump ptr back to either non-space or CR
-                    cmpa      #C$CR               Is it a CR? & return
-                    rts
+CloseParams         ldd       #'"*256+')      ; get a quote and close parenthesis
+                    std       ,y++            ; to close the parameter list
+                    lda       #C$CR           ; get a carriage return
+EndRunBLine         sta       ,y+             ; to end the line
+                    tfr       y,d             ; get the end of the line
+                    leay      >interceptarea,u ; point at the start of the line
+                    sty       <paramptr       ; make it the start of the current group
+                    subd      <paramptr       ; work out the size of the line
+                    std       <paramsize      ; save it as the group size
+RuntimeReady        puls      y,x             ; restore the data area size and the run time name
+                    lbra      SetForkName     ; go and fork the run time module
 
-* THIS CMPB / LBEQ SEEMS TO BE USELESS, AS B IS ALWAYS CLEAR COMING INTO THIS
-* ROUTINE
-L1564               cmpb      #E$BMode
-                    lbeq      L162B
-                    ldx       <u0006              Get size of current group
-                    leax      5,x                 Bump it up by 5???
-                    stx       <u0006              Save new size
-                    tst       <u0060              Data module linked?
-                    bne       L1592               Yes, skip ahead
-                    ldx       <u0004              Get module name ptr
-                    ldu       4,s
-                    lbsr      CmdIn               Set up paths
-                    lbcs      L162B               If error, exit with it
-                    bra       L1592               Start up shell with '-P X PATH=(current)'
+* copy from X to Y until either a carriage return or a space is hit
+* if it finds a space it eats them until the next non-space character
+CopyParam           lda       ,x+             ; get a character
+                    cmpa      #C$SPAC         ; is it a space
+* this used to branch to CheckSpace which tested for a space again
+                    beq       EatSpacesLoop   ; branch if so to skip the spaces
+                    cmpa      #C$CR           ; is it the end of the line
+                    beq       ParamEnd        ; branch if so
+                    sta       ,y+             ; copy the character
+                    bra       CopyParam       ; go and get the next one
 
-* L1581 is for sub-shells (?), L1586 for normal shells
-L1581               fcc       '-P X '             Prompting off/exit on error
-L1586               fcc       'PATH= '            For inheriting parent shell's paths
-                    fcb       C$CR
+EatSpacesLoop       lda       ,x+             ; get the next character
+CheckSpace          cmpa      #C$SPAC         ; is it another space
+                    beq       EatSpacesLoop   ; branch if so to skip it as well
+ParamEnd            leax      -$01,x          ; step back to the character after the spaces
+                    cmpa      #C$CR           ; return equal at the end of the line
+                    rts                       ; return
 
-L158D               leax      <L1586,pc           Point to 'path='
-                    bra       L1595               Skip ahead
+* note: this cmpb and lbeq seem to be useless as B is always clear coming
+* into this routine
+RunScript           cmpb      #E$BMode        ; was there a bad mode error
+                    lbeq      RunCommandErr   ; branch if so to return it
+                    ldx       <paramsize      ; get the size of the current group
+                    leax      5,x             ; add room for the shell options
+                    stx       <paramsize      ; save the new size
+                    tst       <datamodule     ; is it a data module
+                    bne       RunScriptShell  ; branch if so to run it as a memory script
+                    ldx       <cmdname        ; point at the script pathname
+                    ldu       4,s             ; get back the data area pointer
+                    lbsr      CmdIn           ; take standard input from the script
+                    lbcs      RunCommandErr   ; branch if that failed
+                    bra       RunScriptShell  ; go and run it in a shell
 
-L1592               leax      <L1581,pc           Point to '-p x '
-L1595               leay      >u166D,u            Point to about-to-be merged buffer
-                    lbsr      L1320               Copy up until CR
-                    leay      -1,y                Point to CR
-                    leax      >u0CDD,u            Point to copy of current path=
-* Copy all paths to buffer, changing <CR> separated ones with Spaces
-L15A2               lda       ,x                  Get char
-                    cmpa      #C$CR               CR?
-                    beq       L15B1               Yes, don't copy this buffer
-                    lbsr      L1320               Copy up until CR
-                    lda       #C$SPAC             Replace CR with Space
-                    sta       -1,y
-                    bra       L15A2               Continue copying CR marked blocks until done
-L15B1               lda       #';                 Replace final CR with ; (command separator)
-                    sta       -1,y
-                    tst       <u0060
-                    beq       L15BE
-                    ldd       #'M*256+'=          If flag set, append 'M='
-                    std       ,y++
-L15BE               ldx       <u0008              Get ptr to start of current group
-                    lbsr      L1320               Copy up until CR
-                    leax      >u166D,u            Point to merged buffer again
-                    stx       <u0008              Make it the new current group start
-                    tfr       y,d                 Move end buffer ptr to D
-                    pshs      x                   Push merged buffer ptr for SUBD
-                    subd      ,s++                Calculate size of merged buffer
-                    std       <u0006              Save merged buffer size
-                    leax      >L000D,pc           Point to 'shell'
+* ScriptOpts runs script files and memory scripts, PathEqText a Shell command
+ScriptOpts          fcc       '-P X '         ; prompting off and exit on error
+PathEqText          fcc       'PATH= '        ; pass on the paths of this shell
+                    fcb       C$CR            ; end of the options
 
-L15D5               stx       <u0004              Save ptr to module name to fork
-L15D7               ldx       <u0004              Get ptr to module name to fork
-                    lda       #Prgrm+Objct
-                    ifgt      Level-1
-                    os9       F$NMLink            Get memory requirement stuff from it
+RunSubShell         leax      <PathEqText,pc  ; point at the paths option alone
+                    bra       BuildShellLine  ; go and build the shell command line
+
+RunScriptShell      leax      <ScriptOpts,pc  ; point at the script shell options
+BuildShellLine      leay      >workbuf,u      ; point at the buffer for the shell command line
+                    lbsr      CopyToCR        ; copy the options
+                    leay      -1,y            ; point back at the carriage return
+                    leax      >execpaths,u    ; point at the PATH= list
+* copy all the paths to the buffer, turning each carriage return into a space
+CopyPathsLoop       lda       ,x              ; get the first character of the next path
+                    cmpa      #C$CR           ; is it the end of the list
+                    beq       PathsCopied     ; branch if so
+                    lbsr      CopyToCR        ; copy the path
+                    lda       #C$SPAC         ; get a space
+                    sta       -1,y            ; to separate it from the next path
+                    bra       CopyPathsLoop   ; go and copy the next path
+
+PathsCopied         lda       #';             ; get a command separator
+                    sta       -1,y            ; to end the PATH= command
+                    tst       <datamodule     ; is it a data module
+                    beq       AppendGroup     ; branch if not
+                    ldd       #'M*256+'=      ; get the option for a memory script
+                    std       ,y++            ; to run the data module
+AppendGroup         ldx       <paramptr       ; point at the start of the current group
+                    lbsr      CopyToCR        ; copy the rest of the command line
+                    leax      >workbuf,u      ; point at the shell command line
+                    stx       <paramptr       ; make it the start of the current group
+                    tfr       y,d             ; get the end of the line
+                    pshs      x               ; save the start of the line
+                    subd      ,s++            ; work out the size of the line
+                    std       <paramsize      ; save it as the group size
+                    leax      >ShellName,pc   ; point at the name Shell
+
+SetForkName         stx       <cmdname        ; save the name of the module to fork
+ForkModule          ldx       <cmdname        ; point at the name of the module to fork
+                    lda       #Prgrm+Objct    ; 6809 program module
+                    ifgt      Level-1         ; Level 2 can link by name without mapping
+                    os9       F$NMLink        ; is it in memory and how much data does it need
                     else
-                    pshs      u
-                    os9       F$Link              Get memory requirement stuff from it
-                    tfr       u,y
-                    puls      u
+                    pshs      u               ; save the data area pointer
+                    os9       F$Link          ; is it in memory and how much data does it need
+                    tfr       u,y             ; keep the module header pointer
+                    puls      u               ; restore the data area pointer
                     endc
-                    bcc       L15E5               Got it, continue
-                    ifgt      Level-1
-                    os9       F$NMLoad            Couldn't get, try loading it
+                    bcc       GotForkModule   ; branch if it is
+                    ifgt      Level-1         ; Level 2 can load by name without mapping
+                    os9       F$NMLoad        ; try loading it from the execution directory
                     else
-                    pshs      u
-                    os9       F$Load              Couldn't get, try loading it
-                    tfr       u,y
-                    puls      u
+                    pshs      u               ; save the data area pointer
+                    os9       F$Load          ; try loading it from the execution directory
+                    tfr       u,y             ; keep the module header pointer
+                    puls      u               ; restore the data area pointer
                     endc
-                    bcs       L162B               Still couldn't get, can't fork
-L15E5
-                    ifeq      Level-1
-                    ldy       M$Mem,y
+                    bcs       RunCommandErr   ; branch if it could not be loaded
+GotForkModule
+                    ifeq      Level-1         ; Level 1 gets the size from the module header
+                    ldy       M$Mem,y         ; get the data area size the module needs
                     endc
-                    tst       <u0003              Memory size specified?
-                    bne       L15F2               Yes, skip ahead
-                    tfr       y,d                 No, tfr modules mem size to D
-                    addd      <u000A              ??? Add to something
-                    addd      #$00FF              Round up to nearest page
-                    sta       <u0003              Save # of pages need for data mem
-L15F2               clr       ,-s                 Clear byte on stack to store original priority
-                    ldb       <u0022              Get priority we want to set new program at
-                    beq       DnePrior            0=Use inherited priority, skip ahead
-                    ifeq      Level-1
-                    ldx       <D.Proc
+                    tst       <datapages      ; was a memory size given
+                    bne       SetForkPrior    ; branch if so
+                    tfr       y,d             ; get the data area size the module needs
+                    addd      <progdatasize   ; add the data size the program module needs
+                    addd      #$00FF          ; round up to a whole page
+                    sta       <datapages      ; save the number of pages of data memory
+SetForkPrior        clr       ,-s             ; room to save our own priority
+                    ldb       <forkpriority   ; get the priority to fork with
+                    beq       DnePrior        ; branch if none so it inherits ours
+                    ifeq      Level-1         ; Level 1 can read the process descriptor directly
+                    ldx       <D.Proc         ; point at our process descriptor
                     else
-                    leax      >u166D,u            Point to place to hold Process descriptor
-                    os9       F$ID                Get our process #
-                    os9       F$GPrDsc            Get our process descriptor
+                    leax      >workbuf,u      ; point at the buffer for our process descriptor
+                    os9       F$ID            ; get our process number
+                    os9       F$GPrDsc        ; get a copy of our process descriptor
                     endc
-                    ldb       P$Prior,x           Get our priority
-                    stb       ,s                  Save it
-                    ldb       <u0022              Get priority for new process
-                    os9       F$SPrior            Set our priority so child will inherit it
-DnePrior            lbsr      L130A               Go setup Fork entry registers
-                    os9       F$Fork              Create the new process
-                    pshs      d,cc                Preserve error (if any) & new process #
-                    ldb       3,s                 Get original priority back
-                    beq       L1609               Priority didn't change, ignore it
-                    os9       F$ID                Get our process # into A
-                    os9       F$SPrior            Reset our priority back to normal
-L1609               lda       #Prgrm+Objct        Std 6809 module
-                    ldx       <u0010              Get ptr to some other module name (?)
-                    bne       L1611               There is one, unlink it instead
-                    ldx       <u0004              Get ptr to command name
-L1611
-                    ifgt      Level-1
-                    os9       F$UnLoad            Bump link count down back to normal?
+                    ldb       P$Prior,x       ; get our priority
+                    stb       ,s              ; save it to put back after the fork
+                    ldb       <forkpriority   ; get the priority for the new process
+                    os9       F$SPrior        ; set ours so that the child will inherit it
+DnePrior            lbsr      SetForkRegs     ; set up the registers for the fork
+                    os9       F$Fork          ; create the new process
+                    pshs      d,cc            ; save the error status and the new process number
+                    ldb       3,s             ; get our original priority back
+                    beq       UnlinkForked    ; branch if it was not changed
+                    os9       F$ID            ; get our process number
+                    os9       F$SPrior        ; put our priority back
+UnlinkForked        lda       #Prgrm+Objct    ; 6809 program module
+                    ldx       <filemodname    ; point at the name from the module header
+                    bne       DropForkLink    ; branch if there is one to unlink by that
+                    ldx       <cmdname        ; otherwise point at the command name
+DropForkLink
+                    ifgt      Level-1         ; Level 2 can unload by name
+                    os9       F$UnLoad        ; drop the link count back down
                     else
-                    pshs      a,b,x,y,u
-                    os9       F$Link
-                    os9       F$Unlink
-                    os9       F$Unlink
-                    puls      a,b,x,y,u
+                    pshs      a,b,x,y,u       ; save the registers
+                    os9       F$Link          ; link to find the module header
+                    os9       F$Unlink        ; drop that link
+                    os9       F$Unlink        ; and drop the link from the name lookup
+                    puls      a,b,x,y,u       ; restore the registers
                     endc
-                    clra
-                    clrb
-                    std       <u0010              Zero out other module name ptr
-                    std       <u0004              Clear out ptr to main command name
-                    lda       <u0060              Check if data module needs to be unlinked too
-                    cmpa      #$01                Just 1 link to it?
-                    bne       L1627               No, skip ahead
-                    lda       #Data               Data module
-                    ldx       <u0061              Get ptr to name of data module
-                    ifgt      Level-1
-                    os9       F$UnLoad            Bump link count down back to normal
+                    clra                      ; clear both
+                    clrb                      ; module name pointers
+                    std       <filemodname    ; clear the header module name pointer
+                    std       <cmdname        ; clear the command name pointer
+                    lda       <datamodule     ; get the data module flag
+                    cmpa      #$01            ; was it loaded from disk
+                    bne       ForkDone        ; branch if not
+                    lda       #Data           ; data module
+                    ldx       <datamodname    ; point at the data module name
+                    ifgt      Level-1         ; Level 2 can unload by name
+                    os9       F$UnLoad        ; drop the link count back down
                     else
-                    pshs      a,b,x,y,u
-                    os9       F$Link
-                    os9       F$Unlink
-                    os9       F$Unlink
-                    puls      a,b,x,y,u
+                    pshs      a,b,x,y,u       ; save the registers
+                    os9       F$Link          ; link to find the module header
+                    os9       F$Unlink        ; drop that link
+                    os9       F$Unlink        ; and drop the link from the load
+                    puls      a,b,x,y,u       ; restore the registers
                     endc
-L1627               puls      cc,d                Get back F$FORK error/process #
-                    leas      1,s                 Eat priority byte
-                    puls      pc,u,y,x            Restore regs & return
+ForkDone            puls      cc,d            ; get back the fork error status and process number
+                    leas      1,s             ; discard our saved priority
+                    puls      pc,u,y,x        ; restore the registers and return
 
-L1629               ldb       #E$NEMod            Non-existing module error
-L162B               coma
-                    puls      pc,u,y,x
+NoModuleErr         ldb       #E$NEMod        ; module not found error
+RunCommandErr       coma                      ; set the carry for an error
+                    puls      pc,u,y,x        ; restore the registers and return
 
-L162E               fcc       '/pipe'
-                    fcb       C$CR
+PipeName            fcc       '/pipe'         ; pipe device for the PIPE command
+                    fcb       C$CR            ; end of the name
 
-CmdPIPE             pshs      x
-                    leax      <L162E,pc           Point to '/pipe'
-                    ldd       #$0103
-                    lbsr      L0C0E
-                    puls      x
-                    bcs       L169E
-                    lbsr      L1459
-                    bcs       L169E
-                    lda       ,u
-                    bne       L1653
-                    os9       I$Dup
-                    bcs       L169E
-                    sta       ,u
-L1653               clra
-                    os9       I$Close
-                    lda       #$01
-                    os9       I$Dup
-                    lda       #$01
-                    lbsr      L0BA8
-                    lda       #$02
-                    lbra      L0BA8
+CmdPIPE             pshs      x               ; save the command line pointer
+                    leax      <PipeName,pc    ; point at the pipe device name
+                    ldd       #$0103          ; standard output opened for update
+                    lbsr      RedirectNoCR    ; open the pipe as standard output
+                    puls      x               ; restore the command line pointer
+                    bcs       JustReturn      ; branch if that failed
+                    lbsr      RunAtSeparator  ; run the command that writes the pipe
+                    bcs       JustReturn      ; branch if that failed
+                    lda       ,u              ; is the original standard input saved
+                    bne       PipeToStdin     ; branch if so
+                    os9       I$Dup           ; make a copy of standard input
+                    bcs       JustReturn      ; branch if that failed
+                    sta       ,u              ; save it as the original standard input
+PipeToStdin         clra                      ; standard input
+                    os9       I$Close         ; close it
+                    lda       #$01            ; standard output is the pipe
+                    os9       I$Dup           ; copy it to standard input for the next command
+                    lda       #$01            ; standard output
+                    lbsr      RestorePath     ; put back the original standard output
+                    lda       #$02            ; standard error
+                    lbra      RestorePath     ; put back the original standard error and return
 
-* Filename for shell log-append mode because of leading '+'
-L1666               fcc       '+/dd/log/uxxx'
-                    fcb       C$CR
+* filename for the shell log, in append mode because of the leading +
+LogFileName         fcc       '+/dd/log/uxxx' ; log file opened in append mode
+                    fcb       C$CR            ; end of the name
 
-* Make shell logging filename @ u0CBD,u
-L1674               leax      <L1666,pc           Point to log name string (append mode)
-                    leay      >u0CBD,u            Point to buffer to hold shell log name
-                    lbsr      L1320               Copy name to buffer
-                    leay      -4,y                Point to where 1st digit will go
-                    lda       <u005A+1            Get LSB of user #?
-                    pshs      y,x,d               Preserve regs
-                    leay      <L1693,pc           Point to routine
-                    bra       L16B9               Go convert digits & append to logname
+* make the shell logging filename at logpathname,u
+MakeLogName         leax      <LogFileName,pc ; point at the log file name
+                    leay      >logpathname,u  ; point at the buffer for the log file name
+                    lbsr      CopyToCR        ; copy the name
+                    leay      -4,y            ; point at where the first digit goes
+                    lda       <userid+1       ; get the low byte of the user number
+                    pshs      y,x,d           ; save the registers
+                    leay      <CopyDigits,pc  ; point at the routine to copy the digits
+                    bra       ByteToDecimal   ; go and convert it and put it in the name
 
-L168A               lda       <u0047
-                    pshs      y,x,d
-                    leay      <L1693,pc
-                    bra       L16B9
+PutErrorCode        lda       <lasterror      ; get the last error code
+                    pshs      y,x,d           ; save the registers
+                    leay      <CopyDigits,pc  ; point at the routine to copy the digits
+                    bra       ByteToDecimal   ; go and convert it and put it in the buffer
 
-L1693               ldy       $0B,s               Get ptr to where shell log # goes
-                    ldd       $03,s               Get 1st 2 digits of #
-                    std       ,y++                Save in shell log pathname
-                    lda       $05,s               Get last digit
-                    sta       ,y                  Save it too
-L169E               rts
+CopyDigits          ldy       $0B,s           ; get the caller pointer for the digits
+                    ldd       $03,s           ; get the first two digits
+                    std       ,y++            ; copy them
+                    lda       $05,s           ; get the last digit
+                    sta       ,y              ; copy it too
+JustReturn          rts                       ; return
 
-L169F               ldd       4,s                 Get last 2 digits of process # (ASCII)
-                    std       >u01EC,u            Save it & return
-                    rts
+SaveProcessNum      ldd       4,s             ; get the last two digits of the process number
+                    std       >procnumtext,u  ; save them and return
+                    rts                       ; return
 
-L16A6               pshs      y,x,d               Preserve End of parm ctr & others
-                    os9       F$ID                Get user's ID #
-                    sty       <u005A              Save it
-                    leay      <L169F,pc           Point to routine
-                    bra       L16B9
+GetIDs              pshs      y,x,d           ; save the registers
+                    os9       F$ID            ; get our process number and user number
+                    sty       <userid         ; save the user number
+                    leay      <SaveProcessNum,pc ; point at the routine to save two digits
+                    bra       ByteToDecimal   ; go and convert the process number
 
-* Set up to write out process # when forked?
-L16B3               pshs      y,x,d
-                    leay      >L021B,pc
+* write the process number to standard error after the prefix in B
+WriteProcessNum     pshs      y,x,d           ; save the registers
+                    leay      >WriteStdErr,pc ; point at the routine to write to standard error
 
-* Entry: A=Process ID #
-* Exit: L01EC=2 lower digits of process # in ASCII format
+* Entry: A = byte to convert, B = prefix character, Y = routine to call
+* Exit: calls Y with X at the prefix then three digits and a carriage return
 
-L16B9               pshs      y,x,b               Preserve regs
-                    leax      1,s                 Point X to X value on stack
-                    ldb       #$2F                Init B to start @ '0' in loop
-L16BF               incb                          Bump ASCII # up
-                    suba      #100                Start with 100's digit
-                    bhs       L16BF               More left, keep going
-                    stb       ,x+                 Save digit
-                    ldb       #$3A                Init so loop starts @ ASCII '9'
-L16C8               decb                          Bump ASCII # down
-                    adda      #10                 Do 10's digit
-                    bhs       L16C8               Still more, keep going
-                    stb       ,x+                 Save 10's digit
-                    adda      #$30                Bump 1's digit up to ASCII equivalent
-                    ldb       #C$CR               Add carriage return
-                    std       ,x                  Save overtop Y on the stack
-                    leax      ,s                  Point X to B on stack
-                    jsr       ,y
-                    leas      5,s                 Eat stack
-                    puls      pc,y,x,d            Restore other regs & return
+ByteToDecimal       pshs      y,x,b           ; save the registers and the prefix character
+                    leax      1,s             ; point at where the digits go on the stack
+                    ldb       #'0-1           ; one below the character zero
+HundredsLoop        incb                      ; count up the hundreds digit
+                    suba      #100            ; take off a hundred
+                    bhs       HundredsLoop    ; branch until it goes below zero
+                    stb       ,x+             ; save the hundreds digit
+                    ldb       #'9+1           ; one above the character nine
+TensLoop            decb                      ; count down the tens digit
+                    adda      #10             ; add back ten
+                    bhs       TensLoop        ; branch until it goes above zero
+                    stb       ,x+             ; save the tens digit
+                    adda      #'0             ; make the units digit a character
+                    ldb       #C$CR           ; get a carriage return
+                    std       ,x              ; save the units digit and the carriage return
+                    leax      ,s              ; point at the prefix character and the digits
+                    jsr       ,y              ; call the routine to use them
+                    leas      5,s             ; discard the digits
+                    puls      pc,y,x,d        ; restore the registers and return
 
 * KILL command
-CmdKill             bsr       L16EB               Go get process # to kill
-                    cmpb      #2                  Trying to kill the system process or 1st shell?
-                    bls       L170A               Yes, print 'WHAT?' & ignore it
-                    tfr       b,a                 Move process # to proper reg
-L16E5               clrb                          S$Kill signal
-                    os9       F$Send              Send it to the process & return
-                    rts
+CmdKill             bsr       GetDecimal      ; get the number of the process to kill
+                    cmpb      #2              ; is it the system process or the first shell
+                    bls       BadNumberErr    ; branch if so to print WHAT
+                    tfr       b,a             ; process number for the signal
+                    clrb                      ; kill signal
+                    os9       F$Send          ; send it to the process
+                    rts                       ; return
 
-* Clear Screen by writing $0C to stdout
-ClrByte             fcb       $0C
-ClrLen              equ       *-ClrByte
+* clear the screen by writing $0C to standard output
+ClrByte             fcb       $0C             ; form feed clears the screen
+ClrLen              equ       *-ClrByte       ; length of the clear screen string
 
-CmdCLS
-                    pshs      x
-                    lda       #$01
-                    leax      ClrByte,pcr
-                    ldy       #ClrLen
-                    os9       I$Write
-                    puls      x,pc
+CmdCLS                                        ; the CLS command clears the screen
+                    pshs      x               ; preserve the command line pointer
+                    lda       #$01            ; write to standard output
+                    leax      ClrByte,pcr     ; point at the clear screen character
+                    ldy       #ClrLen         ; one byte to write
+                    os9       I$Write         ; clear the screen
+                    puls      x,pc            ; restore the command line pointer and return
 
-* Set priority - subroutine to calculate binary version of #
-* (used for both process # & priority values)
-L16EB               clrb                          Initialize # for loop
-L16EC               lda       ,x+                 This loop will calculate the binary version
-                    suba      #$30                Of the ASCII # pointed to by X
-                    cmpa      #9
-                    bhi       L16FD
-                    pshs      a
-                    lda       #10
-                    mul
-                    addb      ,s+
-                    bcc       L16EC               Keep going until overflows past 255
-L16FD               lda       ,-x                 Get last char done
-                    bcs       L1708               If #>255, eat RTS & exit with error
-                    tst       <u0014              If flag is set, return
-                    bne       L169E
-                    tstb                          Otherwise, check if # is 0
-                    bne       L169E               No, return
-L1708               leas      2,s                 Yes, eat RTS address & exit with error
-L170A               lbra      L0BCF               Print 'WHAT?'
-* SETPR routine
-CmdSETPR            bsr       L16EB               Go calculate process #
-                    stb       <u0021              Save it
-                    lbsr      L0907               Find next field (after commas/spaces)
-                    bsr       L16EB               Go calculate priority (into B)
-                    lda       <u0021              Get process #
-                    os9       F$SPrior            Set it's priority & return
-                    rts
+* read a decimal number at X into B
+* (used for process numbers, priorities and data memory sizes)
+GetDecimal          clrb                      ; start the number at zero
+DecimalLoop         lda       ,x+             ; get the next character of the number
+                    suba      #$30            ; turn the ASCII digit into its value
+                    cmpa      #9              ; is it a decimal digit
+                    bhi       DecimalDone     ; branch if not to end the number
+                    pshs      a               ; save the digit value
+                    lda       #10             ; multiply the number so far by ten
+                    mul                       ; shift the number one decimal place
+                    addb      ,s+             ; add in the new digit
+                    bcc       DecimalLoop     ; keep going unless the number passed 255
+DecimalDone         lda       ,-x             ; back up to the character that ended the number
+                    bcs       DecimalErr      ; branch if the number passed 255 to fail
+                    tst       <allowzero      ; is a zero result allowed
+                    bne       JustReturn      ; branch if so to return
+                    tstb                      ; otherwise is the number zero
+                    bne       JustReturn      ; branch if not to return
+DecimalErr          leas      2,s             ; discard the return address to fail the command
+BadNumberErr        lbra      PrintWhat       ; print WHAT and give up
 
-L171C               fcc       'pwd: bad name in path'
-                    fcb       C$CR
-L1732               fcc       '.......................................'
-L1759               fcc       '.'
-                    fcb       C$CR
-L175B               fcc       'pwd: read error'
-                    fcb       C$CR
+* SETPR command
+CmdSETPR            bsr       GetDecimal      ; get the process number
+                    stb       <priorityproc   ; save the process number
+                    lbsr      CheckSeparator  ; find the next field after commas or spaces
+                    bsr       GetDecimal      ; get the priority
+                    lda       <priorityproc   ; get the process number back
+                    os9       F$SPrior        ; set the priority of the process
+                    rts                       ; return
 
-CmdPWD              clr       <u003D
-L176D               pshs      y,x
-                    leay      >u02F2,u
-                    lda       #$81
-                    tst       <u0037
-                    beq       L178F
-                    ldx       <u0039
-                    bra       L17F7
+BadNameMsg          fcc       'pwd: bad name in path' ; error message for an unreadable directory name
+                    fcb       C$CR            ; end of the message
+DotsPath            fcc       '.......................................' ; leading dots that build the parent directory paths
+DotPath             fcc       '.'             ; the current directory path
+                    fcb       C$CR            ; end of the dot path
+ReadErrMsg          fcc       'pwd: read error' ; error message for a failed directory read
+                    fcb       C$CR            ; end of the message
+
+CmdPWD              clr       <pwdquiet       ; print the path rather than build it quietly
+WorkDirPath         pshs      y,x             ; preserve the registers
+                    leay      >pwdbuf,u       ; point at the data directory path buffer
+                    lda       #DIR.+READ.     ; open the data directory for reading
+                    tst       <pwdvalid       ; is the saved data directory path still valid
+                    beq       BuildPath       ; branch if not to build it
+                    ldx       <pwdcache       ; point at the saved data directory path
+                    bra       WritePwd        ; go and print it
+
 * .PXD command
-CmdPXD              clr       <u003D
-                    pshs      y,x
-                    leay      >u0375,u
-                    lda       #$85
-                    tst       <u0038
-                    beq       L178F
-                    ldx       <u003B
-                    bra       L17F7
-L178F               sta       <u0029
-                    sty       <u003E
-L1794               leax      >$0080,y
-                    lda       #C$CR
-                    sta       ,x
-                    stx       <u002A
-                    leax      <L1759,pc
-                    stx       <u0040
-                    bsr       L1801
-                    lbsr      L183C
-L17A9               ldd       <u002C
-                    std       <u0032
-                    lda       <u002E
-                    sta       <u0034
-                    bsr       L1828
-                    beq       L17D3
-                    lda       <u0012
-                    os9       I$Close
-                    lbcs      L188C
-                    ldx       <u0040
-                    leax      -$01,x
-                    stx       <u0040
-                    bsr       L1801
-                    bsr       L183C
-                    bsr       L1817
-                    leax      >u03F8,u
-                    lbsr      L1859
-                    bra       L17A9
-L17D3               lda       <u0012
-                    ldb       #SS.DevNm
-                    leax      >u00B5,u
-                    os9       I$GetStt            Get device name
-                    bsr       L1859
-L17E0               lda       <u0012
-                    os9       I$Close
-                    ldx       <u002A
-                    lda       <u0029
-                    bita      #$04
-                    bne       L17F3
-                    inc       <u0037
-                    stx       <u0039
-                    bra       L17F7
-L17F3               inc       <u0038
-                    stx       <u003B
-L17F7               ldy       #$0083
-                    lda       #$01
-                    clrb
-                    lbra      L18A0
-L1801               lda       <u0029
-                    os9       I$Open
-                    sta       <u0012
-                    rts
-L1809               lda       <u0012
-                    leax      >u03F8,u
-                    ldy       #$0020
-                    os9       I$Read
-                    rts
-L1817               bsr       L1809
-                    bcs       L1896
-                    leax      >u0415,u
-                    leay      >u0032,u
-                    bsr       L1830
-                    bne       L1817
-                    rts
-L1828               leax      >u002C,u
-                    leay      >u002F,u
-L1830               ldd       ,x++
-                    cmpd      ,y++
-                    bne       L183B
-                    lda       ,x
-                    cmpa      ,y
-L183B               rts
-L183C               bsr       L1809
-                    ldd       >u0415,u
-                    std       <u002F
-                    lda       >u0417,u
-                    sta       <u0031
-                    bsr       L1809
-                    ldd       >u0415,u
-                    std       <u002C
-                    lda       >u0417,u
-                    sta       <u002E
-                    rts
-L1859               os9       F$PrsNam
-                    bcs       L1890
-                    ldx       <u002A
-                    pshs      b
-                    incb
-                    clra
-                    std       <u0032
-                    tfr       x,d
-                    subd      <u0032
-                    cmpd      <u003E
-                    bls       L1881
-                    puls      b
-L1871               lda       ,-y
-                    anda      #$7F
-                    sta       ,-x
-                    decb
-                    bne       L1871
-                    lda       #$2F
-                    sta       ,-x
-                    stx       <u002A
-                    rts
+CmdPXD              clr       <pwdquiet       ; print the path rather than build it quietly
+                    pshs      y,x             ; preserve the registers
+                    leay      >pxdbuf,u       ; point at the execution directory path buffer
+                    lda       #DIR.+EXEC.+READ. ; open the execution directory for reading
+                    tst       <pxdvalid       ; is the saved execution directory path still valid
+                    beq       BuildPath       ; branch if not to build it
+                    ldx       <pxdcache       ; point at the saved execution directory path
+                    bra       WritePwd        ; go and print it
 
-L1881               lda       #'*
-                    sta       ,-x
-                    stx       <u002A
-                    leas      3,s
-                    lbra      L17E0
+BuildPath           sta       <pwdmode        ; save the open mode
+                    sty       <pwdbufstart    ; save the start of the path buffer
+                    leax      >$0080,y        ; point at the end of the path buffer
+                    lda       #C$CR           ; get a carriage return
+                    sta       ,x              ; end the path with it
+                    stx       <pwdptr         ; the path is built backwards from here
+                    leax      <DotPath,pc     ; point at the current directory path
+                    stx       <pathptr        ; save it as the directory to open
+                    bsr       OpenPwdDir      ; open the current directory
+                    lbsr      ReadDotEntries  ; read its parent and self entries
+ClimbLoop           ldd       <dirlsn         ; get the sector of this directory
+                    std       <childlsn       ; save it to find in the parent
+                    lda       <dirlsnlow      ; get the last byte of the sector number
+                    sta       <childlsnlow    ; save it too
+                    bsr       CheckRoot       ; is this directory its own parent
+                    beq       PwdAtRoot       ; branch if so as this is the root
+                    lda       <workpath       ; get the directory path
+                    os9       I$Close         ; close this directory
+                    lbcs      PwdCloseErr     ; branch if that failed
+                    ldx       <pathptr        ; get the dot path we opened
+                    leax      -$01,x          ; add one more dot to reach the parent
+                    stx       <pathptr        ; save the new dot path
+                    bsr       OpenPwdDir      ; open the parent directory
+                    bsr       ReadDotEntries  ; read its parent and self entries
+                    bsr       MatchEntryLoop  ; find the entry for the directory we came from
+                    leax      >pwdentry,u     ; point at the name in that entry
+                    lbsr      PrependName     ; add the name to the front of the path
+                    bra       ClimbLoop       ; climb another level
 
-L188C               pshs      b,cc
-                    bra       L18AB
+PwdAtRoot           lda       <workpath       ; get the root directory path
+                    ldb       #SS.DevNm       ; ask for the device name
+                    leax      >pwddevname,u   ; point at the device name buffer
+                    os9       I$GetStt        ; get the device name
+                    bsr       PrependName     ; add the device name to the front of the path
+PwdDone             lda       <workpath       ; get the directory path
+                    os9       I$Close         ; close the directory
+                    ldx       <pwdptr         ; point at the finished path
+                    lda       <pwdmode        ; get the open mode
+                    bita      #EXEC.          ; was it the execution directory
+                    bne       CacheExecPath   ; branch if so
+                    inc       <pwdvalid       ; mark the data directory path as valid
+                    stx       <pwdcache       ; remember where the data directory path starts
+                    bra       WritePwd        ; go and print it
 
-L1890               leax      >L171C,pc
-                    bra       L189A
+CacheExecPath       inc       <pxdvalid       ; mark the execution directory path as valid
+                    stx       <pxdcache       ; remember where the execution directory path starts
+WritePwd            ldy       #$0083          ; the longest path to print
+                    lda       #$01            ; write to standard output
+                    clrb                      ; no error
+                    lbra      PwdReturn       ; print the path and return
 
-L1896               leax      >L175B,pc
-L189A               leas      $02,s
-                    ldd       #$02FF
-L18A0               stx       <u002A
-                    pshs      b,cc
-                    tst       <u003D
-                    bne       L18AB
-                    os9       I$WritLn
-L18AB               puls      b,cc
-                    puls      y,x,pc
+OpenPwdDir          lda       <pwdmode        ; get the open mode
+                    os9       I$Open          ; open the directory
+                    sta       <workpath       ; save the directory path number
+                    rts                       ; return
 
-L18DB               leax      >u0124,u            Point to PD.OPT work copy area
-                    clrb                          Change to CLRB
-                    os9       I$GetStt            Get current PD.OPT settings
-                    tst       ,x                  Check device type
-                    bne       L1914               If not SCF, don't bother changing stuff
-                    inc       >u1812,u            Set flag that we are changing key defs
-                    ldd       <$10,x              Get PD.INT & PD.QUT chars (<CTRL>-<C> & <E>)
-                    sta       >u180F,u            Save copy of PD.INT
-                    stb       >u180E,u            Save copy of PD.QUT
-                    ifne      picothing
-                    ldd       #$8D8C              Reload with the Pico-Thing's down & up arrows
+ReadPwdEntry        lda       <workpath       ; get the directory path number
+                    leax      >pwdentry,u     ; point at the directory entry buffer
+                    ldy       #$0020          ; read one directory entry
+                    os9       I$Read          ; read the entry
+                    rts                       ; return
+
+MatchEntryLoop      bsr       ReadPwdEntry    ; read the next directory entry
+                    bcs       PwdReadErr      ; branch if that failed
+                    leax      >pwdentrylsn,u  ; point at the sector number in the entry
+                    leay      >childlsn,u     ; point at the sector we are looking for
+                    bsr       CompareLSN      ; is this the entry we want
+                    bne       MatchEntryLoop  ; branch if not to read another
+                    rts                       ; return
+
+CheckRoot           leax      >dirlsn,u       ; point at the sector of this directory
+                    leay      >parentlsn,u    ; point at the sector of its parent
+CompareLSN          ldd       ,x++            ; compare the first two bytes
+                    cmpd      ,y++            ; with the other sector number
+                    bne       CompareDone     ; branch if they differ
+                    lda       ,x              ; get the last byte
+                    cmpa      ,y              ; compare it too
+CompareDone         rts                       ; return with the result in the flags
+
+ReadDotEntries      bsr       ReadPwdEntry    ; read the parent entry
+                    ldd       >pwdentrylsn,u  ; get the parent sector number
+                    std       <parentlsn      ; save it
+                    lda       >pwdlsnlow,u    ; get the last byte of the parent sector number
+                    sta       <parentlsnlow   ; save it too
+                    bsr       ReadPwdEntry    ; read the self entry
+                    ldd       >pwdentrylsn,u  ; get the sector number of this directory
+                    std       <dirlsn         ; save it
+                    lda       >pwdlsnlow,u    ; get the last byte of the sector number
+                    sta       <dirlsnlow      ; save it too
+                    rts                       ; return
+
+PrependName         os9       F$PrsNam        ; find the length of the name
+                    bcs       PwdNameErr      ; branch if it is not a valid name
+                    ldx       <pwdptr         ; get the current start of the path
+                    pshs      b               ; save the name length
+                    incb                      ; allow for the slash
+                    clra                      ; make the length sixteen bits
+                    std       <childlsn       ; save it to subtract
+                    tfr       x,d             ; move the path start to D
+                    subd      <childlsn       ; find where the name would start
+                    cmpd      <pwdbufstart    ; would it run off the start of the buffer
+                    bls       PathTooLong     ; branch if so
+                    puls      b               ; get the name length back
+CopyNameLoop        lda       ,-y             ; get a name character from the end
+                    anda      #$7F            ; clear the end of name bit
+                    sta       ,-x             ; put it in front of the path
+                    decb                      ; count down the name
+                    bne       CopyNameLoop    ; branch if more to copy
+                    lda       #PDELIM         ; get a slash
+                    sta       ,-x             ; put it in front of the name
+                    stx       <pwdptr         ; save the new start of the path
+                    rts                       ; return
+
+PathTooLong         lda       #'*             ; get a star to show the path was cut short
+                    sta       ,-x             ; put it in front of the path
+                    stx       <pwdptr         ; save the new start of the path
+                    leas      3,s             ; discard the name length and return address
+                    lbra      PwdDone         ; close the directory and print what we have
+
+PwdCloseErr         pshs      b,cc            ; save the error code and carry
+                    bra       PwdExit         ; return the error
+
+PwdNameErr          leax      >BadNameMsg,pc  ; point at the bad name message
+                    bra       PwdReportErr    ; go and report it
+
+PwdReadErr          leax      >ReadErrMsg,pc  ; point at the read error message
+PwdReportErr        leas      $02,s           ; discard the return address
+                    ldd       #$02FF          ; write to standard error and return an error code
+PwdReturn           stx       <pwdptr         ; save the string to report
+                    pshs      b,cc            ; save the error code and carry
+                    tst       <pwdquiet       ; are we building the path quietly
+                    bne       PwdExit         ; branch if so
+                    os9       I$WritLn        ; write the path or message
+PwdExit             puls      b,cc            ; get the error code and carry back
+                    puls      y,x,pc          ; restore the registers and return
+
+SetHistoryKeys      leax      >linebuf,u      ; point at the path options buffer
+                    clrb                      ; ask for the path options
+                    os9       I$GetStt        ; get the current path options
+                    tst       ,x              ; is it an SCF device
+                    bne       SetupKeySignal  ; branch if not to leave the keys alone
+                    inc       >keysaltered,u  ; flag that the keys must be restored
+                    ldd       <PD.INT-PD.OPT,x ; get the interrupt and quit characters
+                    sta       >savedintr,u    ; save the original interrupt character
+                    stb       >savedquit,u    ; save the original quit character
+                    ifne      picothing       ; is this a Pico-Thing
+                    ldd       #$8D8C          ; use its down and up arrow keys
                     else
-                    ldd       #$0A0C              Reload with up & down arrows
+                    ldd       #$0A0C          ; use the down and up arrow keys
                     endc
-                    std       <$10,x              Save 'em
-                    lda       $06,x               Get PD.NUL count (normally 0)
-                    sta       >u1811,u            Save copy
-                    lda       #$05                Replace with 5
-                    sta       $06,x
-                    clra
-                    clrb                          Reset path options to new settings
-                    os9       I$SetStt            Do SS.OPT Setstat
+                    std       <PD.INT-PD.OPT,x ; make the arrows the interrupt and quit keys
+                    lda       PD.NUL-PD.OPT,x ; get the end of line null count
+                    sta       >savednulls,u   ; save the original count
+                    lda       #$05            ; use five nulls
+                    sta       PD.NUL-PD.OPT,x ; set the new null count
+                    clra                      ; standard input
+                    clrb                      ; set the path options
+                    os9       I$SetStt        ; use the new keys
 
-* Non-SCF devices go here (ex. a script file would be RBF)
-L1914               ldb       #SS.SSig            Send signal on data ready
-                    ldx       #$000B              Signal code to send is $B
-                    rts                           Do SetStt, clear <E signal copy, and go to L191C
+* non-SCF devices go here (for example a script file would be RBF)
+SetupKeySignal      ldb       #SS.SSig        ; send a signal when data is ready
+                    ldx       #$000B          ; the signal to send
+                    rts                       ; return so the caller sets it up
 
-* X still is $B from L1914
-* Called when F$Sleep @ L0171 is interrupted by keyboard/mouse signal
-L191C               ldb       <u000E              Get Signal code
-                    clr       <u000E              Clear memory copy of signal code
-                    cmpb      #S$Abort            Keyboard abort signal (<CTRL>-<E>)?
-                    bne       L1928               No, check next
-                    bsr       L1932               Write CR out if no history yet
-                    bra       L1967               Go backwards in history
+* X is still $B from SetupKeySignal
+* called when the F$Sleep at SleepLoop is woken by a keyboard or mouse signal
+CheckHistSignal     ldb       <lastsignal     ; get the signal received
+                    clr       <lastsignal     ; mark it as dealt with
+                    cmpb      #S$Abort        ; was it the quit key
+                    bne       NotAbortSig     ; branch if not
+                    bsr       HistoryNewLine  ; start a new line if not yet in the history
+                    bra       HistoryBack     ; go back in the history
 
-L1928               cmpb      #S$Intrpt           Keyboard interrupt signal (<CTRL>-<C>)?
-                    lbne      L017B               No check for $B signal (ignore rest)
-                    bsr       L1932               Write CR out if no history yet
-                    bra       L1991               Go forwards in history
+NotAbortSig         cmpb      #S$Intrpt       ; was it the interrupt key
+                    lbne      CheckKeySignal  ; branch if not to check for a key press
+                    bsr       HistoryNewLine  ; start a new line if not yet in the history
+                    bra       HistoryForward  ; go forward in the history
 
-* Keyboard abort or Keyboard interrupt signal
-L1932               tst       >u180D,u            Any history entries yet?
-                    bne       L193D               Yes, exit
-                    bsr       L1959               Otherwise, put CR into the buffer
-                    os9       I$WritLn            Write it out to standard out
-L193D               rts
+* keyboard abort or keyboard interrupt signal
+HistoryNewLine      tst       >historyline,u  ; are we already moving through the history
+                    bne       NewLineDone     ; branch if so
+                    bsr       FakeEmptyLine   ; set up a carriage return to write
+                    os9       I$WritLn        ; write it to standard input
+NewLineDone         rts                       ; return
 
-L193E               os9       I$ReadLn            Read in line
-                    bcc       L194E               No error, skip ahead
-* NOTE: WHEN THE ABORT A SUB-FORKED PROGRAM BUG OCCURS, THE ABOVE READLN
-* EXITS WITH CARRY SET & B=0 (ERROR 0)
-                    cmpb      #$02                Go backward in history buffer signal?
-                    beq       L1967               Yes, go process
-                    cmpb      #$03                Go forward in history buffer signal?
-                    beq       L1991               Yes, go process
-                    lbra      L1AAA               Go to parse routine with unknown error in B
-L194E               cmpy      #$0001              Just 1 char. read?
-                    lbeq      L1AA3               Yes, go do normal parsing (no error)
-                    lbra      L1A37               Otherwise, change chars <$0D to spaces
+ReadHistLine        os9       I$ReadLn        ; read the rest of the line
+                    bcc       GotCmdLine      ; branch if there was no error
+* note: when the abort a sub-forked program bug occurs, the ReadLn above
+* exits with carry set and B = 0 (error 0)
+                    cmpb      #S$Abort        ; was the read cut short by the quit key
+                    beq       HistoryBack     ; branch if so to go back in the history
+                    cmpb      #S$Intrpt       ; was it the interrupt key
+                    beq       HistoryForward  ; branch if so to go forward in the history
+                    lbra      ParseWithError  ; parse with the error
 
-* Change A to be standard output???
-L1959               lda       #C$CR               Carriage return
-                    leax      >u0124,u            ??? Point to a buffer
-                    sta       ,x                  Save CR there
-                    clra                          Prepare to write the CR out to standard input
-                    ldy       #$0001
-                    rts
-* PD.QUT (redefined to be go back 1 in history buffer)
-L1967               tst       >u180C,u            Any lines in history buffer?
-                    bne       L1972               Yes, go move between them
-                    bsr       L1959               Otherwise, put CR into buffer
-                    lbra      L1AA3               Go to normal command parse routine (no error)
+GotCmdLine          cmpy      #$0001          ; is the line only a carriage return
+                    lbeq      ParseNoError    ; branch if so to parse it without saving it
+                    lbra      AddHistory      ; save the line in the history and parse it
 
-L1972               ldb       >u180D,u            Get 'current' history buffer entry #
-                    cmpb      #$01                On the first one?
-                    bls       L1987               Yes, go wrap to end
-                    cmpb      >u180C,u            Somehow point past last one?
-                    bhi       L1987               Yes, bump back to last one
-                    decb                          Bump to previous one
-                    stb       >u180D,u            Save it as 'current' history entry #
-                    bra       L19B3
+* set up a one byte empty line on standard input (perhaps should be output)
+FakeEmptyLine       lda       #C$CR           ; get a carriage return
+                    leax      >linebuf,u      ; point at the temporary buffer
+                    sta       ,x              ; put the carriage return there
+                    clra                      ; standard input
+                    ldy       #$0001          ; one byte
+                    rts                       ; return
 
-L1987               ldb       >u180C,u            Get highest history entry #
-                    stb       >u180D,u            Make it the current
-                    bra       L19B3
+* PD.QUT (redefined to go back one entry in the history buffer)
+HistoryBack         tst       >historycount,u ; are there any lines in the history
+                    bne       StepBack        ; branch if so
+                    bsr       FakeEmptyLine   ; set up an empty line
+                    lbra      ParseNoError    ; parse it
 
-* PD.INT (redefined to be go forward 1 in history buffer)
-L1991               tst       >u180C,u            Any lines in history buffer?
-                    bne       L199C               Yes, go move between them
-                    bsr       L1959               Otherwise, put CR into buffer
-                    lbra      L1AA3               Go to normal command parse routine (no error)
+StepBack            ldb       >historyline,u  ; get the current history entry number
+                    cmpb      #$01            ; is it the first one
+                    bls       WrapToNewest    ; branch if so to wrap to the newest
+                    cmpb      >historycount,u ; is it past the last one
+                    bhi       WrapToNewest    ; branch if so to go back to the newest
+                    decb                      ; step back one entry
+                    stb       >historyline,u  ; make it the current entry
+                    bra       ShowHistEntry   ; go and show it
 
-L199C               ldb       >u180D,u            Get current history entry #
-                    cmpb      >u180C,u            Higher or same as last one?
-                    bhs       L19AD               Yes, wrap to beginning
-                    incb                          Bump to next one
-                    stb       >u180D,u            Save it as 'current' history entry #
-                    bra       L19B3
+WrapToNewest        ldb       >historycount,u ; get the newest entry number
+                    stb       >historyline,u  ; make it the current entry
+                    bra       ShowHistEntry   ; go and show it
 
-L19AD               ldb       #$01                Set history entry # to 1st one
-                    stb       >u180D,u            Save as 'current' entry #
-L19B3               bsr       L19D3               Go get ptr to history entry buffer we want
-                    sty       >u1813,u            Save 'current' history buffer ptr
-                    leax      >u0213,u            Point to expanded shell prompt
-                    ldy       >u01F7,u            Get size of expanded shell prompt
-                    lda       #$02                Std Err
-                    os9       I$WritLn            Write out shell prompt
-                    bsr       L19EA               Go Pre-load Read buffer with history entry
-                    bcc       L1A0E               No error, continue
-                    lbra      L1AAA               Normal parse with error
+* PD.INT (redefined to go forward one entry in the history buffer)
+HistoryForward      tst       >historycount,u ; are there any lines in the history
+                    bne       StepForward     ; branch if so
+                    bsr       FakeEmptyLine   ; set up an empty line
+                    lbra      ParseNoError    ; parse it
 
-* Find history entry # we want
-* Entry: B=history entry # (1-xx)
-* Exit: Y=Ptr to history buffer entry we wanted
-L19D3               ldy       >u180A,u            Get ptr to start of history buffers
-L19D8               decb                          Bump down counter to find entry we want
-                    beq       L19E9               Found it, skip ahead
-L19DB               tst       ,y+                 Wrong one, search for end of one we are checking
-                    beq       L19E4               Found it, skip ahead
-                    lbsr      L1A97               Wrap buffer ptr if we hit end of all history
-                    bra       L19DB               Keep searching for end of current entry
+StepForward         ldb       >historyline,u  ; get the current history entry number
+                    cmpb      >historycount,u ; is it the last one or beyond
+                    bhs       WrapToOldest    ; branch if so to wrap to the oldest
+                    incb                      ; step forward one entry
+                    stb       >historyline,u  ; make it the current entry
+                    bra       ShowHistEntry   ; go and show it
 
-L19E4               lbsr      L1A97               Wrap buffer ptr if we hit end of all history
-                    bra       L19D8               Go into next entry in history buffers
+WrapToOldest        ldb       #$01            ; get the oldest entry number
+                    stb       >historyline,u  ; make it the current entry
+ShowHistEntry       bsr       FindHistEntry   ; find that history entry
+                    sty       >historyptr,u   ; save the pointer to it
+                    leax      >prompttext,u   ; point at the expanded shell prompt
+                    ldy       >promptsize,u   ; get the length of the prompt
+                    lda       #$02            ; write to standard error
+                    os9       I$WritLn        ; write the prompt again
+                    bsr       FillFromHistory ; put the entry in the read buffer
+                    bcc       EchoHistEntry   ; branch if that worked
+                    lbra      ParseWithError  ; parse with the error
 
-L19E9               rts                           Found it, leave
+* find the history entry we want
+* Entry: B = history entry number (from 1)
+* Exit: Y = pointer to the history buffer entry we wanted
+FindHistEntry       ldy       >historystart,u ; point at the oldest history entry
+EntryCountLoop      decb                      ; count down to the entry we want
+                    beq       FoundHistEntry  ; branch if this is it
+SkipEntryLoop       tst       ,y+             ; is this the end of the entry
+                    beq       NextHistEntry   ; branch if so
+                    lbsr      WrapHistory     ; wrap round the end of the history
+                    bra       SkipEntryLoop   ; keep looking for the end
 
-L19EA               leax      >u0124,u            Point to temp buffer
-                    ldy       >u1813,u            Get ptr to current history buffer
-                    clrb                          Set counter to 0 (size of buffer)
-L19F4               lda       ,y+                 Get char from history buffer
-                    beq       L1A00               Found end, continue
-                    sta       ,x+                 Put it in temp buffer
-                    incb                          Bump up size counter
-                    lbsr      L1A97               Wrap buffer ptr if we hit end of all history
-                    bra       L19F4               Continue copying into temp buffer
-L1A00               clra                          D=Size of history buffer
-                    decb
-                    tfr       d,y                 Move to proper register
-                    leax      >u0124,u            Point to buffer history copy
-                    ldb       #SS.Fill            Fill it with current selected history command
-                    os9       I$SetStt
-                    rts
+NextHistEntry       lbsr      WrapHistory     ; wrap round the end of the history
+                    bra       EntryCountLoop  ; go on to the next entry
 
-* Successfull SS.Fill of history buffer goes here
-L1A0E               lda       #$01                Write copy of history buffer to std out
-                    os9       I$Write
-                    leax      >u0124,u            Point to current history buffer again
-                    tfr       y,d                 Transfer # bytes written to D
-                    lda       #C$BSP              Backspace char
-L1A1B               sta       ,x+                 Fill buffer with backspaces
-                    decb
-                    bne       L1A1B
-                    leax      >u0124,u            Write them to reset cursor to start of line
-                    lda       #$01
-                    os9       I$Write
-                    ldd       #SS.Relea           Eat keyboard signal (SS.Fill cleared it out of
-                    os9       I$SetStt            the read buffer already)
-                    ldb       #SS.SSig            Setup for re-enabling it
-                    ldx       #$000B              Signal Code to send on keypress=$B
-                    lbra      L016A               Go re-enable signal send on keyboard/mouse input
+FoundHistEntry      rts                       ; return
 
-* Put new entry into history buffers, adjusting # used, etc.)
-* Entry: Y=# bytes read in ReadLn <>1
-L1A37               pshs      y                   Preserve # bytes read
-                    tfr       y,d                 Move to D reg
-                    ldy       >u1808,u            Get ptr to where next history entry will go
-                    leax      >u0124,u            Point to line entered by user
-L1A44               lda       ,x+                 Get char
-                    cmpa      #C$CR               Control char <$0d?
-                    bhs       L1A4C               No, save the character
-                    lda       #C$SPAC             Replace with space char if it is
-L1A4C               sta       ,y+                 Save char into history buffer
-                    bsr       L1A97               Wrap to beginning if we hit end
-                    cmpy      >u180A,u            Point to entry #1?
-                    bne       L1A59               No, continue
-                    bsr       L1A7B               Yes, make new #1 entry & drop # of entries
-L1A59               decb                          Drop # bytes left in new entry
-                    bne       L1A44               Not done, continue
-                    clr       ,y+                 mark end with NUL
-                    bsr       L1A97               Wrap to beginning if at end
-                    cmpy      >u180A,u            Pointing to entry #1?
-                    bne       L1A69               No, skip ahead
-                    bsr       L1A7B               Yes, make new #1 entry & drop # of entries
-L1A69               inc       >u180C,u            Increase # of entries
-                    sty       >u1808,u            Save ptr to where next history entry will go
-                    puls      y                   Restore # bytes read
-                    clra                          Point to temp buffer again
-                    leax      >u0124,u
-                    bra       L1AA3               Normal parse, no error
+FillFromHistory     leax      >linebuf,u      ; point at the temporary buffer
+                    ldy       >historyptr,u   ; point at the current history entry
+                    clrb                      ; start the length at zero
+CopyHistLoop        lda       ,y+             ; get a character of the entry
+                    beq       FillReadBuffer  ; branch if it is the end
+                    sta       ,x+             ; copy it to the temporary buffer
+                    incb                      ; count it
+                    lbsr      WrapHistory     ; wrap round the end of the history
+                    bra       CopyHistLoop    ; copy the next character
 
-* Reset ptr to new 1st entry in history buffer
-L1A7B               pshs      y                   Preserve current location in history buffer
-                    ldy       >u180A,u            Point to start of 1st entry
-L1A82               tst       ,y+                 End of current entry?
-                    beq       L1A8A               Yes, skip ahead
-                    bsr       L1A97               No, wrap if we need to
-                    bra       L1A82               Keep going until we find end
-L1A8A               bsr       L1A97               Wrap if we need to
-                    dec       >u180C,u            Dec # lines in history buffer
-                    sty       >u180A,u            Save new 'start of history' ptr
-                    puls      pc,y                Restore current location & return
-* If we are at end of history buffers, wrap to beginning (raw, has nothing to
-*   do with entry #'s)
-L1A97               cmpy      >u1806,u            Are we at end of buffer for history entries?
-                    bne       L1AA2               No, continue on
-                    leay      >u1815,u            Yes, reset to beginning of history buffers
-L1AA2               rts
+FillReadBuffer      clra                      ; make the length sixteen bits
+                    decb                      ; leave out the carriage return
+                    tfr       d,y             ; move the length to Y
+                    leax      >linebuf,u      ; point at the copy of the entry
+                    ldb       #SS.Fill        ; ask to fill the read buffer
+                    os9       I$SetStt        ; fill it with the history entry
+                    rts                       ; return
 
-L1AA3               bsr       L1AB1               Reset std paths to normal <CTRL>-<E>/<C> settings
-                    andcc     #^Carry             No error
-                    lbra      L018B               Normal command processing
+* successful SS.Fill from the history buffer goes here
+EchoHistEntry       lda       #$01            ; write to standard output
+                    os9       I$Write         ; show the history entry
+                    leax      >linebuf,u      ; point at the temporary buffer
+                    tfr       y,d             ; get the number of bytes written
+                    lda       #C$BSP          ; get a backspace
+BackspaceLoop       sta       ,x+             ; fill the buffer with backspaces
+                    decb                      ; count them
+                    bne       BackspaceLoop   ; branch if more to fill
+                    leax      >linebuf,u      ; point at the backspaces
+                    lda       #$01            ; write to standard output
+                    os9       I$Write         ; move the cursor back to the start of the entry
+                    ldd       #SS.Relea       ; release the keyboard signal
+                    os9       I$SetStt        ; the fill already took the key out of the buffer
+                    ldb       #SS.SSig        ; send a signal when data is ready
+                    ldx       #$000B          ; the signal to send on a key press
+                    lbra      EnableKeySignal ; set it up again and wait for keys
 
-L1AAA               bsr       L1AB1               Reset std paths to normal <CTRL>-<E>/<C> settings
-                    orcc      #Carry              Error
-                    lbra      L018B               Normal command processing
+* put a new entry into the history buffer, adjusting the number used
+* Entry: Y = number of bytes read by ReadLn (not 1)
+AddHistory          pshs      y               ; preserve the number of bytes read
+                    tfr       y,d             ; count the bytes in D
+                    ldy       >historynext,u  ; point at where the next history entry goes
+                    leax      >linebuf,u      ; point at the line just read
+AddHistLoop         lda       ,x+             ; get a character
+                    cmpa      #C$CR           ; is it a control character
+                    bhs       StoreHistChar   ; branch if not to save it
+                    lda       #C$SPAC         ; save a space instead
+StoreHistChar       sta       ,y+             ; save the character in the history
+                    bsr       WrapHistory     ; wrap round the end of the history
+                    cmpy      >historystart,u ; have we reached the oldest entry
+                    bne       NoDropOldest    ; branch if not
+                    bsr       DropOldest      ; drop the oldest entry
+NoDropOldest        decb                      ; count down the bytes left
+                    bne       AddHistLoop     ; branch if more to save
+                    clr       ,y+             ; end the entry with a null
+                    bsr       WrapHistory     ; wrap round the end of the history
+                    cmpy      >historystart,u ; have we reached the oldest entry
+                    bne       NoDropAtEnd     ; branch if not
+                    bsr       DropOldest      ; drop the oldest entry
+NoDropAtEnd         inc       >historycount,u ; count the new entry
+                    sty       >historynext,u  ; save where the next history entry goes
+                    puls      y               ; restore the number of bytes read
+                    clra                      ; clear the high byte
+                    leax      >linebuf,u      ; point at the line again
+                    bra       ParseNoError    ; parse it without an error
 
-* Reset all 3 standard paths' NUL counts/Keyboard Interrupt/Terminate settings
-L1AB1               pshs      x,d                 Preserve regs
-                    tst       >u1812,u            Check flag
-                    beq       L1AD6               If 0 skip ahead
-                    leas      <-PD.OPT,s          Make 32 byte buffer on stack
-                    leax      ,s                  Point X to buffer
-                    clrb                          CHANGE TO CLRB
-                    clra                          Standard input path
-                    bsr       L1AD8               Restore NUL counts, Keyboard Intrpt/Terminate
-                    lda       #$01                Do same for Standard output path
-                    bsr       L1AD8
-                    lda       #$02                Do same for Standard Error path
-                    bsr       L1AD8
-                    leas      <PD.OPT,s           Eat stack buffer
-                    clr       >u1812,u            Reset PD.OPT flags to 0
-                    clr       >u180D,u
-L1AD6               puls      pc,x,d              Restore regs & return
+* reset the pointer to the new first entry in the history buffer
+DropOldest          pshs      y               ; preserve the place in the history
+                    ldy       >historystart,u ; point at the oldest entry
+DropOldestLoop      tst       ,y+             ; is this the end of the entry
+                    beq       DroppedOldest   ; branch if so
+                    bsr       WrapHistory     ; wrap round the end of the history
+                    bra       DropOldestLoop  ; keep looking for the end
 
-* Restore path options to preserved Keyboard terminate/interrupt & end of
-* line NUL counts
-L1AD8               pshs      a                   Preserve path #
-                    os9       I$GetStt            Get current PD.OPT settings
-                    lda       >u180E,u            Get copy of Keyboard terminate char
-                    sta       <PD.QUT-PD.OPT,x    Save into buffered copy
-                    lda       >u180F,u            Get copy of Keyboard interrupt char
-                    sta       <PD.INT-PD.OPT,x    Save into buffered copy
-                    lda       >u1811,u            Get copy of end of line NUL count
-                    sta       $6,x                Save into buffered copy
-                    puls      a                   Get path # back
-                    os9       I$SetStt            Reset path options with restored values & return
-                    rts
+DroppedOldest       bsr       WrapHistory     ; wrap round the end of the history
+                    dec       >historycount,u ; one less line in the history
+                    sty       >historystart,u ; the next entry is now the oldest
+                    puls      pc,y            ; restore the place in the history and return
 
-                    emod
-eom                 equ       *
-                    end
+* if we are at the end of the history buffer, wrap to the beginning (raw, has
+*   nothing to do with entry numbers)
+WrapHistory         cmpy      >historyend,u   ; are we at the end of the history buffer
+                    bne       WrapDone        ; branch if not
+                    leay      >historybuf,u   ; go back to the start of the history buffer
+WrapDone            rts                       ; return
+
+ParseNoError        bsr       RestoreKeys     ; put back the normal interrupt and quit keys
+                    andcc     #^Carry         ; no error
+                    lbra      GotLine         ; process the command line
+
+ParseWithError      bsr       RestoreKeys     ; put back the normal interrupt and quit keys
+                    orcc      #Carry          ; flag the error
+                    lbra      GotLine         ; process the command line
+
+* restore the null count and the quit and interrupt keys of all three paths
+RestoreKeys         pshs      x,d             ; preserve the registers
+                    tst       >keysaltered,u  ; were the keys changed
+                    beq       RestoreDone     ; branch if not
+                    leas      <-PD.OPT,s      ; make room for the path options on the stack
+                    leax      ,s              ; point at the room
+                    clrb                      ; ask for the path options
+                    clra                      ; standard input
+                    bsr       RestorePathKeys ; restore its keys and null count
+                    lda       #$01            ; standard output
+                    bsr       RestorePathKeys ; restore its keys and null count
+                    lda       #$02            ; standard error
+                    bsr       RestorePathKeys ; restore its keys and null count
+                    leas      <PD.OPT,s       ; discard the path options
+                    clr       >keysaltered,u  ; the keys no longer need restoring
+                    clr       >historyline,u  ; no longer moving through the history
+RestoreDone         puls      pc,x,d          ; restore the registers and return
+
+* restore the path options to the saved keyboard quit and interrupt keys and
+* end of line null count
+RestorePathKeys     pshs      a               ; preserve the path number
+                    os9       I$GetStt        ; get the current path options
+                    lda       >savedquit,u    ; get the original quit character
+                    sta       <PD.QUT-PD.OPT,x ; put it in the path options
+                    lda       >savedintr,u    ; get the original interrupt character
+                    sta       <PD.INT-PD.OPT,x ; put it in the path options
+                    lda       >savednulls,u   ; get the original end of line null count
+                    sta       PD.NUL-PD.OPT,x ; put it in the path options
+                    puls      a               ; get the path number back
+                    os9       I$SetStt        ; set the restored path options
+                    rts                       ; return
+
+                    emod                      ; module CRC
+eom                 equ       *               ; the end of the module
+                    end                       ; end of the source
 
