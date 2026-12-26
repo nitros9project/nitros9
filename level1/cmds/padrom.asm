@@ -11,13 +11,13 @@
                     ttl       ROM padding utility
 
                     ifp1
-                    use       defsfile
+                    use       defsfile        ; the system definitions
                     endc
 
 * Here are some tweakable options
-DOHELP              set       0                   1 = include help info
-STACKSZ             set       128                 estimated stack size in bytes
-PARMSZ              set       256                 estimated parameter size in bytes
+DOHELP              set       0               ; 1 includes the help text and 0 leaves it out
+STACKSZ             set       128             ; the stack size to allow for in bytes
+PARMSZ              set       256             ; the parameter size to allow for in bytes
 
 * Module header definitions
 tylg                set       Prgrm+Objct
@@ -25,381 +25,329 @@ atrv                set       ReEnt+rev
 rev                 set       $00
 edition             set       1
 
-                    mod       eom,name,tylg,atrv,start,size
+                    mod       eom,name,tylg,atrv,start,size ; module header
 
-* Your utility's static storage vars go here
-                    org       0
-* These vars are used by the base template and shouldn't be removed
-parmptr             rmb       2                   pointer to our command line params
-filecnt             rmb       1
-* These vars are used for this example, it will probably change for you
-hexcnt              rmb       1                   used by hex routine
-hexvalue            rmb       2                   maximum size is $FFFF
-openmode            rmb       1
-openpath            rmb       1
-filesize            rmb       2
-gota                rmb       1
-gotb                rmb       1
-padbyte             rmb       1
-padpage             rmb       256
-cleartop            equ       .
-                    rmb       STACKSZ+PARMSZ
-size                equ       .
+                    org       0               ; the data area
 
-* The utility name and edition goes here
-name                fcs       /PadROM/
-                    fcb       edition
+* the data area
+parmptr             rmb       2               ; where the parameters start
+filecnt             rmb       1               ; the number of names in the parameters
+hexcnt              rmb       1               ; the number of digits found
+hexvalue            rmb       2               ; the value of a hexadecimal number and so the size to pad to
+openmode            rmb       1               ; the mode to open the files in
+openpath            rmb       1               ; the path of the file
+filesize            rmb       2               ; the size of the file
+gota                rmb       1               ; not used
+gotb                rmb       1               ; not used
+padbyte             rmb       1               ; the byte to pad with
+padpage             rmb       256             ; a page of that byte
+cleartop            equ       .               ; everything before this is cleared at the start
+                    rmb       STACKSZ+PARMSZ  ; room for the stack and the parameters
+size                equ       .               ; the size of the data area
 
-* Place constant strings here
-                    ifne      DOHELP
-HlpMsg              fcb       C$LF
-                    fcc       /Use: NGU [<opts>] <path> [<path>] [<opts>]/
-                    fcb       C$LF
-                    fcc       /   -a    option 1/
-                    fcb       C$LF
-                    fcc       /   -b    option 2/
-                    fcb       C$LF
-                    fcc       /   -c=f  option 3/
-                    fcb       C$LF
-CR                  fcb       C$CR
-HlpMsgL             equ       *-HlpMsg
+name                fcs       /PadROM/        ; the module name
+                    fcb       edition         ; the edition number
+
+* the help text is still the one of ngu, from which this program was
+* made
+                    ifne      DOHELP          ; only with the help text
+HlpMsg              fcb       C$LF            ; start with an empty line
+                    fcc       /Use: NGU [<opts>] <path> [<path>] [<opts>]/ ; how to use it
+                    fcb       C$LF            ; go to the next line
+                    fcc       /   -a    option 1/ ; the a option of ngu
+                    fcb       C$LF            ; go to the next line
+                    fcc       /   -b    option 2/ ; the b option of ngu
+                    fcb       C$LF            ; go to the next line
+                    fcc       /   -c=f  option 3/ ; the c option of ngu
+                    fcb       C$LF            ; leave a line empty
+CR                  fcb       C$CR            ; end of the text
+HlpMsgL             equ       *-HlpMsg        ; the length of the help text
                     endc
-BadSize             fcc       /padrom only pads up to $FFFF bytes/
-                    fcb       C$CR
-BadSizeL            equ       *-BadSize
-BadPad              fcc       /file size exceeds pad size/
-                    fcb       C$CR
-BadPadL             equ       *-BadPad
-UnkOpt              fcc       /unknown option: /
-UnkOptL             equ       *-UnkOpt
+BadSize             fcc       /padrom only pads up to $FFFF bytes/ ; shown for a file that is too large
+                    fcb       C$CR            ; end of the line
+BadSizeL            equ       *-BadSize       ; its length
+BadPad              fcc       /file size exceeds pad size/ ; shown for a file above the size to pad to
+                    fcb       C$CR            ; end of the line
+BadPadL             equ       *-BadPad        ; its length
+UnkOpt              fcc       /unknown option: / ; the text before an unknown option
+UnkOptL             equ       *-UnkOpt        ; its length
 
-* Here's how registers are set when this process is forked:
-*
-*   +-----------------+  <--  Y          (highest address)
-*   !   Parameter     !
-*   !     Area        !
-*   +-----------------+  <-- X, SP
-*   !   Data Area     !
-*   +-----------------+
-*   !   Direct Page   !
-*   +-----------------+  <-- U, DP       (lowest address)
-*
-*   D = parameter area size
-*  PC = module entry point abs. address
-*  CC = F=0, I=0, others undefined
+* the start of the program. On entry U is the start of the data area,
+* X and S are its end and the start of the parameters, Y is the end of
+* the parameters and D is their size. DP is the page of U, and
+* interrupts are on. First clear the variables up to cleartop
+start               subd      #$0001          ; one byte is just the carriage return
+                    lbeq      ShowHelp        ; branch if there are no parameters
 
-* The start of the program is here.
-* Before any command line processing is done, we clear out
-* our static memory from U to cleartop, then determine the
-* size of our data area (minus the stack).
-start               subd      #$0001              subtract 1 from D (param length)
-                    lbeq      ShowHelp            if zero, no params were on line
-
-                    pshs      u,x                 save registers for later
-                    leax      cleartop,u          point to end of area to zero out
-                    ifne      H6309
-                    subr      u,x                 subtract U from X
-                    tfr       x,w                 and put X in W
-                    clr       ,-s                 put a zero on the stack
-                    tfm       s,u+                and use TFM to clear starting at U
-                    leas      1,s                 clean up the stack
+                    pshs      u,x             ; save the registers
+                    leax      cleartop,u      ; point at the end of what is cleared
+                    ifne      H6309           ; only on a 6309
+                    subr      u,x             ; get the number of bytes
+                    tfr       x,w             ; use it as the count
+                    clr       ,-s             ; put a zero on the stack
+                    tfm       s,u+            ; copy it over all of them
+                    leas      1,s             ; drop the zero
                     else
-                    pshs      x                   save end pointer on stack
-clrnxt              clr       ,u+                 clear out
-                    cmpu      ,s                  done?
-                    bne       clrnxt              branch if not
-                    leas      2,s                 else clear stack
+                    pshs      x               ; save the end
+clrnxt              clr       ,u+             ; clear a byte
+                    cmpu      ,s              ; was it the last one
+                    bne       clrnxt          ; branch if not
+                    leas      2,s             ; drop the end
                     endc
-                    puls      x,u                 and restore our earlier saved registers
+                    puls      x,u             ; restore the registers
 
-InitVars            stx       <parmptr            save parameter pointer
-                    lda       #UPDAT.             get default open mode
-                    sta       <openmode           and save it
-                    lda       #$FF
-                    sta       <padbyte            assume a default pad byte
+InitVars            stx       <parmptr        ; save where the parameters start
+                    lda       #UPDAT.         ; read and write the files
+                    sta       <openmode       ; unless an option says otherwise
+                    lda       #$FF            ; pad with $FF
+                    sta       <padbyte        ; unless an option says otherwise
 
-* At this point we have determined our buffer space and saved pointers
-* for later use.  Now we will parse the command line for options that
-* begin with a dash.
-* Note that X will NOT point to a space, but to either a CR (if no
-* parameters were passed) or the first non-space character of the
-* parameter.
-* Here we merely grab the byte at X into A and test for end of line,
-* exiting if so.  Utilities that don't require arguments should
-* comment out the following three lines.
-GetChar             lda       ,x+                 get next character on cmd line
-                    cmpa      #C$CR               CR?
-                    beq       DoPadROM            if so, do whatever this utility does
-                    cmpa      #'-                 is it an option?
-                    beq       GetDash             if so, process it
-                    inc       <filecnt            else must be a non-option argument (file)
-                    lbsr      SkipNSpc            move past the argument
-ChkDash             lbsr      SkipSpcs            and any following spaces
-                    bra       GetChar             start processing again
-GetDash             clr       -1,x                wipe out the dash from the cmd line
-GetDash2            ldd       ,x+                 load option char and char following
-                    ora       #$20                make lowercase
-IsItX               cmpa      #'x                 is it this option?
-                    bne       IsItC               branch if not
-                    lda       #EXEC.+UPDAT.
-                    sta       <openmode
-                    bra       FixCmdLn
-IsItC               cmpa      #'c                 is it this option?
-                    bne       BadOpt              branch if not
-                    cmpb      #'=                 2nd char =?
-                    lbne      ShowHelp            show help if not
-                    clr       -$01,x              write over c
-                    clr       ,x+                 and = sign, inc X to dest dir
-* check for valid char after -c=
-                    lbsr      Hex2Int             get value of hex pad char
-                    lda       <hexvalue+1
-                    sta       <padbyte            save pad character byte
-                    lda       ,x                  get char at X (should be space or CR)
-                    cmpa      #C$SPAC
-                    beq       ChkDash
-                    cmpa      #C$CR
-                    beq       ChkDash
-                    lbra      ShowHelp            neither, so show help
+* the first pass over the parameters takes the options and puts nulls
+* over them, so the second pass finds only the size and the names. X
+* points at a character that is not a space
+GetChar             lda       ,x+             ; get a character
+                    cmpa      #C$CR           ; is it the end of the line
+                    beq       DoPadROM        ; branch if so to do the work
+                    cmpa      #'-             ; does an option start here
+                    beq       GetDash         ; branch if so
+                    inc       <filecnt        ; count the size or a name
+                    lbsr      SkipNSpc        ; skip it
+ChkDash             lbsr      SkipSpcs        ; skip the spaces after it
+                    bra       GetChar         ; look at the next word
 
-FixCmdLn            clr       -$01,x              wipe out option character
-                    cmpb      #'0
-                    blt       ChkDash             start dash option processing again
-                    bra       GetDash             possibly another option following?
+* take the options after a dash. There can be more than one
+GetDash             clr       -1,x            ; put a null over the dash
+GetDash2            ldd       ,x+             ; get the letter and the character after it
+                    ora       #$20            ; make the letter lower case
+IsItX               cmpa      #'x             ; is it the option for files that can be run
+                    bne       IsItC           ; branch if not
+                    lda       #EXEC.+UPDAT.   ; open them with that attribute as well
+                    sta       <openmode       ; save the mode
+                    bra       FixCmdLn        ; put a null over it
 
-* We branch here if we encounter an unknown option character
-* A = bad option character
-BadOpt              leax      UnkOpt,pcr
-                    ldy       #UnkOptL
-                    ldb       #C$CR
-                    pshs      d                   save bad option and CR on stack
-                    lda       #$02                stderr
-                    os9       I$Write
-                    leax      ,s                  point X at option char on stack
-                    os9       I$WritLn            print option and CR
-                    puls      d                   clean up stack
-                    lbra      ShowHelp
+IsItC               cmpa      #'c             ; is it the option for the byte to pad with
+                    bne       BadOpt          ; branch if not
+                    cmpb      #'=             ; does an equals sign follow
+                    lbne      ShowHelp        ; branch if not to leave
+                    clr       -$01,x          ; put a null over the letter
+                    clr       ,x+             ; put a null over the equals sign
+                    lbsr      Hex2Int         ; get the number
+                    lda       <hexvalue+1     ; get its low byte
+                    sta       <padbyte        ; pad with that
+                    lda       ,x              ; get the character after it
+                    cmpa      #C$SPAC         ; is it a space
+                    beq       ChkDash         ; branch if so to look at the next word
+                    cmpa      #C$CR           ; is it the end of the line
+                    beq       ChkDash         ; branch if so
+                    lbra      ShowHelp        ; anything else is wrong
 
+* go on after an option with no value
+FixCmdLn            clr       -$01,x          ; put a null over the letter
+                    cmpb      #'0             ; can the next character be an option
+                    blt       ChkDash         ; branch if not to look at the next word
+                    bra       GetDash         ; take it as an option
 
-* At this point options are processed.
-* We load X with our parameter pointer and go down the command line
-* looking at each file to process (options have been wiped out with
-* spaces)
-*
-* Note, the following two instructions may not be needed, depending on
-* if your utility requires a non-option on the command line.
-DoPadROM
-* Before processing any parameters, fill <padpage with <padchar
-                    clrb
-                    lda       <padbyte
-                    leax      padpage,u
-fillpage            sta       ,x+
-                    decb
-                    bne       fillpage
+* show an unknown option. A is the option in lower case
+BadOpt              leax      UnkOpt,pcr      ; point at the text before it
+                    ldy       #UnkOptL        ; get its length
+                    ldb       #C$CR           ; put a carriage return after the option
+                    pshs      d               ; put both on the stack
+                    lda       #$02            ; write to standard error
+                    os9       I$Write         ; write the text
+                    leax      ,s              ; point at the option
+                    os9       I$WritLn        ; write it and end the line
+                    puls      d               ; drop the two
+                    lbra      ShowHelp        ; leave the program
 
-* Get parameter pointer and skip leading spaces
-                    ldx       <parmptr            get our parameter pointer
-                    lbsr      SkipSpcs            skip any leading spaces
-* First parameter should be a hex pad size (maximum 4 hex bytes)
-                    lbsr      Hex2Int             get hex value
-                    dec       <filecnt            decrement file count
-                    lbeq      ShowHelp            if no other file, exit with error
-DoLoop              lbsr      SkipSpcs            skip any leading spaces
-                    cmpa      #C$CR               end of parameters?
-                    beq       ExitOk              if so, end the utility
-                    pshs      x                   save pointer to arg
-                    bsr       ProcFile            process file at X
-                    puls      x                   get arg pointer
-                    lbsr      SkipNSpc            skip the argument we just processed
-                    bra       DoLoop
+* the second pass. Fill a page with the byte to pad with, then get the
+* size, which is the first word, and pad each file after it. The
+* options are nulls now, which SkipSpcs skips like spaces
+DoPadROM            clrb                      ; count 256 bytes
+                    lda       <padbyte        ; get the byte to pad with
+                    leax      padpage,u       ; point at the page
+fillpage            sta       ,x+             ; fill a byte
+                    decb                      ; count down
+                    bne       fillpage        ; branch if there are more
 
-* This routine processes one file at a time.
-* Entry: X = ptr to argument on the command line.
-* On exit, X can point to the argument or past it.
-* Note that there are NO leading spaces.
-* They have been skipped by the caller.
-* The following code just echos the command line argument, followed
-* by a carriage return.
-ProcFile
-                    lda       <openmode           get open mode
-                    ldy       #256
-                    os9       I$Write
-                    os9       I$Open              open file
-                    bcs       Exit                exit if error
-                    sta       <openpath           save path
-                    ldb       #SS.Size            we want the file size
-                    pshs      u,x                 save
-                    os9       I$GetStt            get the size
-                    stu       <filesize           save file size
-                    bcs       Exit                branch if error
-                    cmpx      #$0000              file bigger than 65535?
-                    bne       toobig              yup
-                    lda       <openpath           get path to file
-                    os9       I$Seek              seek to the end of the file
-                    bcs       Exit                branch if error
-                    puls      x,u                 restore
-* Expand the file out to the desired size
-                    ldd       <hexvalue           get pad size
-                    subd      <filesize           get remaining size left
-                    bcs       padbad
-* D now holds the number of bytes we need to write
-                    pshs      d                   save count on stack
-                    lda       <openpath           get path to file
-                    leax      padpage,u           point to pad page
-                    tst       ,s                  greater than 256 bytes left?
-                    beq       cont2               no, write remaining
-                    ldy       #256                for 256 bytes
-cont                os9       I$Write             write it out
-                    bcs       Exit                branch if error
-                    dec       ,s                  decrement page count
-                    bne       cont
-cont2               puls      y                   get count off stack into Y
-                    os9       I$Write             write out remaining bytes
-                    bcs       Exit                branch if error
+                    ldx       <parmptr        ; point at the parameters
+                    lbsr      SkipSpcs        ; skip the spaces and nulls
+                    lbsr      Hex2Int         ; get the size to pad to
+                    dec       <filecnt        ; leave it out of the count of names
+                    lbeq      ShowHelp        ; branch if there are no files
+DoLoop              lbsr      SkipSpcs        ; skip the spaces and nulls
+                    cmpa      #C$CR           ; is it the end of the line
+                    beq       ExitOk          ; branch if so as all are done
+                    pshs      x               ; save the pointer to the name
+                    bsr       ProcFile        ; pad the file
+                    puls      x               ; point at the name again
+                    lbsr      SkipNSpc        ; skip the name
+                    bra       DoLoop          ; go on to the next one
 
-* Now close the file and return
-                    os9       I$Close             close it
-                    rts
+* pad one file. X points at its name, with no spaces in front, and can
+* have any value on return. The program ends if there is an error. The
+* first write is left over from ngu. It takes the mode for a path
+* number, so it fails unless that path is open
+ProcFile            lda       <openmode       ; get the mode to open it in
+                    ldy       #256            ; the size of a page
+                    os9       I$Write         ; write to a path that should not be open
+                    os9       I$Open          ; open the file
+                    bcs       Exit            ; branch if that failed
+                    sta       <openpath       ; save its path
+                    ldb       #SS.Size        ; ask for the size of the file
+                    pshs      u,x             ; save the registers
+                    os9       I$GetStt        ; get it in X and U
+                    stu       <filesize       ; save the low half
+                    bcs       Exit            ; branch if that failed
+                    cmpx      #0              ; is the high half zero
+                    bne       toobig          ; branch if not
+                    lda       <openpath       ; get the path of the file
+                    os9       I$Seek          ; go to its end
+                    bcs       Exit            ; branch if that failed
+                    puls      x,u             ; restore the registers
 
-toobig              lda       #$02                stdout
-                    ldy       #BadSizeL           get length of bad size message
-                    leax      BadSize,pcr         and point to it
-                    os9       I$WritLn            send out the message
-                    bra       error1
+* write whole pages and then what is left. D is the number of bytes to
+* add, so its high byte is the number of pages
+                    ldd       <hexvalue       ; get the size to pad to
+                    subd      <filesize       ; take away the size of the file
+                    bcs       padbad          ; branch if the file is larger
+                    pshs      d               ; save the number of bytes to write
+                    lda       <openpath       ; get the path of the file
+                    leax      padpage,u       ; point at the page to pad with
+                    tst       ,s              ; are there whole pages to write
+                    beq       cont2           ; branch if not
+                    ldy       #256            ; write a page
+cont                os9       I$Write         ; write it
+                    bcs       Exit            ; branch if that failed
+                    dec       ,s              ; count down the pages
+                    bne       cont            ; branch if there are more
+cont2               puls      y               ; get the number of bytes left
+                    os9       I$Write         ; write them
+                    bcs       Exit            ; branch if that failed
 
-padbad              lda       #$02
-                    ldy       #BadPadL
-                    leax      BadPad,pcr
-                    os9       I$WritLn
-error1              ldb       #$01
-                    bra       Exit
+                    os9       I$Close         ; close the file
+                    rts                       ; return to the caller
 
-ShowHelp            equ       *
-                    ifne      DOHELP
-                    leax      >HlpMsg,pcr         point to help message
-                    ldy       #HlpMsgL            get length
-                    lda       #$02                std error
-                    os9       I$WritLn            write it
+* the errors in the size of a file. Both end with the status 1
+toobig              lda       #$02            ; write to standard error
+                    ldy       #BadSizeL       ; get the length of the message
+                    leax      BadSize,pcr     ; point at the message
+                    os9       I$WritLn        ; write it
+                    bra       error1          ; leave with an error
+
+padbad              lda       #$02            ; write to standard error
+                    ldy       #BadPadL        ; get the length of the message
+                    leax      BadPad,pcr      ; point at the message
+                    os9       I$WritLn        ; write it
+error1              ldb       #1              ; end with an error
+                    bra       Exit            ; leave the program
+
+* wrong parameters end here as well. Without the help text nothing is
+* shown, and the status is zero
+ShowHelp            equ       *               ; show the help text or just leave
+                    ifne      DOHELP          ; only with the help text
+                    leax      >HlpMsg,pcr     ; point at the text
+                    ldy       #HlpMsgL        ; get its length
+                    lda       #$02            ; write to standard error
+                    os9       I$WritLn        ; write it
                     endc
-ExitOk              clrb                          clear carry
-Exit                os9       F$Exit              and exit
+ExitOk              clrb                      ; there was no error
+Exit                os9       F$Exit          ; leave the program
 
+* skip spaces and nulls. X points at the text. On return A is the
+* first other character and X points at it
+SkipSpcs            lda       ,x+             ; get a character
+                    beq       SkipSpcs        ; branch if it is a null
+                    cmpa      #C$SPAC         ; is it a space
+                    beq       SkipSpcs        ; branch if so
+                    leax      -1,x            ; point back at the character
+                    rts                       ; return to the caller
 
-* This routine skip over spaces and nul bytes
-*
-* Entry:
-*   X = ptr to data to parse
-* Exit:
-*   X = ptr to first non-whitespace char
-*   A = non-whitespace char
-SkipSpcs            lda       ,x+
-                    beq       SkipSpcs
-                    cmpa      #C$SPAC
-                    beq       SkipSpcs
-                    leax      -1,x
-                    rts
+* skip a word. X points at the text. On return A is the space, null or
+* carriage return after the word and X points at it
+SkipNSpc            lda       ,x+             ; get a character
+                    beq       EatOut          ; branch if it is a null
+                    cmpa      #C$SPAC         ; is it a space
+                    beq       EatOut          ; branch if so
+                    cmpa      #C$CR           ; is it the end of the line
+                    bne       SkipNSpc        ; branch if not
+EatOut              leax      -1,x            ; point back at the character
+                    rts                       ; return to the caller
 
-* This routine skips over everything but spaces, nul bytes and CRs
-*
-* Entry:
-*   X = ptr to data to parse
-* Exit:
-*   X = ptr to first whitespace char
-*   A = whitespace char
-SkipNSpc            lda       ,x+
-                    beq       EatOut
-                    cmpa      #C$SPAC
-                    beq       EatOut
-                    cmpa      #C$CR
-                    bne       SkipNSpc
-EatOut              leax      -1,x
-                    rts
+* get the hexadecimal number at X in hexvalue. It has one to four
+* digits, with or without a dollar sign in front. X ends at the
+* character after it, and nulls take the place of what was read.
+* Without any digits hexvalue stays as it was. The digits go on the
+* stack first, so the last one comes off first
+Hex2Int             clr       <hexcnt         ; no digits so far
+                    lda       ,x              ; get the first character
+                    cmpa      #'$             ; is it a dollar sign
+                    bne       Hex2Int2        ; branch if not
+                    clr       ,x+             ; put a null over it
+Hex2Int2            bsr       Hex2Nib         ; get the value of a digit
+                    bcs       HexW2           ; branch if it is not one
+                    pshs      b               ; save the value
+                    inc       <hexcnt         ; count the digit
+                    lda       <hexcnt         ; get the count
+                    cmpa      #4              ; are there four
+                    beq       HexW3           ; branch if so as that is all there can be
+                    bra       Hex2Int2        ; get the next one
 
+HexW2               tst       <hexcnt         ; were there any digits
+                    beq       HexWDone        ; branch if not
 
-* Hex2Int
-*
-* Entry:
-*   X = address of hex string (1-4 bytes)
-* Exit:
-*   <hexvalue = value of hex string
-*   X = address of character after hex string
-Hex2Int             clr       <hexcnt             clear our counter
-                    lda       ,x
-                    cmpa      #'$                 hex sign?
-                    bne       Hex2Int2
-                    clr       ,x+                 clear it and move to next char
-Hex2Int2            bsr       Hex2Nib             get hex nibble at ,X
-                    bcs       HexW2               branch if done
-                    pshs      b                   save good hex byte on stack
-                    inc       <hexcnt             increment counter
-                    lda       <hexcnt             get counter
-                    cmpa      #$04                max size?
-                    beq       HexW3
-                    bra       Hex2Int2            and continue
+HexW3               clra                      ; start with zero
+                    clrb                      ; in both bytes
+                    std       <hexvalue       ; save that
 
-* Here, <hexcnt contains a count of the bytes on the stack that contain
-* hex values
-HexW2               tst       <hexcnt             any valid hex data?
-                    beq       HexWDone            no, exit
+                    puls      b               ; get the last digit
+                    stb       <hexvalue+1     ; it is the low half of the low byte
+                    dec       <hexcnt         ; count it
+                    beq       HexWDone        ; branch if there are no more
+                    lsl       ,s              ; move the digit before it
+                    lsl       ,s              ; to the high
+                    lsl       ,s              ; half of
+                    lsl       ,s              ; the byte
+                    addb      ,s+             ; add the two
+                    stb       <hexvalue+1     ; save the low byte
+                    dec       <hexcnt         ; count it
+                    beq       HexWDone        ; branch if there are no more
+                    puls      b               ; get the second digit
+                    stb       <hexvalue+0     ; it is the low half of the high byte
+                    dec       <hexcnt         ; count it
+                    beq       HexWDone        ; branch if there are no more
+                    lsl       ,s              ; move the first digit
+                    lsl       ,s              ; to the high
+                    lsl       ,s              ; half of
+                    lsl       ,s              ; the byte
+                    addb      ,s+             ; add the two
+                    stb       <hexvalue+0     ; save the high byte
 
-HexW3               clra                          clear out return hex value
-                    clrb
-                    std       <hexvalue
+HexWDone            rts                       ; return to the caller
 
-                    puls      b                   get nibble off the stack
-                    stb       <hexvalue+1
-                    dec       <hexcnt             decrement counter
-                    beq       HexWDone            branch if done
-                    lsl       ,s                  else move lo-nib on stack to hi-nib
-                    lsl       ,s
-                    lsl       ,s
-                    lsl       ,s
-                    addb      ,s+                 and add it to lonibble in B
-                    stb       <hexvalue+1
-                    dec       <hexcnt             decrement counter
-                    beq       HexWDone
-                    puls      b                   get nibble off the stack
-                    stb       <hexvalue+0
-                    dec       <hexcnt             decrement counter
-                    beq       HexWDone
-                    lsl       ,s                  else move lo-nib on stack to hi-nib
-                    lsl       ,s
-                    lsl       ,s
-                    lsl       ,s
-                    addb      ,s+                 and add it to lonibble in A
-                    stb       <hexvalue+0
+* get the value of the hexadecimal digit at X in B. If it is one,
+* carry is clear, X moves past it and a null takes its place. If not,
+* carry is set and X stays. On return A is the character
+Hex2Nib             lda       ,x              ; get the character
+                    tfr       a,b             ; work on a copy
+                    subb      #'0             ; make a digit of it
+                    cmpb      #9              ; is it one
+                    bls       IsHexDigit      ; branch if so
+                    cmpb      #'a-'0          ; is it a small letter
+                    bcs       SubLetter       ; branch if not
+                    subb      #'a-'A          ; make it a capital letter
+SubLetter           subb      #'A-'0-10       ; make a value from 10 of the letter
+                    cmpb      #$0F            ; is it above F
+                    bhi       NotHexDigit     ; branch if so
+                    cmpb      #$0A            ; is it below A
+                    bcs       NotHexDigit     ; branch if so
+IsHexDigit          andcc     #^Carry         ; clear carry as it is a digit
+                    clr       ,x              ; put a null over it
+                    leax      $01,x           ; step past it
+                    rts                       ; return to the caller
 
-HexWDone            rts
+NotHexDigit         comb                      ; set carry as it is not a digit
+                    rts                       ; return to the caller
 
-
-
-* Hex2Nib - Convert byte at X from hex to byte integer
-*
-* Entry:
-*   X = address of byte to convert
-* Exit:
-*   A = ASCII value of char at X
-*   B = byte value of hex char at X (if carry clear)
-*       OR error (if carry set)
-Hex2Nib             lda       ,x                  get char at X
-                    tfr       a,b                 transfer it to working reg (B)
-                    subb      #$30                subtract '0
-                    cmpb      #$09                compare against 9
-                    bls       L02B1               branch if valid number
-                    cmpb      #$31                uppercase?
-                    bcs       L02A7               branch if so
-                    subb      #$20                else make uppercase
-L02A7               subb      #$07                subtract
-                    cmpb      #$0F                compare against 0x0F
-                    bhi       L02B6               branch if higher
-                    cmpb      #$0A                compare against 0x0A
-                    bcs       L02B6
-L02B1               andcc     #^Carry             clear carry
-                    clr       ,x                  clear byte on cmd line
-                    leax      $01,x               move X to next char
-                    rts                           return
-L02B6               comb
-                    rts
-
-                    emod
-eom                 equ       *
-                    end
+                    emod                      ; module CRC
+eom                 equ       *               ; the end of the module
+                    end                       ; end of the source
