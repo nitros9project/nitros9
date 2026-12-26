@@ -13,7 +13,7 @@
 * Disassembled 98/09/14 23:45:22 by Disasm v1.6 (C) 1988 by RML
 
                     ifp1
-                    use       defsfile
+                    use       defsfile        ; the system definitions
                     endc
 
 tylg                set       Prgrm+Objct
@@ -21,54 +21,62 @@ atrv                set       ReEnt+rev
 rev                 set       $00
 edition             set       3
 
-                    mod       eom,name,tylg,atrv,start,size
+                    mod       eom,name,tylg,atrv,start,size ; module header
 
-                    org       0
-fpath               rmb       451
-size                equ       .
+                    org       0               ; the data area
+fpath               rmb       451             ; the path of the file and then the stack
+size                equ       .               ; the size of the data area
 
-name                fcs       /Save/
-                    fcb       edition
+name                fcs       /Save/          ; the module name
+                    fcb       edition         ; the edition number
 
-start               leay      -1,y                back up Y by one
-                    pshs      y,x                 save X Y on stack
-                    cmpx      $02,s               one byte on command line? (CR)
-                    bcc       ExitOk              branch if so
-                    ldd       #WRITE.*256+PEXEC.+PREAD.+EXEC.+UPDAT.
-                    os9       I$Create            create file of same name as arg
-                    bcs       Exit                branch if error
-                    sta       <fpath              save path
-                    lda       ,x                  get char after arg
-                    cmpa      #C$CR               CR?
-                    bne       NextMod             branch if not
-                    ldx       ,s                  else get ptr to start of cmd line
-NextMod             lda       ,x+                 get char
-                    cmpa      #C$SPAC             space?
-                    beq       NextMod             branch if so
-                    cmpa      #C$COMA             coma?
-                    beq       NextMod             branch if so
-                    leax      -$01,x              else backup 1
-                    clra                          clear ty/lang
-                    os9       F$Link              link to module
-                    bcs       Exit                branch if error
-                    stx       ,s                  save X
-                    leax      ,u                  point to start of module
-                    ldy       M$Size,x            get module size in y
-                    lda       <fpath              get path to file
-                    os9       I$Write             write module to file
-                    pshs      b,cc
-                    os9       F$UnLink            unlink module
-                    ror       ,s+
-                    puls      b
-                    bcs       Exit
-                    ldx       ,s                  get param pointer
-                    cmpx      $02,s               end of param?
-                    bcs       NextMod             branch of not
-                    os9       I$Close             else close path
-                    bcs       Exit                branch if error
-ExitOk              clrb
-Exit                os9       F$Exit
+* the start of the program. X points at the parameters and Y at their
+* end. The first name is the file, and the names after it are the
+* modules to put in it. If there is only one name it is both. The
+* stack has the pointer to the parameters on top and their end below
+* it
+start               leay      -1,y            ; point at the carriage return that ends them
+                    pshs      y,x             ; save both
+                    cmpx      $02,s           ; are there no parameters
+                    bcc       ExitOk          ; branch if so
+                    ldd       #WRITE.*256+PEXEC.+PREAD.+EXEC.+UPDAT. ; write to the file and let all run and read it
+                    os9       I$Create        ; make the file
+                    bcs       Exit            ; branch if that failed
+                    sta       <fpath          ; save its path
+                    lda       ,x              ; get the character after its name
+                    cmpa      #C$CR           ; was that the only name
+                    bne       NextMod         ; branch if not
+                    ldx       ,s              ; use it as the name of the module too
 
-                    emod
-eom                 equ       *
-                    end
+* write one module to the file. This also skips the spaces and commas
+* before the name
+NextMod             lda       ,x+             ; get a character
+                    cmpa      #C$SPAC         ; is it a space
+                    beq       NextMod         ; branch if so to skip it
+                    cmpa      #C$COMA         ; is it a comma
+                    beq       NextMod         ; branch if so to skip it
+                    leax      -$01,x          ; point back at the start of the name
+                    clra                      ; any kind of module will do
+                    os9       F$Link          ; find the module in memory
+                    bcs       Exit            ; branch if it is not there
+                    stx       ,s              ; save where the parameters go on
+                    leax      ,u              ; point at the module
+                    ldy       M$Size,x        ; get its size
+                    lda       <fpath          ; get the path of the file
+                    os9       I$Write         ; write the module
+                    pshs      b,cc            ; save the error code
+                    os9       F$UnLink        ; let the module go
+                    ror       ,s+             ; did the write fail
+                    puls      b               ; get the error code
+                    bcs       Exit            ; branch if it did
+                    ldx       ,s              ; point after the name
+                    cmpx      $02,s           ; was that the last one
+                    bcs       NextMod         ; branch if not
+                    os9       I$Close         ; close the file
+                    bcs       Exit            ; branch if that failed
+ExitOk              clrb                      ; there was no error
+Exit                os9       F$Exit          ; leave the program
+
+                    emod                      ; module CRC
+eom                 equ       *               ; the end of the module
+                    end                       ; end of the source
