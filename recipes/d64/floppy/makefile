@@ -25,7 +25,13 @@ DSKIMAGE ?= l$(LEVEL)_$(RECIPE)_$(CONSOLE)_$(TRACKS)d.dsk
 ifeq ($(TRACKS),40)
 OS9FORMAT_CMD ?= $(OS9FORMAT_DS40) -dr
 else ifeq ($(TRACKS),80)
-OS9FORMAT_CMD ?= $(OS9FORMAT_DS80) -dr
+# DragonDOS's boot area occupies track 0 sectors 3-18 (LSN 2-17), leaving
+# only LSN 1 for the allocation bitmap.  In the 2880-sector 80-track
+# double-sided format, a one-sector-cluster bitmap spans LSN 1 and 2, while
+# LSN 2 is also the first sector of the stage-0 boot track; depending on
+# the tooling, either can overwrite the other.  Two-sector clusters keep the
+# bitmap to 180 bytes in LSN 1 only.
+OS9FORMAT_CMD ?= $(OS9FORMAT_DS80) -c2 -dr
 else
 $(error Unsupported TRACKS "$(TRACKS)"; use TRACKS=40 or TRACKS=80)
 endif
