@@ -54,946 +54,1003 @@
 *LEVEL    equ   2
 
                     ifp1
-                    use       defsfile
+                    use       defsfile        ; the system definitions
                     endc
 
-DOHELP              set       0
-DOHD                set       1                   allow bootfile creation on HD
+DOHELP              set       0               ; 1 includes the help text and 0 leaves it out
+DOHD                set       1               ; 1 allows a boot file on a hard disk
 
 tylg                set       Prgrm+Objct
 atrv                set       ReEnt+rev
 rev                 set       $00
 edition             set       12
 
-                    mod       eom,name,tylg,atrv,start,size
+                    mod       eom,name,tylg,atrv,start,size ; module header
 
-                    org       0
-btfname             rmb       2
-btflag              rmb       1
-qfname              rmb       2
-qflag               rmb       1
-rflag               rmb       1
-statptr             rmb       2
-bfpath              rmb       1
-devpath             rmb       1
-parmpath            rmb       1
-u0005               rmb       1                   Needed?
-u0006               rmb       2
-ddbt                rmb       3
-ddbtsz              rmb       2
-u000D               rmb       2
-u000F               rmb       2
-u0011               rmb       2
-u0013               rmb       2
-u0015               rmb       2
-u0017               rmb       7
-devopts             rmb       20
-bfdlsn              rmb       3
-u0035               rmb       9
-u003E               rmb       2
-eflag               rmb       1
-sngldrv             rmb       1
-bootdev             rmb       32
-btshift             rmb       2
-bitflag             rmb       1
-lsn0                rmb       26
-btfstr              rmb       160
-u007B               rmb       2
-u007D               rmb       1
-sectbuff            rmb       1024
-u047E               rmb       16
-u048E               rmb       1
-u048F               rmb       7
-u0496               rmb       7018
+                    org       0               ; the data area
 
-bitmbuf             equ       .
-size                equ       .
+* the data area. The parameters come first
+btfname             rmb       2               ; the name of the boot track file
+btflag              rmb       1               ; not zero if that name was given
+qfname              rmb       2               ; the name after -q= which is not used
+qflag               rmb       1               ; not zero if that was given and not used
+rflag               rmb       1               ; not zero if the r option was given and not used
+statptr             rmb       2               ; the start of the data area
+bfpath              rmb       1               ; the path of the new boot file
+devpath             rmb       1               ; the path of the whole device
+parmpath            rmb       1               ; the path of the file being merged or zero
+unused1             rmb       1               ; cleared but not used
+bootsize            rmb       2               ; the size of the boot file
+ddbt                rmb       3               ; a copy of DD.BT which is where the boot file starts
+ddbtsz              rmb       2               ; a copy of DD.BTSZ which is its size
+renamelen           rmb       2               ; the length of the parameters for rename
+renamemod           rmb       2               ; the address of the rename module
+copysize            rmb       2               ; the size of the copy buffer
+copycount           rmb       2               ; the number of bytes in the copy buffer
+copyptr             rmb       2               ; where the next bytes go in the copy buffer
+tracktest           rmb       7               ; the first bytes of the boot track
+devopts             rmb       20              ; the start of an options packet
+bfdlsn              rmb       3               ; the part of it with the first sector of the file descriptor
+optrest             rmb       9               ; the rest of the options packet
+devend              rmb       2               ; the end of the device name in bootdev
+eflag               rmb       1               ; not zero for an extended boot file
+sngldrv             rmb       1               ; not zero if there is only one drive
+bootdev             rmb       32              ; the names that rename gets as its parameters
+btshift             rmb       2               ; the number of shifts that divide by the cluster size
+bitflag             rmb       1               ; not zero if a division had a remainder
+lsn0                rmb       26              ; the first part of sector 0 of the disk
+btfstr              rmb       160             ; a copy of the name of the boot track file
+bootstart           rmb       2               ; the start of the kernel in memory
+mapbyte             rmb       1               ; a byte of the allocation map being tested
+sectbuff            rmb       1024            ; a buffer for one sector or line with the stack at its end
 
-name                fcs       /OS9Gen/
-                    fcb       edition
+* the copy buffer. Its first sector is also used for the file
+* descriptor of the boot file, where firstlsn is the first sector of
+* the first segment
+copybuf             rmb       16              ; the start of the copy buffer
+firstlsn            rmb       1               ; the high byte of the first sector of the file
+firstlsnlow         rmb       7               ; the rest of that number and what follows it
+trackbuf            rmb       7018            ; the buffer for a boot track file
 
-                    ifne      DOHELP
-HelpMsg             fcb       C$LF
-                    fcc       "Use (CAUTION): OS9Gen </devname> <opts>"
-                    fcb       C$LF
-                    fcc       " ..reads (std input) pathnames until EOF,"
-                    fcb       C$LF
-                    fcc       "   merging paths into New OS9Boot file."
-                    fcb       C$LF
-                    fcc       " -e = extended boot (fragmented)"
-                    fcb       C$LF
-                    fcc       " -s = single drive operation"
-                    fcb       C$LF
-                    fcc       " -t=boottrack = set boot track file"
-                    fcb       C$LF,C$CR
+bitmbuf             equ       .               ; the allocation map in memory that is added later
+size                equ       .               ; the size of the data area
+
+name                fcs       /OS9Gen/        ; the module name
+                    fcb       edition         ; the edition number
+
+                    ifne      DOHELP          ; only with the help text
+HelpMsg             fcb       C$LF            ; start with an empty line
+                    fcc       "Use (CAUTION): OS9Gen </devname> <opts>" ; how to use it
+                    fcb       C$LF            ; go to the next line
+                    fcc       " ..reads (std input) pathnames until EOF," ; where the names of the modules come from
+                    fcb       C$LF            ; go to the next line
+                    fcc       "   merging paths into New OS9Boot file." ; what is done with them
+                    fcb       C$LF            ; go to the next line
+                    fcc       " -e = extended boot (fragmented)" ; the e option
+                    fcb       C$LF            ; go to the next line
+                    fcc       " -s = single drive operation" ; the s option
+                    fcb       C$LF            ; go to the next line
+                    fcc       " -t=boottrack = set boot track file" ; the t option
+                    fcb       C$LF,C$CR       ; leave a line empty and end the text
                     endc
-                    fcc       "Can't find: "
-ErrWrit             fcb       C$LF
-                    fcc       "Error writing kernel track"
-                    fcb       C$CR
-MemErr              fcb       C$LF
-                    fcc       "Not enough memory for bit map"
-                    fcb       C$CR
-TrkErr              fcb       C$LF
-                    fcc       "Can't read data"
-                    fcb       C$CR
-                    ifeq      DOHD
-HDGen               fcb       C$LF
-                    fcc       "Error - cannot gen to hard disk"
-                    fcb       C$CR
+
+* the messages. Nothing uses the first
+                    fcc       "Can't find: "  ; meant for the name of a missing file
+ErrWrit             fcb       C$LF            ; start on a new line
+                    fcc       "Error writing kernel track" ; shown if the boot track cannot be written
+                    fcb       C$CR            ; end of the line
+MemErr              fcb       C$LF            ; start on a new line
+                    fcc       "Not enough memory for bit map" ; shown if the allocation map does not fit in memory
+                    fcb       C$CR            ; end of the line
+TrkErr              fcb       C$LF            ; start on a new line
+                    fcc       "Can't read data" ; shown if the allocation map cannot be read
+                    fcb       C$CR            ; end of the line
+                    ifeq      DOHD            ; only if hard disks are not allowed
+HDGen               fcb       C$LF            ; start on a new line
+                    fcc       "Error - cannot gen to hard disk" ; shown for a hard disk
+                    fcb       C$CR            ; end of the line
                     endc
-                    ifgt      Level-1
-CantRel             fcb       C$LF
-                    fcc       "Error - can't link to Rel module"
-                    fcb       C$CR
+                    ifgt      Level-1         ; only on Level 2 and above
+CantRel             fcb       C$LF            ; start on a new line
+                    fcc       "Error - can't link to Rel module" ; shown if there is no Rel module in memory
+                    fcb       C$CR            ; end of the line
                     endc
-CarRet              fcb       C$CR
-TheBell             fcb       C$BELL
-TWarn               fcb       C$LF
-                    fcc       "Warning - file(s) present"
-                    fcb       C$LF
-                    fcc       "on track "
-                    ifeq      Bt.Track-34
-                    fcc       "34"
+CarRet              fcb       C$CR            ; ends a line
+TheBell             fcb       C$BELL          ; sounds for a wrong key
+TWarn               fcb       C$LF            ; start on a new line
+                    fcc       "Warning - file(s) present" ; shown if other files use the boot track
+                    fcb       C$LF            ; go to the next line
+                    fcc       "on track "     ; the text before the track number
+                    ifeq      Bt.Track-34     ; is it the boot track of the CoCo
+                    fcc       "34"            ; then say so
                     else
-                    fcc       "??"
+                    fcc       "??"            ; it is some other track
                     endc
-                    fcc       " - this track"
-                    fcb       C$LF
-                    fcc       "not rewritten."
-                    fcb       C$CR
-BootFrag            fcb       C$LF
-                    fcc       "Error - OS9Boot file fragmented"
-                    fcb       C$CR
-                    ifne      0
-BadTkMsg            fcc       "Error - Boot track file must be 4608 bytes"
-                    fcb       C$CR
-BadTkMsgL           equ       *-BadTkMsg
+                    fcc       " - this track" ; the text after the track number
+                    fcb       C$LF            ; go to the next line
+                    fcc       "not rewritten." ; the second line of the warning
+                    fcb       C$CR            ; end of the line
+BootFrag            fcb       C$LF            ; start on a new line
+                    fcc       "Error - OS9Boot file fragmented" ; shown if the boot file is in more than one piece
+                    fcb       C$CR            ; end of the line
+                    ifne      0               ; this test is left out
+BadTkMsg            fcc       "Error - Boot track file must be 4608 bytes" ; shown for a boot track file of the wrong size
+                    fcb       C$CR            ; end of the line
+BadTkMsgL           equ       *-BadTkMsg      ; its length
                     endc
-Source              fcc       "Ready SOURCE,      hit C to continue: "
-SourceL             equ       *-Source
-Destin              fcc       "Ready DESTINATION, hit C to continue: "
-DestinL             equ       *-Destin
-Rename              fcc       "RENAME "
-TempBoot            fcc       "TempBoot "
-                    fcb       $FF
-OS9Boot             fcc       "OS9Boot"
-                    fcb       C$CR
-                    fcb       $FF
-                    ifgt      Level-1
-TheRel              fcc       "Rel"
-                    fcb       $FF
-                    endc
+Source              fcc       "Ready SOURCE,      hit C to continue: " ; the prompt for the disk with the files
+SourceL             equ       *-Source        ; its length
+Destin              fcc       "Ready DESTINATION, hit C to continue: " ; the prompt for the disk that gets the boot file
+DestinL             equ       *-Destin        ; its length
 
-* Here's how registers are set when this process is forked:
-*
-*   +-----------------+  <--  Y          (highest address)
-*   !   Parameter     !
-*   !     Area        !
-*   +-----------------+  <-- X, SP
-*   !   Data Area     !
-*   +-----------------+
-*   !   Direct Page   !
-*   +-----------------+  <-- U, DP       (lowest address)
-*
-*   D = parameter area size
-*  PC = module entry point abs. address
-*  CC = F=0, I=0, others undefined
-
-start               clrb
-                    stb       <btflag             assume no -t specified
-                    stb       <u0005
-                    stb       <sngldrv            assume multi-drive
-                    stb       <eflag              assume not extended bootfile
-                    stu       <statptr            save statics pointer
-                    leas      >u047E,u            point stack pointer to u047e
-                    pshs      u
-                    tfr       y,d                 copy pointer to top of our mem in D
-                    subd      ,s++                D = Y-u047e = 7039
-                    subd      #u047E              D = 5889 = $1701 What is it? R.G.
-                    clrb
-                    std       <u0011
-                    lda       #PDELIM
-                    cmpa      ,x                  first char of device name a path delimiter?
-                    lbne      BadName             branch if not (bad name)
-                    os9       F$PrsNam            else parse name
-                    lbcs      ShowHelp            branch if error
-                    lda       #PDELIM
-                    cmpa      ,y
-                    lbeq      BadName
-                    pshs      b,a
-parseopt            lda       ,y+                 get next character
-                    cmpa      #'-                 dash?
-                    beq       parsein             branch if so
-                    cmpa      #C$CR               end of line?
-                    beq       getdev              branch if so
-                    bra       parseopt            else continue to parse options
-parsein             ldd       ,y+                 get two chars after -
-                    cmpa      #C$CR               end of line?
-                    beq       getdev              branch if so
-                    cmpa      #C$SPAC             space?
-                    beq       parseopt            yes, look for next char
-                    anda      #$DF                else make value in A uppercase
-                    cmpa      #'R                 is it R?
-                    beq       remboot             branch if so
-                    cmpa      #'S                 is it S?
-                    beq       onedrive            branch if so
-                    cmpa      #'E                 is it E
-                    beq       extend              branch if so
-                    cmpd      #81*256+61          does D = 'Q='
-                    beq       quick
-                    cmpd      #84*256+61          does D = 'T='
-                    lbne      SoftExit
-                    leay      1,y                 point past =
-*         sty   <btfname	save pointer to boottrack filename R.G.
-                    sta       <btflag
-                    pshs      x                   copy btfname into data space
-                    leax      btfstr,u            making room to expand the data space R.G.
-                    stx       btfname,u
-* Skip over non-spaces and non-CRs
-SkipNon             lda       ,y+
-                    cmpa      #C$CR
-                    beq       getdev2             we must recover regX
-                    cmpa      #C$SPAC
-                    beq       parseopt2           ""
-                    sta       ,x+
-                    bra       SkipNon
-getdev2             sta       ,x                  this was added in rev 14 to correct an oversight R.G.
-                    puls      x
-                    bra       getdev
-parseopt2           puls      x
-                    bra       parseopt
-remboot             inc       <rflag              remove bootfile reference from LSN0 flag
-                    bra       parsein
-onedrive            inc       <sngldrv            set single drive flag
-                    bra       parsein
-extend              inc       <eflag              set extended boot flag
-                    bra       parsein
-quick               leay      1,y                 point past =
-                    sty       <qfname             save pointer to quick filename
-                    sta       <qflag
-getdev              puls      b,a
-                    leay      <bootdev,u          point to boot device
-L0239               sta       ,y+
-                    lda       ,x+
-                    decb
-                    bpl       L0239
-                    sty       <u003E
-                    ldd       #PENTIR*256+C$SPAC
-                    std       ,y++
-                    lbsr      GetDest
-                    leax      <bootdev,u
-                    lda       #UPDAT.
-                    os9       I$Open
-                    sta       <devpath
-                    lbcs      ShowHelp
-                    leax      <devopts,u
-                    clrb
-*         ldb   #SS.Opt
-                    os9       I$GetStt
-                    lbcs      Bye
-
-                    ifeq      DOHD
-
-* If destination drive is hard disk, don't allow
-                    leax      devopts,u
-                    lda       <(PD.TYP-PD.OPT)+devopts,u get type byte
-                    bpl       L0276               branch if not hard drive
-                    clrb
-                    leax      >HDGen,pcr          else tell user can't do hard drive
-                    lbra      WritExit
-
+* names, which end at the byte $FF
+Rename              fcc       "RENAME "       ; the name of the command that renames the file
+TempBoot            fcc       "TempBoot "     ; the name of the new file until it is complete
+                    fcb       $FF             ; end of the name
+OS9Boot             fcc       "OS9Boot"       ; the name of the boot file
+                    fcb       C$CR            ; end of the parameters of rename
+                    fcb       $FF             ; end of the name
+                    ifgt      Level-1         ; only on Level 2 and above
+TheRel              fcc       "Rel"           ; the first module of the kernel
+                    fcb       $FF             ; end of the name
                     endc
 
-L0276               ldx       <u003E
-                    leay      >TempBoot,pcr
-                    lda       #PDELIM
-L027E               sta       ,x+
-                    lda       ,y+
-                    bpl       L027E
-* Copy OS9Boot string to buffer
-                    leay      >OS9Boot,pcr
-L0288               lda       ,y+
-                    sta       ,x+
-                    bpl       L0288
-                    tfr       x,d
-                    leax      <bootdev,u
-                    pshs      x
-                    subd      ,s++
-                    std       <u000D
-                    ldd       #WRITE.*256+(READ.+WRITE.)
-*         lda   #WRITE.
-*         ldb   #READ.+WRITE.
-                    os9       I$Create
-                    sta       <bfpath
-                    lbcs      Bye
-                    ldx       #$0000              upper 16 bits are zero
-                    stx       <u0006
-                    ldu       #$3000
-                    ldb       #SS.Size
-                    os9       I$SetStt            set size of newly created file
-                    lbcs      Bye                 branch if error
-                    ldu       <statptr            retrieve static pointer
-                    bsr       L032F
+* the start of the program. On entry U is the start of the data area,
+* X points at the parameters, Y is their end and D is their size. The
+* stack moves to the end of sectbuff, and all the memory from copybuf
+* on is the copy buffer. That takes in the parameters as well, so
+* names from them are copied first. rflag and qflag are not cleared
+start               clrb                      ; start with zero
+                    stb       <btflag         ; no boot track file was given
+                    stb       <unused1        ; not used
+                    stb       <sngldrv        ; there is more than one drive
+                    stb       <eflag          ; the boot file is not extended
+                    stu       <statptr        ; save the start of the data area
+                    leas      >copybuf,u      ; put the stack before the copy buffer
+                    pshs      u               ; save the start of the data area
+                    tfr       y,d             ; take the end of the memory
+                    subd      ,s++            ; get the size of the memory
+                    subd      #copybuf        ; leave out what comes before the copy buffer
+                    clrb                      ; use only whole pages
+                    std       <copysize       ; save the size of the copy buffer
+                    lda       #PDELIM         ; a device name starts with a slash
+                    cmpa      ,x              ; does this one
+                    lbne      BadName         ; branch if not
+                    os9       F$PrsNam        ; find the end of the name
+                    lbcs      ShowHelp        ; branch if that failed
+                    lda       #PDELIM         ; a second slash would be a file name
+                    cmpa      ,y              ; is there one
+                    lbeq      BadName         ; branch if so
+                    pshs      b,a             ; save the length of the device name
 
-* Read Bootlist file, line by line
-ReadBLst            leax      sectbuff,u
-                    ldy       #256
-                    clra                          standard input
-                    os9       I$ReadLn            read line
-                    bcs       L0312               branch if error
-                    lda       ,x                  else get byte in A
-                    ldb       #E$EOF              and EOF error in B
-                    cmpa      #C$CR               CR?
-                    beq       L0312               branch if so
-                    cmpa      #'*                 comment?
-                    beq       ReadBLst            continue reading if so
-                    lda       #READ.              else use read perms
-                    os9       I$Open              open file at X (line we read)
-                    bcs       L031A               branch if error
-                    sta       <parmpath           save path
-L02DD               ldx       <u0015
-                    ldd       <u0011
-                    subd      <u0013
-                    tfr       d,y
-                    lda       <parmpath
-                    os9       I$Read
-                    bcc       L02F9
-                    cmpb      #E$EOF
-                    lbne      Bye
-                    os9       I$Close
-                    clr       <parmpath
-                    bra       ReadBLst
-L02F9               tfr       y,d
-                    leax      d,x
-                    stx       <u0015
-                    addd      <u0013
-                    std       <u0013
-                    cmpd      <u0011
-                    bcs       L030C
-                    bsr       L032B
-                    bcs       L0328
-L030C               tst       <parmpath
-                    bne       L02DD
-                    bra       ReadBLst
-L0312               cmpb      #E$EOF              end of file?
-                    bne       L0328               branch if not
-                    bsr       L033D
-                    bra       L0377
-L031A               pshs      b
-                    leax      sectbuff,u
-                    ldy       #256
-                    lda       #$02                standard error
-                    os9       I$WritLn            write
-L0328               lbra      Bye
-L032B               bsr       L033D
-                    bcs       L033C
-L032F               lbsr      GetSrc
-                    clra
-                    clrb
-                    std       <u0013
-                    leax      >u047E,u
-                    stx       <u0015
-L033C               rts
-L033D               lbsr      GetDest
-                    ldd       <u0013
-                    beq       L033C
-                    tst       <sngldrv            single drive?
-                    beq       L0361               branch if not
-                    lda       <devpath
-                    ldx       #$0000
-                    ldu       #$0000
-                    os9       I$Seek              seek to LSN0
-                    ldu       <statptr            +BGP+ added
-                    bcs       L033C
-                    leax      sectbuff,u
-                    ldy       #256
-                    os9       I$Read              read LSN0
-                    bcs       L033C
-                    lbsr      FShift
-                    sty       btshift,u           save divisor value R.G.
-L0361               lda       <bfpath             get bootfile path in A
-                    leax      >u047E,u
-                    ldy       <u0013
-                    os9       I$Write
-                    bcs       L033C
-                    tfr       y,d
-                    addd      <u0006
-                    std       <u0006
-                    clrb
-                    rts
-L0377               leax      <devopts,u
-                    clrb
-*         ldb   #SS.Opt
-                    lda       <bfpath
-                    os9       I$GetStt
-                    lbcs      Bye
-                    lda       <bfpath             get bootfile path
-                    ldx       #$0000
-                    ldu       <u0006
-                    ldb       #SS.Size            set bootfile size
-                    os9       I$SetStt
-                    lbcs      Bye
-                    ldu       <statptr
-                    os9       I$Close
-                    lbcs      ShowHelp
+* take the options. X stays at the device name and Y goes over the
+* parameters
+parseopt            lda       ,y+             ; get a character
+                    cmpa      #'-             ; does an option start here
+                    beq       parsein         ; branch if so
+                    cmpa      #C$CR           ; is it the end of the line
+                    beq       getdev          ; branch if so
+                    bra       parseopt        ; look at the next character
 
-                    tst       <eflag              extended boot option used?
-                    bne       nonfrag             yes, don't check for fragmented file
+* take the letters after a dash
+parsein             ldd       ,y+             ; get the letter and the character after it
+                    cmpa      #C$CR           ; is it the end of the line
+                    beq       getdev          ; branch if so
+                    cmpa      #C$SPAC         ; is it a space
+                    beq       parseopt        ; branch if so as this option has ended
+                    anda      #$DF            ; make the letter upper case
+                    cmpa      #'R             ; is it the option to remove the boot file pointer
+                    beq       remboot         ; branch if so
+                    cmpa      #'S             ; is it the option for a single drive
+                    beq       onedrive        ; branch if so
+                    cmpa      #'E             ; is it the option for an extended boot file
+                    beq       extend          ; branch if so
+                    cmpd      #'Q*256+'=      ; is it the option for a quick change
+                    beq       quick           ; branch if so
+                    cmpd      #'T*256+'=      ; is it the option for a boot track file
+                    lbne      SoftExit        ; branch if not to leave
+                    leay      1,y             ; step past the equals sign
+                    sta       <btflag         ; remember that there is a name
+                    pshs      x               ; save the pointer to the device name
+                    leax      btfstr,u        ; point at the space for the name
+                    stx       btfname,u       ; that is where the name will be
 
-                    ldx       <bfdlsn,u           load X/U with LSN of bootfile fd sector
-                    lda       <bfdlsn+2,u
-                    clrb                          round off to sector boundary
-                    tfr       d,u
-                    lda       <devpath            get path to raw device
-                    os9       I$Seek              seek
-                    ldu       <statptr
-                    lbcs      Bye
-                    leax      >u047E,u            point to buffer
-                    ldy       #256                read one sector
-                    os9       I$Read              do it!
-                    lbcs      Bye
-                    ldd       >u047E+(FD.SEG+FDSL.S+FDSL.B),u
-                    lbne      ItsFragd            if not zero, file is fragmented
-nonfrag             lda       <devpath            get the device path
-                    ldx       #$0000
-                    ldu       #DD.BT
-                    os9       I$Seek              seek to DD.BT in LSN0
-                    ldu       <statptr
-                    lbcs      Bye
-                    leax      ddbt,u              point to our internal ddbt copy in statics
-                    ldy       #DD.DAT-DD.BT       we want DD.BT and DD.BTSZ into ddbt,u
-                    os9       I$Read              so read bootstrap sector and bootfile size
-                    lbcs      Bye                 branch if error
-                    ldd       <ddbtsz             get DD.BTSZ in D
-                    beq       L040D               branch if zero
-                    ldx       <u003E
-                    leay      >OS9Boot,pcr
-                    lda       #PDELIM
-L03F3               sta       ,x+
-                    lda       ,y+
-                    bpl       L03F3
-                    leax      <bootdev,u
-                    os9       I$Delete            delete the os9boot file
-                    ldx       <u003E
-                    leay      >TempBoot,pcr       point to "tempboot" name
-                    lda       #PDELIM
-L0407               sta       ,x+
-                    lda       ,y+
-                    bpl       L0407               copy it into buffer
-L040D               tst       <sngldrv
-                    beq       L042E
-                    clra
-                    leax      >Rename,pcr
-                    os9       F$Link
-                    bcc       L0428
-                    lbsr      GetSrc
-                    os9       F$Load
-                    lbcs      Bye
-                    lbsr      GetDest
-L0428               tfr       u,d
-                    ldu       <statptr
-                    std       u000F,u
-L042E               lda       #$01
-                    clrb
-                    leax      >Rename,pcr
-                    ldy       <u000D
-                    leau      <bootdev,u
-                    os9       F$Fork              fork rename tempboot os9gen
-                    lbcs      Bye
-                    os9       F$Wait
-                    lbcs      Bye
-                    tstb
-                    lbne      Bye
-                    tst       <sngldrv
-                    beq       L045F
-                    ldu       <statptr
-                    ldd       u000F,u
-                    tfr       d,u
-                    os9       F$UnLink
-                    lbcs      Bye
-L045F               ldu       <statptr
-                    tst       <eflag              extended boot?
-                    beq       oldstyle            branch if not
-                    lda       <bfdlsn,u           get LSN of fdsect
-                    stb       <ddbt               save in DD.BT
-                    ldd       <bfdlsn+1,u
-                    std       <ddbt+1             save in DD.BT+1
-                    clr       <ddbtsz             clear out DD.BTSZ
-                    clr       <ddbtsz+1           since DD.BT points to FD
-                    bra       around
-oldstyle            ldb       >u048E,u            get size of file bits 23-16
-                    stb       <ddbt               savein DD.BT
-                    ldd       >u048F,u
-                    std       <ddbt+1             save in DD.BT+1
-                    ldd       <u0006              get size of file bits 15-0
-                    std       <ddbtsz             save in DD.BTSZ
-around              ldx       #$0000
-                    ldu       #DD.BT
-                    lda       <devpath
-                    os9       I$Seek              seek to DD.BT in LSN0
-                    ldu       <statptr
-                    lbcs      Bye
-                    leax      ddbt,u              point X to modified DD.BT and DD.BTSZ
-                    ldy       #DD.DAT-DD.BT       write it out
-                    os9       I$Write
-                    lbcs      Bye
-                    pshs      u
-                    clra
-                    clrb
-                    tfr       d,x
-                    tfr       d,u
-                    lda       <devpath
-                    os9       I$Seek              seek to LSN0
-                    lbcs      Bye
-                    puls      u
-                    leax      <lsn0,u
-                    ldy       #DD.DAT
-                    lda       <devpath
-                    os9       I$Read              read first part of LSN0
-                    lbcs      Bye
-                    ldd       #$0001
-                    lbsr      Seek2LSN
-*        leax  sectbuff,u		R.G. Expand memory to hold buffer
-                    ldd       <lsn0+DD.MAP,u
-                    addd      #bitmbuf+256        expand memory by DD.MAP+256 bytes
-                    os9       F$Mem
-                    leax      MemErr,pcr
-                    lbcs      WritExit
-                    tfr       y,s                 relocate stack
+* copy the name of the boot track file. Only the end of the line puts
+* an end on the copy. If a space comes after the name the copy has no
+* end, and what was in memory follows it
+SkipNon             lda       ,y+             ; get a character
+                    cmpa      #C$CR           ; is it the end of the line
+                    beq       getdev2         ; branch if so
+                    cmpa      #C$SPAC         ; is it a space
+                    beq       parseopt2       ; branch if so
+                    sta       ,x+             ; put it in the copy
+                    bra       SkipNon         ; go on to the next one
 
-*        leax  sectbuff,u
-                    leax      bitmbuf,u
-                    ldy       <lsn0+DD.MAP,u      get number of bytes in device's bitmap
-                    lda       <devpath
-                    os9       I$Read              read the FAT into the bitmbuf
-                    leax      TrkErr,pcr
-                    lbcs      WritExit
+getdev2             sta       ,x              ; end the copy
+                    puls      x               ; point at the device name again
+                    bra       getdev          ; open the device
 
-* if boot track is on track zero (i.e. Dragon) skip bitmap check/update
-                    ifne      Bt.Track
-                    ldd       #Bt.Track*256+Bt.Sec boot track (regD=$2200 for CoCo)
-                    ldy       #$0004              four bits
-                    lbsr      ABMClear            this should test for clear not clear it
-                    bcc       L0520
-                    ldd       #Bt.Track*256+Bt.Sec read boot track, as it was not clear
-                    lbsr      Seek2LSN            seek to it
-                    leax      <u0017,u
-                    ldy       #$0007
-                    lda       <devpath
-                    os9       I$Read              read first seven bytes of boot track
-                    lbcs      Bye
-                    leax      <u0017,u
-                    ldd       ,x
-                    cmpd      #256*'O+'S          is this an OS-9 boot track
-                    lbne      WarnUser            go if not
-*         cmpb  #'O
-*         lbne  WarnUser
-*         cmpb  #'S
-*         lbne  WarnUser
-                    lda       $04,x
-                    cmpa      #$12                also check for NOP
-                    beq       L0512
-                    ldd       #Bt.Track*256+Bt.Sec+15 boot track, sector 16
-* boldly assume Bt.Sec is nowhere higher than 3 !
-                    ldy       #$0003-Bt.Sec       sectors 16-18
-                    lbsr      ABMClear
-                    lbcs      WarnUser
-L0512               clra
-                    ldb       <lsn0+DD.TKS,u      get number of sectors in D
-                    IFNE      Bt.Sec
-                    subb      #Bt.Sec
+parseopt2           puls      x               ; point at the device name again
+                    bra       parseopt        ; look for more options
+
+* the options that only set a flag. Nothing looks at rflag, so the r
+* option does not remove anything
+remboot             inc       <rflag          ; remember the r option
+                    bra       parsein         ; look for more letters
+
+onedrive            inc       <sngldrv        ; there is only one drive
+                    bra       parsein         ; look for more letters
+
+extend              inc       <eflag          ; the boot file is extended
+                    bra       parsein         ; look for more letters
+
+* the q option. Nothing looks at qflag or qfname, so the program goes
+* on to make a boot file as usual
+quick               leay      1,y             ; step past the equals sign
+                    sty       <qfname         ; save the pointer to the name
+                    sta       <qflag          ; remember the q option
+
+* open the whole device, whose name is the device name with an @ after
+* it
+getdev              puls      b,a             ; get the length of the name with a slash in A
+                    leay      <bootdev,u      ; point at the space for the name
+CopyDevLoop         sta       ,y+             ; put a character in the copy
+                    lda       ,x+             ; get the next one
+                    decb                      ; count down
+                    bpl       CopyDevLoop     ; branch if there are more
+                    sty       <devend         ; save where the copy ends
+                    ldd       #PENTIR*256+C$SPAC ; this stands for the whole device
+                    std       ,y++            ; put it after the name
+                    lbsr      GetDest         ; ask for the destination disk
+                    leax      <bootdev,u      ; point at the device name
+                    lda       #UPDAT.         ; read and write
+                    os9       I$Open          ; open the whole device
+                    sta       <devpath        ; save its path
+                    lbcs      ShowHelp        ; branch if that failed
+                    leax      <devopts,u      ; point at the space for the options
+                    clrb                      ; SS.Opt is zero
+                    os9       I$GetStt        ; get the options of the device
+                    lbcs      Bye             ; branch if that failed
+
+                    ifeq      DOHD            ; only if hard disks are not allowed
+
+                    leax      devopts,u       ; point at the options
+                    lda       <(PD.TYP-PD.OPT)+devopts,u ; get the device type
+                    bpl       AddTempName     ; branch if it is not a hard disk
+                    clrb                      ; this is not shown as an error
+                    leax      >HDGen,pcr      ; point at the message
+                    lbra      WritExit        ; write it and leave
+
+                    endc
+
+* make the names for rename in bootdev, such as /D0/TempBoot OS9Boot.
+* The first one alone is also the name of the new file. A device name
+* of more than 12 characters does not fit
+AddTempName         ldx       <devend         ; point past the device name
+                    leay      >TempBoot,pcr   ; point at the name of the new file
+                    lda       #PDELIM         ; put a slash before it
+AddTempLoop         sta       ,x+             ; put a character in the buffer
+                    lda       ,y+             ; get the next one
+                    bpl       AddTempLoop     ; branch if it is not the end of the name
+                    leay      >OS9Boot,pcr    ; point at the name of the boot file
+AddBootLoop         lda       ,y+             ; get a character
+                    sta       ,x+             ; put it in the buffer
+                    bpl       AddBootLoop     ; branch if it was not the end of the name
+                    tfr       x,d             ; take the end of the names
+                    leax      <bootdev,u      ; point at their start
+                    pshs      x               ; save that
+                    subd      ,s++            ; get their length
+                    std       <renamelen      ; save it for rename
+                    ldd       #WRITE.*256+(READ.+WRITE.) ; write to the file and let its owner read and write it
+                    os9       I$Create        ; make the new file
+                    sta       <bfpath         ; save its path
+                    lbcs      Bye             ; branch if that failed
+                    ldx       #$0000          ; the high half of the size is zero
+                    stx       <bootsize       ; nothing is written yet
+                    ldu       #$3000          ; start with 12K so that the file is likely to be in one piece
+                    ldb       #SS.Size        ; set the size of the file
+                    os9       I$SetStt        ; ask for the space
+                    lbcs      Bye             ; branch if that failed
+                    ldu       <statptr        ; point at the data area again
+                    bsr       StartBuffer     ; ask for the source disk and start the buffer
+
+* merge the files named on standard input, one to a line, into the new
+* file. A line that starts with an asterisk is a comment. An empty
+* line or the end of the file ends the list
+ReadBLst            leax      sectbuff,u      ; point at the line buffer
+                    ldy       #256            ; read no more than this
+                    clra                      ; read from standard input
+                    os9       I$ReadLn        ; read a line
+                    bcs       ListEnd         ; branch if there was none
+                    lda       ,x              ; get its first character
+                    ldb       #E$EOF          ; take an empty line as the end of the file
+                    cmpa      #C$CR           ; is the line empty
+                    beq       ListEnd         ; branch if so
+                    cmpa      #'*             ; is it a comment
+                    beq       ReadBLst        ; branch if so to read the next one
+                    lda       #READ.          ; the file is only read
+                    os9       I$Open          ; open it
+                    bcs       OpenErr         ; branch if that failed
+                    sta       <parmpath       ; save its path
+ReadModLoop         ldx       <copyptr        ; point at the free part of the copy buffer
+                    ldd       <copysize       ; get the size of the buffer
+                    subd      <copycount      ; take away what is in it
+                    tfr       d,y             ; read as much as fits
+                    lda       <parmpath       ; get the path of the file
+                    os9       I$Read          ; read a part of it
+                    bcc       CountRead       ; branch if there was more
+                    cmpb      #E$EOF          ; was it just the end of the file
+                    lbne      Bye             ; branch if not to leave with the error
+                    os9       I$Close         ; close the file
+                    clr       <parmpath       ; there is no file open now
+                    bra       ReadBLst        ; read the next name
+
+CountRead           tfr       y,d             ; take the number of bytes read
+                    leax      d,x             ; step past them
+                    stx       <copyptr        ; the next ones go there
+                    addd      <copycount      ; add what was there before
+                    std       <copycount      ; save the number of bytes in the buffer
+                    cmpd      <copysize       ; is the buffer full
+                    bcs       CheckMore       ; branch if not
+                    bsr       FlushBuffer     ; write it and start again
+                    bcs       ListErr         ; branch if that failed
+CheckMore           tst       <parmpath       ; is there still a file open
+                    bne       ReadModLoop     ; branch if so to read more of it
+                    bra       ReadBLst        ; read the next name
+
+* the list has ended. An error from this last write is not looked at
+ListEnd             cmpb      #E$EOF          ; was it the end of the list
+                    bne       ListErr         ; branch if not to leave with the error
+                    bsr       WriteBuffer     ; write what is left in the buffer
+                    bra       CloseBoot       ; go on
+
+* show the name of a file that cannot be opened. The code saved here
+* is not taken back, so B must come through the write
+OpenErr             pshs      b               ; save the error code
+                    leax      sectbuff,u      ; point at the name
+                    ldy       #256            ; write no more than this
+                    lda       #$02            ; write to standard error
+                    os9       I$WritLn        ; write it
+ListErr             lbra      Bye             ; leave with the error
+
+* write the copy buffer and start it again
+FlushBuffer         bsr       WriteBuffer     ; write it
+                    bcs       FlushDone       ; branch if that failed
+StartBuffer         lbsr      GetSrc          ; ask for the source disk
+                    clra                      ; no bytes
+                    clrb                      ; are in the buffer
+                    std       <copycount      ; save that
+                    leax      >copybuf,u      ; point at the start of the buffer
+                    stx       <copyptr        ; the next bytes go there
+FlushDone           rts                       ; return to the caller
+
+* write the copy buffer to the new file. The cluster size is taken
+* here, but only for a single drive. FShift then uses the copy of
+* sector 0 in lsn0, which is not read until later, and not the one
+* read here
+WriteBuffer         lbsr      GetDest         ; ask for the destination disk
+                    ldd       <copycount      ; get the number of bytes
+                    beq       FlushDone       ; branch if there are none
+                    tst       <sngldrv        ; is there only one drive
+                    beq       WriteData       ; branch if not
+                    lda       <devpath        ; get the path of the whole device
+                    ldx       #$0000          ; the start of the disk
+                    ldu       #$0000          ; is sector 0
+                    os9       I$Seek          ; go there
+                    ldu       <statptr        ; point at the data area again
+                    bcs       FlushDone       ; branch if that failed
+                    leax      sectbuff,u      ; point at the sector buffer
+                    ldy       #256            ; read one sector
+                    os9       I$Read          ; read it
+                    bcs       FlushDone       ; branch if that failed
+                    lbsr      FShift          ; find the number of shifts
+                    sty       btshift,u       ; save it
+WriteData           lda       <bfpath         ; get the path of the new file
+                    leax      >copybuf,u      ; point at the copy buffer
+                    ldy       <copycount      ; get the number of bytes
+                    os9       I$Write         ; write them
+                    bcs       FlushDone       ; branch if that failed
+                    tfr       y,d             ; take the number written
+                    addd      <bootsize       ; add those written before
+                    std       <bootsize       ; save the size of the file
+                    clrb                      ; there was no error
+                    rts                       ; return to the caller
+
+* all is written. Get the place of the file descriptor from the
+* options, set the final size and close the file
+CloseBoot           leax      <devopts,u      ; point at the space for the options
+                    clrb                      ; SS.Opt is zero
+                    lda       <bfpath         ; get the path of the new file
+                    os9       I$GetStt        ; get its options
+                    lbcs      Bye             ; branch if that failed
+                    lda       <bfpath         ; get the path of the new file
+                    ldx       #$0000          ; the high half of the size is zero
+                    ldu       <bootsize       ; get the size of the file
+                    ldb       #SS.Size        ; set the size of the file
+                    os9       I$SetStt        ; give back what is not used
+                    lbcs      Bye             ; branch if that failed
+                    ldu       <statptr        ; point at the data area again
+                    os9       I$Close         ; close the file
+                    lbcs      ShowHelp        ; branch if that failed
+
+* a boot file that is not extended must be in one piece. Its file
+* descriptor shows if there is a second segment
+                    tst       <eflag          ; is the file extended
+                    bne       nonfrag         ; branch if so as it can be in pieces
+
+                    ldx       <bfdlsn,u       ; get the sector of the file descriptor
+                    lda       <bfdlsn+2,u     ; get the low byte of its number
+                    clrb                      ; make a byte address of it
+                    tfr       d,u             ; take the low half of that
+                    lda       <devpath        ; get the path of the whole device
+                    os9       I$Seek          ; go to the file descriptor
+                    ldu       <statptr        ; point at the data area again
+                    lbcs      Bye             ; branch if that failed
+                    leax      >copybuf,u      ; point at the copy buffer
+                    ldy       #256            ; read one sector
+                    os9       I$Read          ; read it
+                    lbcs      Bye             ; branch if that failed
+                    ldd       >copybuf+(FD.SEG+FDSL.S+FDSL.B),u ; get the size of the second segment
+                    lbne      ItsFragd        ; branch if there is one
+
+* delete the old boot file if sector 0 has one. An extended boot file
+* has a size of zero there, so an old one of that kind is not deleted
+* and rename then fails
+nonfrag             lda       <devpath        ; get the path of the whole device
+                    ldx       #$0000          ; go to the place
+                    ldu       #DD.BT          ; of the boot file in sector 0
+                    os9       I$Seek          ; which is DD.BT
+                    ldu       <statptr        ; point at the data area again
+                    lbcs      Bye             ; branch if that failed
+                    leax      ddbt,u          ; point at the space for it
+                    ldy       #DD.DAT-DD.BT   ; read the place and the size
+                    os9       I$Read          ; of the boot file
+                    lbcs      Bye             ; branch if that failed
+                    ldd       <ddbtsz         ; get the size
+                    beq       LoadRename      ; branch if there is no boot file
+                    ldx       <devend         ; point past the device name
+                    leay      >OS9Boot,pcr    ; point at the name of the boot file
+                    lda       #PDELIM         ; put a slash before it
+AddOldLoop          sta       ,x+             ; put a character in the buffer
+                    lda       ,y+             ; get the next one
+                    bpl       AddOldLoop      ; branch if it is not the end of the name
+                    leax      <bootdev,u      ; point at the whole name
+                    os9       I$Delete        ; delete the old boot file
+                    ldx       <devend         ; point past the device name
+                    leay      >TempBoot,pcr   ; point at the name of the new file
+                    lda       #PDELIM         ; put a slash before it
+AddNewLoop          sta       ,x+             ; put the names for rename back
+                    lda       ,y+             ; get the next character
+                    bpl       AddNewLoop      ; branch if it is not the end of the name
+
+* with one drive get the rename command into memory from the source
+* disk first
+LoadRename          tst       <sngldrv        ; is there only one drive
+                    beq       RunRename       ; branch if not
+                    clra                      ; any kind of module will do
+                    leax      >Rename,pcr     ; point at the name of the command
+                    os9       F$Link          ; is it in memory
+                    bcc       GotRename       ; branch if so
+                    lbsr      GetSrc          ; ask for the source disk
+                    os9       F$Load          ; load the command
+                    lbcs      Bye             ; branch if that failed
+                    lbsr      GetDest         ; ask for the destination disk
+GotRename           tfr       u,d             ; take the address of the module
+                    ldu       <statptr        ; point at the data area again
+                    std       renamemod,u     ; save the address to unlink it later
+
+* rename the new file to OS9Boot
+RunRename           lda       #Objct          ; the command is machine code
+                    clrb                      ; it needs no extra memory
+                    leax      >Rename,pcr     ; point at the name of the command
+                    ldy       <renamelen      ; get the length of its parameters
+                    leau      <bootdev,u      ; point at its parameters
+                    os9       F$Fork          ; start it
+                    lbcs      Bye             ; branch if that failed
+                    os9       F$Wait          ; wait for it to end
+                    lbcs      Bye             ; branch if that failed
+                    tstb                      ; did it work
+                    lbne      Bye             ; branch if not to leave with its error
+                    tst       <sngldrv        ; is there only one drive
+                    beq       SetBootPtr      ; branch if not
+                    ldu       <statptr        ; point at the data area again
+                    ldd       renamemod,u     ; get the address of the command
+                    tfr       d,u             ; take it
+                    os9       F$UnLink        ; let it go
+                    lbcs      Bye             ; branch if that failed
+
+* put the place and the size of the boot file in sector 0. For an
+* extended one that is the sector of the file descriptor and zero. The
+* high byte of the sector goes to A but B is stored, which is zero
+* here, so this is wrong if the descriptor is at sector 65536 or after
+SetBootPtr          ldu       <statptr        ; point at the data area again
+                    tst       <eflag          ; is the file extended
+                    beq       oldstyle        ; branch if not
+                    lda       <bfdlsn,u       ; get the high byte of the sector
+                    stb       <ddbt           ; store B and not that byte
+                    ldd       <bfdlsn+1,u     ; get the rest of the number
+                    std       <ddbt+1         ; save it as the place
+                    clr       <ddbtsz         ; the size is zero
+                    clr       <ddbtsz+1       ; to show that this is a file descriptor
+                    bra       around          ; write them
+
+oldstyle            ldb       >firstlsn,u     ; get the high byte of the first sector
+                    stb       <ddbt           ; save it as the place
+                    ldd       >firstlsnlow,u  ; get the rest of the number
+                    std       <ddbt+1         ; save that as well
+                    ldd       <bootsize       ; get the size of the file
+                    std       <ddbtsz         ; save it as the size
+around              ldx       #$0000          ; go to the place
+                    ldu       #DD.BT          ; of the boot file in sector 0
+                    lda       <devpath        ; get the path of the whole device
+                    os9       I$Seek          ; which is DD.BT
+                    ldu       <statptr        ; point at the data area again
+                    lbcs      Bye             ; branch if that failed
+                    leax      ddbt,u          ; point at the place and the size
+                    ldy       #DD.DAT-DD.BT   ; get their length
+                    os9       I$Write         ; write them
+                    lbcs      Bye             ; branch if that failed
+
+* read the first part of sector 0 and then the allocation map, which
+* starts at sector 1
+                    pshs      u               ; save the start of the data area
+                    clra                      ; the start
+                    clrb                      ; of the disk
+                    tfr       d,x             ; is both halves
+                    tfr       d,u             ; zero
+                    lda       <devpath        ; get the path of the whole device
+                    os9       I$Seek          ; go there
+                    lbcs      Bye             ; branch if that failed
+                    puls      u               ; point at the data area again
+                    leax      <lsn0,u         ; point at the space for it
+                    ldy       #DD.DAT         ; read as far as the date
+                    lda       <devpath        ; get the path of the whole device
+                    os9       I$Read          ; read it
+                    lbcs      Bye             ; branch if that failed
+                    ldd       #$0001          ; track 0 and sector 1
+                    lbsr      Seek2LSN        ; go there
+                    ldd       <lsn0+DD.MAP,u  ; get the size of the map
+                    addd      #bitmbuf+256    ; add the data area and room for the stack
+                    os9       F$Mem           ; ask for that much memory
+                    leax      MemErr,pcr      ; point at the message
+                    lbcs      WritExit        ; branch if that failed
+                    tfr       y,s             ; put the stack at the end of it
+
+                    leax      bitmbuf,u       ; point at the space for the map
+                    ldy       <lsn0+DD.MAP,u  ; get the size of the map
+                    lda       <devpath        ; get the path of the whole device
+                    os9       I$Read          ; read the map
+                    leax      TrkErr,pcr      ; point at the message
+                    lbcs      WritExit        ; branch if that failed
+
+* see if the boot track can be used, and mark it as used in the map. A
+* disk with the boot track on track 0, such as that of the Dragon,
+* does not need this. If the first four sectors are in use, they must
+* hold a boot track, which starts with OS. One with a nop as its fifth
+* byte takes the whole track, and another one leaves the last three
+* sectors, which must be free. This needs Bt.Sec to be below 3
+                    ifne      Bt.Track        ; only if the boot track is not track 0
+                    ldd       #Bt.Track*256+Bt.Sec ; the first sector of the boot track
+                    ldy       #$0004          ; look at four sectors
+                    lbsr      ABMClear        ; are they free
+                    bcc       TestRest        ; branch if so
+                    ldd       #Bt.Track*256+Bt.Sec ; the first sector of the boot track
+                    lbsr      Seek2LSN        ; go there
+                    leax      <tracktest,u    ; point at the space for its first bytes
+                    ldy       #$0007          ; seven are enough
+                    lda       <devpath        ; get the path of the whole device
+                    os9       I$Read          ; read them
+                    lbcs      Bye             ; branch if that failed
+                    leax      <tracktest,u    ; point at them
+                    ldd       ,x              ; get the first two
+                    cmpd      #256*'O+'S      ; is this a boot track
+                    lbne      WarnUser        ; branch if not to leave the track alone
+                    lda       $04,x           ; get the fifth byte
+                    cmpa      #$12            ; is it a nop
+                    beq       MarkTrack       ; branch if so as the whole track is in use
+                    ldd       #Bt.Track*256+Bt.Sec+15 ; the sixteenth sector of the boot track
+                    ldy       #$0003-Bt.Sec   ; look at the last three sectors
+                    lbsr      ABMClear        ; are they free
+                    lbcs      WarnUser        ; branch if not to leave the track alone
+MarkTrack           clra                      ; get the number of sectors
+                    ldb       <lsn0+DD.TKS,u  ; in a track
+                    IFNE      Bt.Sec          ; only if the boot area does not start at sector 0
+                    subb      #Bt.Sec         ; leave out the sectors before it
                     ENDC
-                    tfr       d,y
-                    ldd       #Bt.Track*256+Bt.Sec boot track
-                    lbsr      ABMSet
-                    bra       L0531
-L0520               ldd       #Bt.Track*256+Bt.Sec+4 boot track
-                    ldy       #$000E-Bt.Sec       sectors 5-18
-                    lbsr      ABMClear            test rest of track
-                    lbcs      WarnUser
-                    bra       L0512
+                    tfr       d,y             ; mark that many
+                    ldd       #Bt.Track*256+Bt.Sec ; from the first sector of the boot track
+                    lbsr      ABMSet          ; mark them as used
+                    bra       WriteMap        ; write the map
 
-* Write altered map back to disk
-L0531
-                    ldd       #$0001
-                    lbsr      Seek2LSN
-*         leax  sectbuff,u
-                    leax      bitmbuf,u
-                    ldy       <lsn0+DD.MAP,u      get number of bytes in device's bitmap
-                    lda       <devpath
-                    os9       I$Write             write out the bitmap
-                    lbcs      Bye
+* the first four sectors are free, so all the others must be as well
+TestRest            ldd       #Bt.Track*256+Bt.Sec+4 ; the fifth sector of the boot track
+                    ldy       #$000E-Bt.Sec   ; look at the rest of the track
+                    lbsr      ABMClear        ; are they free
+                    lbcs      WarnUser        ; branch if not to leave the track alone
+                    bra       MarkTrack       ; mark the track
+
+* write the map back to the disk
+WriteMap            ldd       #$0001          ; track 0 and sector 1
+                    lbsr      Seek2LSN        ; go there
+                    leax      bitmbuf,u       ; point at the map
+                    ldy       <lsn0+DD.MAP,u  ; get its size
+                    lda       <devpath        ; get the path of the whole device
+                    os9       I$Write         ; write it
+                    lbcs      Bye             ; branch if that failed
                     ENDC
 
-* Code added to write alternate boottrack file
-* BGP - 2003/06/26
-                    tst       <btflag
-                    beq       BTMem               get boot track from memory
-                    lbsr      GetSrc
-                    ldx       btfname,u
-                    lda       #READ.
-                    os9       I$Open
-                    lbcs      Bye
+* get the boot track from the file that was given, or from memory
+                    tst       <btflag         ; was a file given
+                    beq       BTMem           ; branch if not
+                    lbsr      GetSrc          ; ask for the source disk
+                    ldx       btfname,u       ; point at its name
+                    lda       #READ.          ; the file is only read
+                    os9       I$Open          ; open it
+                    lbcs      Bye             ; branch if that failed
 
-                    ifne      0
-* Determine if the size of the file is 4608 bytes
-* Note, this assumes 18 sectors per track and 256
-* bytes per sector.
-                    ldb       #SS.Size
-                    os9       I$GetStt            get size
-                    tfr       u,y                 put lower 16 bytes of file size in Y
-                    ldu       <statptr
-                    lbcs      Bye                 branch if error
-                    cmpx      #$0000              correct size?
-                    bne       BadBTrak            branch if not
-                    cmpy      #$1200              correct size?
-                    beq       ReadBTrk            branch if not
+                    ifne      0               ; this test is left out
+                    ldb       #SS.Size        ; ask for the size of the file
+                    os9       I$GetStt        ; get it
+                    tfr       u,y             ; take the low half
+                    ldu       <statptr        ; point at the data area again
+                    lbcs      Bye             ; branch if that failed
+                    cmpx      #$0000          ; is the high half zero
+                    bne       BadBTrak        ; branch if not
+                    cmpy      #$1200          ; is it 18 sectors of 256 bytes
+                    beq       ReadBTrk        ; branch if so
 
-BadBTrak            leax      BadTkMsg,pcr
-                    ldy       #BadTkMsgL
-                    lda       #$02
-                    os9       I$WritLn
-                    lbra      Bye
+BadBTrak            leax      BadTkMsg,pcr    ; point at the message
+                    ldy       #BadTkMsgL      ; get its length
+                    lda       #$02            ; write to standard error
+                    os9       I$WritLn        ; write it
+                    lbra      Bye             ; leave the program
                     else
-                    ldy       #$1200
+                    ldy       #$1200          ; read 18 sectors of 256 bytes
                     endc
 
+* read the boot track file. Y is the size to read, and as much as was
+* read is written
+ReadBTrk            leax      trackbuf,u      ; point at the buffer for it
+                    os9       I$Read          ; read the file
+                    lbcs      Bye             ; branch if that failed
+                    os9       I$Close         ; close it
+                    lbsr      GetDest         ; ask for the destination disk
+                    ldd       #Bt.Track*256+Bt.Sec ; the first sector of the boot track
+                    lbsr      Seek2LSN        ; go there
+                    bra       WrBTrack        ; write the track
 
-* Read in boot track file
-* Y = proper boottrack size
-ReadBTrk            leax      u0496,u             point to sector buffer
-                    os9       I$Read              read sector buffer
-                    lbcs      Bye
-                    os9       I$Close             close path to boot track
-                    lbsr      GetDest
-                    ldd       #Bt.Track*256+Bt.Sec boot track
-                    lbsr      Seek2LSN
-                    bra       WrBTrack
-
-
-
+* take the boot track from memory. On Level 2 it starts six bytes
+* before the Rel module and goes on to the end of page $1E of the
+* block of 8K that Rel is in. That is page $FE in the map of the
+* system
 BTMem
-                    ifgt      Level-1
+                    ifgt      Level-1         ; is this Level 2 or above
 
-* OS-9 Level Two: Link to Rel, which brings in boot code
-                    pshs      u
-                    lda       #Systm+Objct        we want to link to a system object
-                    leax      >TheRel,pcr         point to REL name
-                    os9       F$Link              link to it
-                    lbcs      L0724               branch if error
-                    tfr       u,d
-                    puls      u
-                    subd      #$0006
-                    std       u007B,u
-                    lda       #$E0
-                    anda      u007B,u
-                    ora       #$1E
-                    ldb       #$FF
-                    subd      u007B,u
-                    addd      #$0001
-                    tfr       d,y
-                    ldd       #Bt.Track*256+Bt.Sec boot track
-                    lbsr      Seek2LSN
-                    ldx       u007B,u
+                    pshs      u               ; save the start of the data area
+                    lda       #Systm+Objct    ; Rel is a system module
+                    leax      >TheRel,pcr     ; point at its name
+                    os9       F$Link          ; find it in memory
+                    lbcs      RelErr          ; branch if it is not there
+                    tfr       u,d             ; take its address
+                    puls      u               ; point at the data area again
+                    subd      #$0006          ; step back to the start of the boot track
+                    std       bootstart,u     ; save that
+                    lda       #$E0            ; find the start
+                    anda      bootstart,u     ; of its block of 8K
+                    ora       #$1E            ; go to the last page to write
+                    ldb       #$FF            ; and to the last byte of it
+                    subd      bootstart,u     ; take away the start
+                    addd      #$0001          ; count that last byte as well
+                    tfr       d,y             ; that is the size to write
+                    ldd       #Bt.Track*256+Bt.Sec ; the first sector of the boot track
+                    lbsr      Seek2LSN        ; go there
+                    ldx       bootstart,u     ; point at the start of the boot track
 
                     else
 
-* OS-9 Level One: Write out boot track data
-                    ldd       #Bt.Track*256+Bt.Sec
-                    lbsr      Seek2LSN
-                    ldx       #Bt.Start
-                    ldy       #Bt.Size
+* on Level 1 it is at a fixed place
+                    ldd       #Bt.Track*256+Bt.Sec ; the first sector of the boot track
+                    lbsr      Seek2LSN        ; go there
+                    ldx       #Bt.Start       ; point at the boot track in memory
+                    ldy       #Bt.Size        ; get its size
 
                     endc
 
-WrBTrack
-                    lda       <devpath
-                    os9       I$Write
-                    lbcs      WriteErr
-                    os9       I$Close
-                    lbcs      Bye
-                    clrb
-                    lbra      Bye
+* write the Y bytes at X to the boot track and leave
+WrBTrack            lda       <devpath        ; get the path of the whole device
+                    os9       I$Write         ; write the track
+                    lbcs      WriteErr        ; branch if that failed
+                    os9       I$Close         ; close the device
+                    lbcs      Bye             ; branch if that failed
+                    clrb                      ; there was no error
+                    lbra      Bye             ; leave the program
 
-* Convert Track/Sector to absolute LSN
-* Entry: A = track, B = sector
-* Returns in D
-AbsLSN              pshs      b
-                    ldb       <lsn0+DD.FMT,u      get format byte
-                    andb      #FMT.SIDE           test sides bit
-                    beq       AbsLSN1             branch if 1
-                    ldb       #$02                else 2 sides
-                    fcb       $8C                 skip next two bytes
-*         bra   AbsLSN2
-AbsLSN1             ldb       #$01                1 side
-AbsLSN2             mul                           multiply sides times track
-                    lda       <lsn0+DD.TKS,u      get device tracks
-                    mul                           multiply by (sides * track)
-                    addb      ,s+                 add in sector
-*         addb  ,s		add in sector
-                    adca      #$00
-*         leas  $01,s
-                    rts
+* convert the track in A and the sector in B to a logical sector
+* number in D. The track and the number of sides are multiplied in 8
+* bits, so the track must be below 128 on a disk with two sides
+AbsLSN              pshs      b               ; save the sector
+                    ldb       <lsn0+DD.FMT,u  ; get the format of the disk
+                    andb      #FMT.SIDE       ; does it have two sides
+                    beq       AbsLSN1         ; branch if not
+                    ldb       #$02            ; count two sides
+                    fcb       $8C             ; skip the next instruction as part of a cmpx
+AbsLSN1             ldb       #$01            ; count one side
+AbsLSN2             mul                       ; get the number of tracks before this one
+                    lda       <lsn0+DD.TKS,u  ; get the number of sectors in a track
+                    mul                       ; get the number of sectors before the track
+                    addb      ,s+             ; add the sector
+                    adca      #$00            ; add the carry to the high byte
+                    rts                       ; return to the caller
 
-* Determine bit shift from DD.BIT R.G.
-* Return shift in regY needed for division
-FShift              pshs      d
-                    ldd       lsn0+DD.BIT,u       get sectors per cluster
-                    ldy       #-1
-* This finds number of bit shifts for DD.BIT R.G.
-SF1                 lsra
-                    rorb
-                    leay      1,y
-                    cmpd      #0
-                    bne       SF1
-                    puls      d,pc
+* find how often to shift a sector number to divide it by DD.BIT, the
+* number of sectors in a cluster, which is a power of two. Y is the
+* number of shifts
+FShift              pshs      d               ; save the register
+                    ldd       lsn0+DD.BIT,u   ; get the number of sectors in a cluster
+                    ldy       #-1             ; the first shift does not count
+SF1                 lsra                      ; divide the number
+                    rorb                      ; by two
+                    leay      1,y             ; count the shift
+                    cmpd      #0              ; is anything left
+                    bne       SF1             ; branch if so
+                    puls      d,pc            ; restore the register and return
 
+* find the bit in the allocation map for the sector in D. X points at
+* the map. On return X points at the byte and A has the one bit set. Y
+* is kept
+FindMapBit          pshs      y,d             ; save the sector number and the register
+                    ldy       btshift,u       ; get the number of shifts for the cluster size
+                    cmpy      #0              ; is a cluster one sector
+                    beq       GBB3            ; branch if so
+GBB2                lsra                      ; divide the sector number
+                    rorb                      ; by two
+                    leay      -1,y            ; count down the shifts
+                    bne       GBB2            ; branch if there are more
+GBB3                stb       ,s              ; save the low byte of the cluster number
+                    andb      #7              ; keep the number of the bit
+                    stb       1,s             ; save it
+                    ldy       #3              ; divide by eight
+                    ldb       ,s              ; get the low byte of the cluster number
+GBB4                lsra                      ; divide the cluster number
+                    rorb                      ; by two
+                    leay      -1,y            ; count down the shifts
+                    bne       GBB4            ; branch if there are more
+                    leax      d,x             ; point at the byte in the map
+                    puls      d               ; get the number of the bit in B
+                    leay      <BitTable,pcr   ; point at the table of bits
+                    lda       b,y             ; get the bit
+                    puls      pc,y            ; restore the register and return
 
-* Returns bit in bitmap corresponding to LSN in regA
-* X=bitmap buffer, on exit X points to bitmap byte of our LSN
-L05AA
-* We need to divide by DD.BITx8 R.G.
-                    pshs      y,d
-                    ldy       btshift,u
-                    cmpy      #0
-                    beq       GBB3
-* Divide LSN by DD.BIT R.G.
-GBB2                lsra
-                    rorb
-                    leay      -1,y
-                    bne       GBB2
-GBB3                stb       ,s                  save lsb
-                    andb      #7                  Make sure offset within table
-                    stb       1,s                 save table mask
-                    ldy       #3
-* Now regY is the number of right shifts required for 8 R.G.
-                    ldb       ,s                  recover the lsb
-GBB4                lsra
-                    rorb
-                    leay      -1,y
-                    bne       GBB4
-* Now regD is the byte number in the FAT
-                    leax      d,x                 point regX at the byte
-                    puls      d
-                    leay      <BitTable,pcr       Point to bit table
-                    lda       b,y                 Get bit from table
-                    puls      pc,y                Restore regY and return
+BitTable            fcb       $80,$40,$20,$10,$08,$04,$02,$01 ; the bit for each sector from the left
 
-BitTable            fcb       $80,$40,$20,$10,$08,$04,$02,$01 Bitmap bit table
+* prepare a test or a change of the map. A is the track, B the sector
+* and Y the number of sectors. On return X points at the byte in the
+* map, A is the first bit and Y is the number of clusters. A part of a
+* cluster counts as one
+Initcalc            bsr       AbsLSN          ; get the sector number
+                    leax      bitmbuf,u       ; point at the map
+                    bsr       FindMapBit      ; find the byte and the bit
+                    pshs      d,y             ; save the bit and the number of sectors
+                    ldy       btshift         ; get the number of shifts for the cluster size
+                    cmpy      #0              ; is a cluster one sector
+                    bne       ABM2            ; branch if not
+                    puls      d,y,pc          ; restore the registers and return
 
-* Common routine used by ABMSet & ABMClear  R.G.
-* Enter: see ABMSet & ABMClear
-* Exit: regY=divisor, regD=LSN
-Initcalc            bsr       AbsLSN              convert A:B to LSN
-                    leax      bitmbuf,u
-                    bsr       L05AA               getbitmapbit
-                    pshs      d,y
-                    ldy       btshift             R.G. code to include DD.BIT
-                    cmpy      #0
-                    bne       ABM2
-                    puls      d,y,pc
-ABM2                ldd       2,s                 recover regY sector count
-                    clr       bitflag,u
-* Divide sector count by DD.BIT
-ABMlp               lsra
-                    rorb
-                    bcc       ABMlp2
-                    inc       bitflag,u           mark carry over
-ABMlp2              leay      -1,y
-                    bne       ABMlp
-                    tst       bitflag,u
-                    beq       ABMnz
-                    incb                          include partial cluster
-ABMnz               tfr       d,y                 regY has been divided by DD.BIT
-                    ldd       ,s                  recover content
-                    leas      4,s                 clean stack
-ABM3                rts
+ABM2                ldd       2,s             ; get the number of sectors
+                    clr       bitflag,u       ; there is no remainder so far
+ABMlp               lsra                      ; divide the number
+                    rorb                      ; by two
+                    bcc       ABMlp2          ; branch if there was no remainder
+                    inc       bitflag,u       ; remember that there was
+ABMlp2              leay      -1,y            ; count down the shifts
+                    bne       ABMlp           ; branch if there are more
+                    tst       bitflag,u       ; was there a remainder
+                    beq       ABMnz           ; branch if not
+                    incb                      ; count the part of a cluster as one more
+ABMnz               tfr       d,y             ; return the number of clusters
+                    ldd       ,s              ; get the bit again
+                    leas      4,s             ; drop what was saved
+ABM3                rts                       ; return to the caller
 
+* test if sectors are free. In spite of the name this changes nothing
+* in the map. A is the track, B the sector and Y the number of
+* sectors. On return carry is clear if all of them are free. The
+* registers are kept. The top of the stack holds the bits to test
+ABMClear            pshs      x,y,b,a         ; save the registers
+                    bsr       Initcalc        ; find the first byte and bit
+                    sta       ,-s             ; save the bit
+                    bmi       TestWhole       ; branch if a byte starts here
+                    lda       ,x              ; get the byte from the map
+                    sta       mapbyte,u       ; save it
+TestBitLoop         anda      ,s              ; is this sector in use
+                    bne       NotClear        ; branch if so
+                    leay      -1,y            ; count down the sectors
+                    beq       AreClear        ; branch if all are free
+                    lda       mapbyte,u       ; get the byte again
+                    lsr       ,s              ; go on to the next bit
+                    bcc       TestBitLoop     ; branch if it is in the same byte
+                    leax      $01,x           ; point at the next byte
+TestWhole           lda       #$FF            ; test all the bits
+                    sta       ,s              ; of the bytes that follow
+                    bra       CountTested     ; see how many sectors are left
 
-* Clear bits in the allocation bitmap
-* Entry: A = Track, B = Sector, Y = number of bits to clear
-ABMClear            pshs      x,y,b,a
-                    bsr       Initcalc
-* Back to older code
-                    sta       ,-s                 save map bit
-                    bmi       L05EA               go if bit #7
-L05D3               lda       ,x                  get byte in bitmap
-                    sta       u007D,u
-L05D9               anda      ,s                  test byte on stack
-                    bne       L0616               go if already set
-                    leay      -1,y                next bit to test
-                    beq       L0612
-                    lda       u007D,u
-                    lsr       ,s
-                    bcc       L05D9
-                    leax      $01,x
-L05EA               lda       #$FF
-                    sta       ,s
-                    bra       L05FA
-L05F0               lda       ,x
-                    anda      ,s
-                    bne       L0616
-                    leax      $01,x
-                    leay      -$08,y
-L05FA               cmpy      #$0008
-                    bhi       L05F0
-                    beq       L060C
-                    lda       ,s
-L0604               lsra
-                    leay      -$01,y
-                    bne       L0604
-                    coma
-                    sta       ,s
-L060C               lda       ,x
-                    anda      ,s
-                    bne       L0616
-L0612               andcc     #^Carry
-                    bra       L0618
-L0616               orcc      #Carry
-L0618               leas      $01,s
-                    puls      pc,y,x,b,a
+TestByteLoop        lda       ,x              ; get a byte from the map
+                    anda      ,s              ; are any of the eight in use
+                    bne       NotClear        ; branch if so
+                    leax      $01,x           ; point at the next byte
+                    leay      -$08,y          ; count down eight sectors
+CountTested         cmpy      #$0008          ; are more than eight left
+                    bhi       TestByteLoop    ; branch if so to test a whole byte
+                    beq       TestLastByte    ; branch if there are just eight
+                    lda       ,s              ; start with all the bits
+TestMaskLoop        lsra                      ; take away a bit for each
+                    leay      -$01,y          ; sector that is left
+                    bne       TestMaskLoop    ; branch if there are more
+                    coma                      ; turn that into the bits to test
+                    sta       ,s              ; save them
+TestLastByte        lda       ,x              ; get the last byte
+                    anda      ,s              ; are any of them in use
+                    bne       NotClear        ; branch if so
+AreClear            andcc     #^Carry         ; clear carry as all are free
+                    bra       TestDone        ; return
 
-* Set bits in the allocation bitmap
-* Entry: A = Track, B = Sector, Y = number of bits to set
-ABMSet              pshs      y,x,b,a
-                    lbsr      Initcalc
-* Back to old code
-                    sta       ,-s
-                    bmi       L063A
-                    lda       ,x
-L062C               ora       ,s
-                    leay      -$01,y
-                    beq       L0658
-                    lsr       ,s
-                    bcc       L062C
-                    sta       ,x
-                    leax      $01,x
-L063A               lda       #$FF
-                    bra       L0644
-L063E               sta       ,x
-                    leax      $01,x
-                    leay      -$08,y
-L0644               cmpy      #$0008
-                    bhi       L063E
-                    beq       L0658
-L064C               lsra
-                    leay      -$01,y
-                    bne       L064C
-                    coma
-                    sta       ,s
-                    lda       ,x
-                    ora       ,s
-L0658               sta       ,x
-                    leas      $01,s
-                    puls      pc,y,x,b,a
+NotClear            orcc      #Carry          ; set carry as one is in use
+TestDone            leas      $01,s           ; drop the bits
+                    puls      pc,y,x,b,a      ; restore the registers and return
 
-Seek2LSN            pshs      u,y,x,b,a
-                    lbsr      AbsLSN
-                    pshs      a
-                    tfr       b,a
-                    clrb
-                    tfr       d,u
-                    puls      b
-                    clra
-                    tfr       d,x
-                    lda       <devpath
-                    os9       I$Seek
-                    lbcs      WriteErr
-                    puls      pc,u,y,x,b,a
+* mark sectors as used in the map. A is the track, B the sector and Y
+* the number of sectors. The registers are kept
+ABMSet              pshs      y,x,b,a         ; save the registers
+                    lbsr      Initcalc        ; find the first byte and bit
+                    sta       ,-s             ; save the bit
+                    bmi       SetWhole        ; branch if a byte starts here
+                    lda       ,x              ; get the byte from the map
+SetBitLoop          ora       ,s              ; mark this sector
+                    leay      -$01,y          ; count down the sectors
+                    beq       SetLastByte     ; branch if all are marked
+                    lsr       ,s              ; go on to the next bit
+                    bcc       SetBitLoop      ; branch if it is in the same byte
+                    sta       ,x              ; put the byte back
+                    leax      $01,x           ; point at the next byte
+SetWhole            lda       #$FF            ; mark whole bytes from here
+                    bra       CountSet        ; see how many sectors are left
 
-                    clra
-                    clrb
-                    tfr       d,x
-                    tfr       d,u
-                    lda       <devpath
-                    os9       I$Seek
-                    leax      <lsn0,u
-                    ldy       #DD.DAT
-                    lda       <devpath
-                    os9       I$Write
-                    bcs       Bye
-                    rts
+SetByteLoop         sta       ,x              ; mark all eight
+                    leax      $01,x           ; point at the next byte
+                    leay      -$08,y          ; count down eight sectors
+CountSet            cmpy      #$0008          ; are more than eight left
+                    bhi       SetByteLoop     ; branch if so to mark a whole byte
+                    beq       SetLastByte     ; branch if there are just eight
+SetMaskLoop         lsra                      ; take away a bit for each
+                    leay      -$01,y          ; sector that is left
+                    bne       SetMaskLoop     ; branch if there are more
+                    coma                      ; turn that into the bits to mark
+                    sta       ,s              ; save them
+                    lda       ,x              ; get the last byte
+                    ora       ,s              ; mark the sectors in it
+SetLastByte         sta       ,x              ; put the byte back
+                    leas      $01,s           ; drop the bits
+                    puls      pc,y,x,b,a      ; restore the registers and return
 
-* Routine to write various error messages then exiting
-WriteErr            leax      >ErrWrit,pcr
-                    bra       WritExit
-BadName             ldb       #E$BPNam
-ShowHelp            equ       *
-                    ifne      DOHELP
-                    leax      >HelpMsg,pcr
+* go to the track in A and the sector in B on the whole device. The
+* program ends if that fails. The registers are kept
+Seek2LSN            pshs      u,y,x,b,a       ; save the registers
+                    lbsr      AbsLSN          ; get the sector number
+                    pshs      a               ; save its high byte
+                    tfr       b,a             ; the low byte times 256
+                    clrb                      ; is the low half
+                    tfr       d,u             ; of the byte address
+                    puls      b               ; the high byte
+                    clra                      ; is the high half
+                    tfr       d,x             ; of the address
+                    lda       <devpath        ; get the path of the whole device
+                    os9       I$Seek          ; go there
+                    lbcs      WriteErr        ; branch if that failed
+                    puls      pc,u,y,x,b,a    ; restore the registers and return
+
+* write the first part of sector 0 from lsn0. Nothing calls this
+                    clra                      ; the start
+                    clrb                      ; of the disk
+                    tfr       d,x             ; is both halves
+                    tfr       d,u             ; zero
+                    lda       <devpath        ; get the path of the whole device
+                    os9       I$Seek          ; go there
+                    leax      <lsn0,u         ; point at the first part of sector 0
+                    ldy       #DD.DAT         ; get its length
+                    lda       <devpath        ; get the path of the whole device
+                    os9       I$Write         ; write it
+                    bcs       Bye             ; branch if that failed
+                    rts                       ; return to the caller
+
+* leave the program with a message
+WriteErr            leax      >ErrWrit,pcr    ; point at the message
+                    bra       WritExit        ; write it
+
+* without the help text this drops the error code, so a bad name, or a
+* device that cannot be opened, ends the program with nothing to show
+* for it
+BadName             ldb       #E$BPNam        ; the name of the device is wrong
+ShowHelp            equ       *               ; show the help text or just leave
+                    ifne      DOHELP          ; only with the help text
+                    leax      >HelpMsg,pcr    ; point at the text
                     else
-                    clrb
-                    bra       Bye
+                    clrb                      ; there was no error
+                    bra       Bye             ; leave the program
                     endc
-WritExit            pshs      b
-                    lda       #$02
-                    ldy       #256
-                    os9       I$WritLn
-                    puls      b
-Bye                 os9       F$Exit
+WritExit            pshs      b               ; save the error code
+                    lda       #$02            ; write to standard error
+                    ldy       #256            ; write no more than this
+                    os9       I$WritLn        ; write the message
+                    puls      b               ; get the error code
+Bye                 os9       F$Exit          ; leave the program
 
-* Source/Destination Disk Switch Routine
-GetSrc              pshs      u,y,x,b,a
-                    clra
-                    bra       TstSingl
-GetDest             pshs      u,y,x,b,a
-                    lda       #$01
-TstSingl            tst       <sngldrv
-                    beq       L06FD
-AskUser             pshs      a
-AskUser2            tsta
-                    bne       Ask4Dst
-Ask4Src             leax      >Source,pcr
-                    ldy       #SourceL
-                    bra       L06D4
-Ask4Dst             leax      >Destin,pcr
-                    ldy       #DestinL
-L06D4               bsr       DoWrite
-                    leax      ,-s
-                    ldy       #$0001
-                    lda       #$02                read from stderr
-                    os9       I$Read              read one char
-                    lda       ,s+
-                    eora      #'C
-                    anda      #$DF
-                    beq       L06F9               branch if it's a C
-                    leax      >TheBell,pcr
-                    ldy       #$0001
-                    bsr       DoWrite             else ring the error bell
-                    bsr       WriteCR
-* BUG FIX:  in certain cases, puls a was being done twice.
-                    lda       ,s                  ++
-*         puls  a		--
-                    bra       AskUser2            ++
-*         bne   AskUser		--
-L06F9               bsr       WriteCR
-                    puls      a
-L06FD               puls      pc,u,y,x,b,a
+* ask for the source or the destination disk if there is only one
+* drive, and wait for the key C. The registers are kept
+GetSrc              pshs      u,y,x,b,a       ; save the registers
+                    clra                      ; ask for the source disk
+                    bra       TstSingl        ; see if there is a need to
 
-DoWrite             lda       #$01
-                    os9       I$WritLn
-                    rts
+GetDest             pshs      u,y,x,b,a       ; save the registers
+                    lda       #$01            ; ask for the destination disk
+TstSingl            tst       <sngldrv        ; is there only one drive
+                    beq       NoPrompt        ; branch if not
+AskUser             pshs      a               ; save which disk it is
+AskUser2            tsta                      ; is it the source disk
+                    bne       Ask4Dst         ; branch if not
+Ask4Src             leax      >Source,pcr     ; point at the prompt
+                    ldy       #SourceL        ; get its length
+                    bra       ShowPrompt      ; write it
 
-WriteCR             pshs      y,x,a
-                    lda       #$01
-                    leax      >CarRet,pcr
-                    ldy       #80
-                    os9       I$WritLn
-                    puls      pc,y,x,a
+Ask4Dst             leax      >Destin,pcr     ; point at the prompt
+                    ldy       #DestinL        ; get its length
+ShowPrompt          bsr       DoWrite         ; write the prompt
+                    leax      ,-s             ; make room for the key
+                    ldy       #$0001          ; read one character
+                    lda       #$02            ; read from standard error
+                    os9       I$Read          ; wait for the key
+                    lda       ,s+             ; get it
+                    eora      #'C             ; is it a C
+                    anda      #$DF            ; in either case
+                    beq       GotC            ; branch if so
+                    leax      >TheBell,pcr    ; point at the bell
+                    ldy       #$0001          ; write one character
+                    bsr       DoWrite         ; sound the bell
+                    bsr       WriteCR         ; start a new line
+                    lda       ,s              ; get which disk it is
+                    bra       AskUser2        ; ask again
 
-ItsFragd            leax      >BootFrag,pcr
-SoftExit            ldb       #$01
-                    bra       WritExit
+GotC                bsr       WriteCR         ; start a new line
+                    puls      a               ; drop which disk it is
+NoPrompt            puls      pc,u,y,x,b,a    ; restore the registers and return
 
-WarnUser            leax      >TWarn,pcr
-                    bra       SoftExit
+* write the Y bytes at X to standard output
+DoWrite             lda       #$01            ; write to standard output
+                    os9       I$WritLn        ; write the text
+                    rts                       ; return to the caller
 
-                    ifgt      Level-1
-L0724               leax      >CantRel,pcr
-                    lbra      WritExit
+* start a new line on standard output. The registers are kept
+WriteCR             pshs      y,x,a           ; save the registers
+                    lda       #$01            ; write to standard output
+                    leax      >CarRet,pcr     ; point at a carriage return
+                    ldy       #80             ; write no more than this
+                    os9       I$WritLn        ; write it
+                    puls      pc,y,x,a        ; restore the registers and return
+
+* the errors that end with the status 1. An option that is not known
+* comes to SoftExit with X at the device name, so the parameters are
+* shown as the message
+ItsFragd            leax      >BootFrag,pcr   ; point at the message
+SoftExit            ldb       #$01            ; end with an error
+                    bra       WritExit        ; write the message
+
+WarnUser            leax      >TWarn,pcr      ; point at the message
+                    bra       SoftExit        ; write it and leave
+
+                    ifgt      Level-1         ; only on Level 2 and above
+RelErr              leax      >CantRel,pcr    ; point at the message
+                    lbra      WritExit        ; write it and leave with the error
                     endc
 
-                    emod
-eom                 equ       *
-                    end
+                    emod                      ; module CRC
+eom                 equ       *               ; the end of the module
+                    end                       ; end of the source
