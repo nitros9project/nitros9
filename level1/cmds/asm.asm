@@ -47,4023 +47,4020 @@
                     ttl       6809/6309 Assembler
 
                     ifp1
-                    use       defsfile
+                    use       defsfile        ; the system definitions
                     endc
 
 tylg                set       Prgrm+Objct
 atrv                set       ReEnt+rev
-rev                 set       $02                 Rev 2 to fix CRC when block starts before MOD pseudo op (like REL)
-edition             set       11                  11 adds -o doing overwrite (I hope)
-DOCASE              equ       1                   enable case-sensitive symbols
-NEWDEF              equ       1                   enable IFDEF/IFNDF conditionals
-InBufSiz            equ       132                 max size of source line read buffer (originally 120)
+rev                 set       $02             ; Rev 2 to fix CRC when block starts before MOD pseudo op (like REL)
+edition             set       11              ; 11 adds -o doing overwrite (I hope)
+DOCASE              equ       1               ; allow symbols that differ only by case
+NEWDEF              equ       1               ; allow IFDEF and IFNDF
+InBufSiz            equ       132             ; the longest source line which was once 120
 
-                    mod       eom,name,tylg,atrv,asm,size
+                    mod       eom,name,tylg,atrv,asm,size ; module header
 
-* u002B Bit flag meanings: (Default=00110101)
-LitLine             equ       %10000000           Literal line to print
-Comment             equ       %01000000           Comment field present in source line
-Operand             equ       %00100000           Operand field present in source line
-Command             equ       %00010000           Mnemonic command present in source line
-Label               equ       %00001000           Label field present in source line
-NoObjct             equ       %00000100           No object code to print
-PrintPC             equ       %00000001           Print PC flag
-DoNothng            equ       %00000000           Do nothing (no flags set)
+* the bits in printflags which start as 00110101
+LitLine             equ       %10000000       ; print the line exactly as it is
+Comment             equ       %01000000       ; the line has a comment
+Operand             equ       %00100000       ; the line has an operand
+Command             equ       %00010000       ; the line has a mnemonic
+Label               equ       %00001000       ; the line has a label
+NoObjct             equ       %00000100       ; set when the line has object code despite the name
+PrintPC             equ       %00000001       ; print the address
+DoNothng            equ       %00000000       ; nothing to print
 
-                    IFNE      NEWDEF
-Numop               equ       162                 # of opcodes in table (including pseudo-ops)
+                    IFNE      NEWDEF          ; with IFDEF and IFNDF
+Numop               equ       162             ; the opcodes in the table with the pseudo ops counted
                     ELSE
-Numop               equ       160                 # of opcodes in table (including pseudo-ops)
-                    ENDC      NEWDEF
+Numop               equ       160             ; the opcodes in the table with the pseudo ops counted
+                    ENDC                      ; NEWDEF
 
-* Notes on symbol table entries:
-* There are two tables - one is pointed to by <u0010 (which is either 26 or 52 entries), each of which
-* points to a linked list of symbol table entries that start with that letter (26 entries if uppercase
-* only, 52 entries is upper/lowercase are treated separate). Each entry is 15 bytes:
-* $0-$7   : 8 char symbol name
-* $8      : Symbol type (0=undefined, 1=label, 2=SET, 3=EQU, 4=Data)
-* $9-$A   : value of symbol
-* $B-$C   : Linked list ptr to next "lower" (alphabetical) symbol tbl entry (within current start letter)
-* $D-$E   : Linked list ptr to next "greater" (alphabetical) symbol tbl entry (within current start letter)
-* A value of $0000 in the linked list pointers means no further ones in that direction
+* the symbol table
+* symindex points to a table with one entry for each first letter. it has 52
+* entries, or 26 when lowercase and uppercase are treated the same, and each
+* points to a linked list of the symbols with that letter. a symbol is 15 bytes
+* $0-$7   : symbol name of up to 8 characters
+* $8      : symbol type (0=undefined, 1=label, 2=SET, 3=EQU, 4=data)
+* $9-$A   : value of the symbol
+* $B-$C   : pointer to the next lower symbol with this first letter
+* $D-$E   : pointer to the next higher symbol with this first letter
+* a pointer of $0000 means there are no more in that direction
 
-u0000               rmb       2                   Ptr to source line input buffer (80 + CR)
-u0002               rmb       2                   Ptr to header output buffer    (132 + CR)
-u0004               rmb       2                   Ptr to listing output buffer   (132 + CR)
-u0006               rmb       2                   Ptr to open file path stack    (13, Ustk)
-u0008               rmb       2                   Ptr to Title buffer (TTL, 79 chars + nul)
-u000A               rmb       2                   Ptr to Name buffer  (NAM, 39 chars + nul)
-u000C               rmb       1                   temp postbyte storage for 6309 bit ops
-                    IFNE      DOCASE
-u000D               rmb       1                   symbol case mask (was unused)
+srcline             rmb       2               ; the line of source being assembled
+headerbuf           rmb       2               ; the page header being built
+listbuf             rmb       2               ; the listing line being built
+pathstack           rmb       2               ; where the stack of open source paths starts
+titlebuf            rmb       2               ; the title from TTL which is up to 79 characters and a zero
+namebuf             rmb       2               ; the name from NAM which is up to 39 characters and a zero
+temppostbyte        rmb       1               ; the postbyte of a 6309 bit instruction while its address is worked out
+                    IFNE      DOCASE          ; with symbols that keep their case
+casemask            rmb       1               ; the mask applied to the characters of a symbol
                     ELSE
-u000D               rmb       1                   unused
-                    ENDC      DOCASE
-u000E               rmb       2                   Ptr to object code buffer (256 bytes)
-u0010               rmb       2                   Ptr to symbol first letter index table (26 or 52 entries, depending)
-u0012               rmb       2                   Ptr to end of symbol table
-u0014               rmb       2                   Ptr to end of listing buffer
-u0016               rmb       2                   Ptr to symbol name buffer (8 chars + nul)
-u0018               rmb       1                   Path number of current source file
-u0019               rmb       1                   Path number of object file, O flag
-u001A               rmb       1                   Path number of output listing (stdout)
-u001B               rmb       2                   Ptr into object code buffer
-u001D               rmb       2                   Ptr to next empty symbol table slot
-u001F               rmb       2                   Open file path stack ptr
-u0021               rmb       1                   Error count for current line
-u0022               rmb       2                   Total warnings
-u0024               rmb       2                   Total program bytes generated
-u0026               rmb       2                   Total data bytes allocated
-u0028               rmb       2                   Total errors
-u002A               rmb       1                   For long data lines (fcb,fdb,fcc, etc.), the # of 4 byte blocks generate (for listing)
-u002B               rmb       1                   Listing Print Control Bit flags
-u002C               rmb       1                   Data space ops in current line
-u002D               rmb       2                   Ptr to last symbol found/added (scratch)
-u002F               rmb       2                   Ptr to start of current mnemonic
-u0031               rmb       2                   Ptr to next field (or operand start)
-u0033               rmb       2
-u0035               rmb       1                   # lines to end of page
-u0036               rmb       1                   Page height (default=66), D flag
-u0037               rmb       1                   Page width (default=80), W flag
-u0038               rmb       2                   line counter
-u003A               rmb       2                   page number
-u003C               rmb       1
-u003D               rmb       1
-u003E               rmb       1                   Pass counter
-u003F               rmb       1                   Current SetDP value (defaults to 0)
-u0040               rmb       2                   Current code address ('*')
-u0042               rmb       2                   Current data address ('.')
-u0044               rmb       2
-u0046               rmb       1                   # bytes in current instruction
-u0047               rmb       1                   Current instructions flags/index handler byte
-u0048               rmb       1
-u0049               rmb       1
-u004A               rmb       1                   MSB of 16 bit # (for addresses & offsets)
-u004B               rmb       1                   LSB of 16 bit #
-u004C               rmb       1                   Flag for DP (or 8 bit)($01), Extended (or 16 bit)($FF) or other($00) modes
-u004D               rmb       1                   Indirect mode flag (0=no, >0=Yes)
-u004E               rmb       1                   Indexed mode calc completed flag (0=no)
-u004F               rmb       1                   Warning count for current line
-u0050               rmb       1                   Header parity byte
-u0051               rmb       3                   CRC buffer
-u0054               rmb       1                   Inactive (non-coding) nested IF depth
-u0055               rmb       1                   Active (code enabled) nested IF depth
-u0056               rmb       1                   L opt flag
-u0057               rmb       1
-u0058               rmb       1                   O opt flag
-u0059               rmb       1                   F opt flag
-u005A               rmb       1                   M opt flag
-u005B               rmb       1                   G opt flag
-u005C               rmb       1                   E opt flag
-u005D               rmb       1                   I opt flag
-u005E               rmb       1                   S opt flag
-u005F               rmb       1                   C opt flag
-u0060               rmb       1                   N opt flag
-* The currently assembled instruction goes here
-u0061               rmb       1                   Current instruction's pre-byte (see u0046)
-u0062               rmb       1                   Current instruction's opcode
-u0063               rmb       1                   More bytes as needed by instruction
-u0064               rmb       1
-u0065               rmb       2
-TmpNum              rmb       2                   1 or 2 byte scratch area to use instead of stack for speed.
-OpTable             rmb       2                   Pointer to L03B8 (opcode) table, for slightly faster access
-SkipCRC             rmb       1                   Flag:0=calculate CRC, <>0=don't calculate. Will be<>0 if L1323 is called from L159F
-StartCRC            rmb       2                   Ptr to 1st byte in output buffer to start calculating CRC (for things like REL)
-                    rmb       4096-.              Main buffer area
-size                equ       .
+casemask            rmb       1               ; not used
+                    ENDC                      ; DOCASE
+codebuf             rmb       2               ; the 256 byte object code buffer
+symindex            rmb       2               ; the table of first letters that leads into the symbol table
+symtabend           rmb       2               ; the end of the symbol table
+listend             rmb       2               ; the end of the listing buffer
+symname             rmb       2               ; the symbol name being read which is 8 characters and a zero
+srcpath             rmb       1               ; the path to the current source file
+objpath             rmb       1               ; the path to the object file or zero for none
+listpath            rmb       1               ; the path for the listing which is standard output
+codeptr             rmb       2               ; the next free place in the object code buffer
+nextsym             rmb       2               ; the next free entry in the symbol table
+pathstackptr        rmb       2               ; the top of the stack of open source paths
+lineerrors          rmb       1               ; the number of errors in this line
+totalwarnings       rmb       2               ; the number of warnings so far
+programbytes        rmb       2               ; the number of program bytes generated
+databytes           rmb       2               ; the number of data bytes allocated
+totalerrors         rmb       2               ; the number of errors so far
+blocknumber         rmb       1               ; the number of four byte blocks a long constant line has filled
+printflags          rmb       1               ; what to print for this line using the bits defined above
+dataops             rmb       1               ; nonzero when this line works on the data area
+lastsym             rmb       2               ; the last symbol found or added
+mnemonic            rmb       2               ; the start of the mnemonic in the source line
+nextfield           rmb       2               ; the start of the field after the mnemonic
+afterfield          rmb       2               ; just past the constants or string of this line
+linesleft           rmb       1               ; the number of lines left on the page
+pageheight          rmb       1               ; the lines on a page which is 66 unless changed
+pagewidth           rmb       1               ; the characters in a line set with the W option
+linenumber          rmb       2               ; the current line number
+pagenumber          rmb       2               ; the current page number
+columnsleft         rmb       1               ; the columns left in this row of the symbol listing
+columns             rmb       1               ; the columns in a row of the symbol listing
+passnumber          rmb       1               ; zero on the first pass and one on the second and $FF when interactive
+setdpvalue          rmb       1               ; the direct page set by SETDP
+codeaddress         rmb       2               ; the current code address
+dataaddress         rmb       2               ; the current data address
+listaddress         rmb       2               ; the address to show in the listing
+instrsize           rmb       1               ; the number of bytes in this instruction
+instrtype           rmb       1               ; the type and flags of this instruction from the opcode table
+spare1              rmb       1               ; not used
+spare2              rmb       1               ; not used
+numhigh             rmb       1               ; the high byte of a 16 bit number
+numlow              rmb       1               ; the low byte of a 16 bit number
+addrsize            rmb       1               ; 1 for an 8 bit or direct address and $FF for 16 bit or extended and 0 for neither
+indirect            rmb       1               ; nonzero for indirect addressing
+indexdone           rmb       1               ; nonzero once an indexed address has been worked out
+linewarnings        rmb       1               ; the number of warnings in this line
+headerparity        rmb       1               ; the module header parity so far
+crcvalue            rmb       3               ; the module CRC so far
+skippedifs          rmb       1               ; how deep in conditionals that are being skipped
+activeifs           rmb       1               ; how deep in conditionals that are being assembled
+listopt             rmb       1               ; the L option for a listing
+listwanted          rmb       1               ; nonzero when the command line asked for a listing
+objopt              rmb       1               ; the O option for an object file
+formfeedopt         rmb       1               ; the F option for form feeds
+motorolaopt         rmb       1               ; the M option for the Motorola format
+allcodeopt          rmb       1               ; the G option to list every line of a long constant
+erroropt            rmb       1               ; the E option to print error messages
+interactiveopt      rmb       1               ; the I option for interactive mode
+symtabopt           rmb       1               ; the S option for a symbol table
+condopt             rmb       1               ; the C option to list conditionals
+narrowopt           rmb       1               ; the N option for a narrow listing
+* the instruction being assembled goes here
+prebyte             rmb       1               ; the prefix byte of the instruction
+opcode              rmb       1               ; the opcode of the instruction
+postbyte            rmb       1               ; the first byte after the opcode
+operandbytes        rmb       1               ; the bytes after the postbyte
+operandrest         rmb       2               ; the rest of the instruction
+TmpNum              rmb       2               ; one or two bytes of scratch that is faster than the stack
+OpTable             rmb       2               ; where the opcode table is so it is quicker to reach
+SkipCRC             rmb       1               ; nonzero when a buffer write should leave the CRC alone
+StartCRC            rmb       2               ; where in the buffer the CRC starts for a file with bytes before its module
+                    rmb       4096-.          ; the buffers and the symbol table and the stack
+size                equ       .               ; the size of the data area
 
-name                fcs       /Asm/
-                    fcb       edition
+name                fcs       /Asm/           ; module name
+                    fcb       edition         ; edition number
 
-asm                 tfr       u,d
-                    addd      #$01C0              allocate local stack
-                    tfr       d,s
-                    std       <u0016
-                    addd      #9                  symbol name buffer (8 char+null)
-                    std       <u0000              Start of current line in source ($1C9)
-* LCB NOTE: Since the actual I$ReadLn call is doing 120 bytes (showing that it overlaps the header
-* buffer by 40 bytes - could we not increase the size that read to handle? I have tried 132 (which
-* appears to work), so that it matches the maximum output line length for a listing, but it conceivably
-* could go up to 212 (with full overlap with the header line buffer). But the listing output line buffer
-* would need expanded as well.
-                    addd      #81                 source buffer (120 char+CR, overlaps hdr buf)
-                    std       <u0002
-                    addd      #133                header buffer (132 char+CR)
-                    std       <u0004              Start of listing buffer
-                    addd      #133-1              point to end of listbuf (132 char+CR)
-                    std       <u0014              to detect buffer overruns
-                    addd      #13+1               allocate open path stack (+CR for listbuf)
-                    std       <u0006
-                    std       <u001F
-                    std       <u0008
-                    addd      #80                 TITLE buffer (79 char+null)
-                    std       <u000A
-                    addd      #40                 NAME buffer (39 char+null)
-                    std       <u000E
-                    adda      #1                  allocate 256-byte code buffer
-                    std       <u0010
-                    IFNE      DOCASE
-                    addd      #52*2               52 symbol vectors, A-Za-z
+asm                 tfr       u,d             ; start from the base of the data area
+                    addd      #$01C0          ; leave 448 bytes for the variables and the stack
+                    tfr       d,s             ; put the stack just below the buffers
+                    std       <symname        ; the symbol name buffer comes first
+                    addd      #9              ; which is 8 characters and a zero
+                    std       <srcline        ; the source line buffer comes next
+* LCB note: I$ReadLn reads up to 132 bytes, so a long source line runs 51 bytes
+* into the header buffer. It was 120 bytes once, and 132 matches the longest
+* line of a listing. It could go up to 212 by overlapping the whole header
+* buffer, but the listing line buffer would need to grow as well.
+                    addd      #81             ; allow 81 bytes before the header buffer starts
+                    std       <headerbuf      ; the page header buffer comes next
+                    addd      #133            ; which is 132 characters and a carriage return
+                    std       <listbuf        ; the listing line buffer comes next
+                    addd      #133-1          ; move to the last byte of the listing buffer
+                    std       <listend        ; remember it to stop lines overrunning the buffer
+                    addd      #13+1           ; pass that byte and 13 bytes for open source paths
+                    std       <pathstack      ; the path stack grows from here towards the listing buffer
+                    std       <pathstackptr   ; and it starts out empty
+                    std       <titlebuf       ; the title buffer starts at the same address
+                    addd      #80             ; which is 79 characters and a zero
+                    std       <namebuf        ; the name buffer comes next
+                    addd      #40             ; which is 39 characters and a zero
+                    std       <codebuf        ; the object code buffer comes next
+                    adda      #1              ; which is 256 bytes
+                    std       <symindex       ; the table of first letters comes next
+                    IFNE      DOCASE          ; are lowercase symbols kept apart
+                    addd      #52*2           ; two bytes each for A to Z and a to z
                     ELSE
-                    addd      #26*2               26 symbol vectors, A-Z
-                    ENDC      DOCASE
-                    std       <u001D              start of symbol table
-                    leau      >L03B8,pc           Point to opcode table
-                    stu       <OpTable            Save in DP for slightly faster access later
-                    leau      -1,y
-                    stu       <u0012              end of symbol table
-* Re-grouped to shrink code size a little
-                    clra
-                    clrb
-                    std       <u0057              ??? & O opt=0
-                    std       <u0059              F & M opts=0
-                    std       <u005D              I & S opts=0
-                    std       <u0018              Input path # & Output path # =0
-                    sta       <u003E              Pass ctr=0
-                    sta       <u0060              N opt =0
-                    std       <StartCRC           Init buffer ptr to start CRC calcs on to 0 (no CRC yet)
-                    incb                          B=1 now
-                    std       <u005B              G opt=0, E opt=1
-                    stb       <u005F              C opt=1
-                    stb       <u001A              Path # for output listing (stdout=1)
-                    coma                          A=$FF
-                    sta       <u0056              L opt flag=$FF
-                    ldd       #66*256+79          Default page height=66, page width=79
-                    std       <u0036
-                    IFNE      DOCASE
-                    ldb       #$7F                Default symbol case mask
-                    stb       <u000D
-                    ENDC      DOCASE
-                    lbsr      L1696               Parse command line args
-                    lda       <u0056
-                    bmi       L0081
-                    inc       <u0057
-L0081               ldx       <u0008              Clear high byte of Title buffer
-                    clr       ,x
-                    ldx       <u000A              Clear high byte of Name buffer
-                    clr       ,x
-                    pshs      x,y,u               Save regs
-                    ldd       <u0012              Get ptr to end of clear
-                    subd      <u0010              Calc size of clear
-                    tfr       d,x
-                    ldu       <u0010              Point to start of clear
-                    clrb                          Clearing to 0's
-                    lbsr      StkBlClr            Clear the memory
-                    puls      x,y,u               Restore regs
-                    ldb       <u005D              Get I option flag
-                    beq       L0099
-                    dec       <u003E              Interactive option set, Dec pass counter
-                    bra       L00A0
+                    addd      #26*2           ; two bytes each for A to Z
+                    ENDC                      ; DOCASE
+                    std       <nextsym        ; symbols fill the memory from here
+                    leau      >OpcodeTable,pc ; point at the opcode table
+                    stu       <OpTable        ; keep the address where it is quicker to load
+                    leau      -1,y            ; find the last byte of our memory
+                    stu       <symtabend      ; the symbol table must stop there
+* set the defaults, grouped in pairs to keep the code small
+                    clra                      ; get a zero for the high byte
+                    clrb                      ; and for the low byte
+                    std       <listwanted     ; no listing asked for and no object file
+                    std       <formfeedopt    ; no form feeds and not the Motorola format
+                    std       <interactiveopt ; not interactive and no symbol table
+                    std       <srcpath        ; no source path and no object path yet
+                    sta       <passnumber     ; begin with the first pass
+                    sta       <narrowopt      ; not a narrow listing
+                    std       <StartCRC       ; no separate place to start the CRC yet
+                    incb                      ; get a one in the low byte
+                    std       <allcodeopt     ; no extra constant lines but do print error messages
+                    stb       <condopt        ; list the conditionals
+                    stb       <listpath       ; the listing goes to standard output
+                    coma                      ; get a negative value
+                    sta       <listopt        ; which means no listing
+                    ldd       #66*256+79      ; the default is 66 lines of 79 characters
+                    std       <pageheight     ; set the page height and width
+                    IFNE      DOCASE          ; are lowercase symbols kept apart
+                    ldb       #$7F            ; a mask that keeps the case of letters
+                    stb       <casemask       ; make it the default for symbols
+                    ENDC                      ; DOCASE
+                    lbsr      ParseCommandLine ; open the source file and read the options
+                    lda       <listopt        ; did the options turn the listing on
+                    bmi       ClearTitleName  ; branch if not
+                    inc       <listwanted     ; remember that a listing was asked for
+ClearTitleName      ldx       <titlebuf       ; point at the title buffer
+                    clr       ,x              ; make the title empty
+                    ldx       <namebuf        ; point at the name buffer
+                    clr       ,x              ; make the name empty
+                    pshs      x,y,u           ; save the registers the clear routine uses
+                    ldd       <symtabend      ; get the end of the symbol table
+                    subd      <symindex       ; take away the start of the first letter table
+                    tfr       d,x             ; pass the number of bytes to clear
+                    ldu       <symindex       ; start at the first letter table
+                    clrb                      ; clear to zeros
+                    lbsr      StkBlClr        ; clear both symbol tables
+                    puls      x,y,u           ; restore the registers
+                    ldb       <interactiveopt ; is this interactive mode
+                    beq       RunFirstPass    ; branch if not to make two passes
+                    dec       <passnumber     ; mark the only pass with a negative number
+                    bra       RunFinalPass    ; go and assemble what is typed
 
-L0099               bsr       L00A5               Init vars
-* seek to beginning of input file
-                    lda       <u0018              source file path number
-                    ldu       #$0000
-                    leax      ,u
-                    os9       I$Seek
-                    inc       <u003E              Inc pass # ctr
-L00A0               bsr       L00A5               Init vars again
-                    lda       #1                  Flag that we are skipping CRC update on this buffer write
-                    sta       <SkipCRC
-                    lbra      L159F               Flush out final output file buffer (if needed)
+RunFirstPass        bsr       AssembleSource  ; make the first pass to collect the symbols
+* seek to the beginning of the source file for the second pass
+                    lda       <srcpath        ; get the path to the source file
+                    ldu       #$0000          ; the low half of position zero
+                    leax      ,u              ; and the high half
+                    os9       I$Seek          ; go back to the start of the source file
+                    inc       <passnumber     ; the second pass generates the code
+RunFinalPass        bsr       AssembleSource  ; assemble the source for the last time
+                    lda       #1              ; any nonzero value will do
+                    sta       <SkipCRC        ; leave the CRC alone when the last bytes are written
+                    lbra      FinishAssembly  ; write the last bytes and the summary then exit
 
-L00A5               bsr       L00B1               Init vars for 'L'isting
-L00A7               lbsr      L1537               Read in source line, some pre-processing
-                    bcs       Rtrn2               Error, return
-L00AD               bsr       L00D5               No error, Parse current source code line
-                    bra       L00A7               Keep going until source file is done
+AssembleSource      bsr       InitPassVars    ; start the pass with fresh counters
+SourceLineLoop      lbsr      ReadSourceLine  ; read the next line of source
+                    bcs       Rtrn2           ; return if there is no more source
+                    bsr       ParseSourceLine ; assemble and list this line
+                    bra       SourceLineLoop  ; keep going until the source runs out
 
-* initialize CRC to $FFFFFF
-L1360               ldd       #$FFFF
-                    std       <u0051
-                    stb       <u0051+2
-Rtrn2               rts
+* start the module CRC at $FFFFFF
+InitCRC             ldd       #$FFFF          ; all ones is the starting value
+                    std       <crcvalue       ; set the first two bytes
+                    stb       <crcvalue+2     ; and the third
+Rtrn2               rts                       ; return to the caller
 
-* Init some vars
-L00B1               clra
-                    clrb
-                    std       <u0028              Total errors=0
-                    std       <u0022              Total warnings=0
-                    std       <u0026              Total data bytes allocated=0
-                    std       <u0024              Total program bytes generated=0
-                    std       <u0040              Current code address (*)=0
-                    std       <u0042              Current data address (.)=0
-                    stb       <u003F              Current SETDP value=0
-                    std       <u0054              Inactive (non-coding) & Active (Code enabled) nested IF depth=0
-                    incb
-                    std       <u003A              Page #=0
-                    std       <u0038              Line counter=0
-                    ldd       <u000E              Get ptr to object code buffer
-                    std       <u001B              Save as current ptr in object code buffer
-                    bsr       L1360               Initialize CRC
-                    lbra      L141A               Page header stuff, I think, and return from there
+* set the counters and addresses for the start of a pass
+InitPassVars        clra                      ; get a zero for the high byte
+                    clrb                      ; and for the low byte
+                    std       <totalerrors    ; no errors yet
+                    std       <totalwarnings  ; no warnings yet
+                    std       <databytes      ; no data bytes allocated yet
+                    std       <programbytes   ; no program bytes generated yet
+                    std       <codeaddress    ; code starts at address zero
+                    std       <dataaddress    ; data starts at address zero
+                    stb       <setdpvalue     ; assume direct page zero
+                    std       <skippedifs     ; not inside any conditional
+                    incb                      ; make it a one
+                    std       <pagenumber     ; start at page one
+                    std       <linenumber     ; and at line one
+                    ldd       <codebuf        ; get the start of the object code buffer
+                    std       <codeptr        ; the buffer is empty
+                    bsr       InitCRC         ; start a fresh CRC
+                    lbra      PrintPageHeader ; start the first page of the listing and return
 
-* Parse current source code line (I think)
-L00D5               clra
-                    clrb
-                    sta       <u0021              Clear error count for current line
-                    sta       <u002A              ???
-                    sta       <u002C              Clear data space ops in current line
-                    sta       <u0046              Clear # bytes for current instruction
-                    std       <u004A              Init 16 bit temp for addresses/offsets
-                    std       <u004C              Default memory addressing mode to non-DP/Extended, indirect mode flag to NO
-                    std       <u004E              Indexed mode calc completed flag=NO, warning count for current line=0
-                    std       <u0061              Clear prefix opcode & opcode bytes
-                    std       <u0063              Clear 2 more bytes for code (for longer instructions)
-                    std       <u0065              And 2 more bytes for code (for longer instructions)
-                    lda       #Operand+Command+NoObjct+PrintPC
-                    sta       <u002B              Initialize flags
-                    ldd       <u0040              Get current code address (*)
-                    std       <u0044              Save as a current ptr(?)
-* Parse for label field
-                    ldx       <u0000              Get ptr to start of current source line
-                    lda       ,x                  Get 1st char
-                    cmpa      #C$CR               Blank line?
-                    beq       L0136               Yes, go ahead
-                    cmpa      #'*                 Comment line?
-                    beq       L0136               Ditto
-                    cmpa      #C$SPAC             Space? (No label field)
-                    beq       L0125               Yes, go somewhere else
-* Label field found
-                    IFNE      H6309
-                    oim       #Label,<u002B       Flag Label Present in Listing print control flags
+* assemble and list one line of source
+ParseSourceLine     clra                      ; get a zero for the high byte
+                    clrb                      ; and for the low byte
+                    sta       <lineerrors     ; no errors in this line yet
+                    sta       <blocknumber    ; no blocks of constants filled yet
+                    sta       <dataops        ; no work on the data area yet
+                    sta       <instrsize      ; no instruction bytes yet
+                    std       <numhigh        ; clear the 16 bit number
+                    std       <addrsize       ; no address size and not indirect
+                    std       <indexdone      ; no indexed address done and no warnings yet
+                    std       <prebyte        ; clear the prefix byte and the opcode
+                    std       <postbyte       ; clear the first two bytes after the opcode
+                    std       <operandrest    ; and the last two bytes
+                    lda       #Operand+Command+NoObjct+PrintPC ; assume an ordinary instruction with an operand
+                    sta       <printflags     ; set what to print for this line
+                    ldd       <codeaddress    ; get the current code address
+                    std       <listaddress    ; show that address in the listing
+* look for a label
+                    ldx       <srcline        ; point at the start of the source line
+                    lda       ,x              ; get the first character
+                    cmpa      #C$CR           ; is the line blank
+                    beq       WholeLineComment ; branch if so
+                    cmpa      #'*             ; is the whole line a comment
+                    beq       WholeLineComment ; branch if so
+                    cmpa      #C$SPAC         ; does it start with a space
+                    beq       FindMnemonic    ; branch if so as there is no label
+* there is a label
+                    IFNE      H6309           ; is this for the 6309
+                    oim       #Label,<printflags ; note that the line has a label
                     ELSE
-                    ldb       <u002B              Flag Label Present in Listing print control flags
-                    orb       #Label
-                    stb       <u002B
+                    ldb       <printflags     ; get what to print for this line
+                    orb       #Label          ; note that the line has a label
+                    stb       <printflags     ; save the flags
                     ENDC
-                    lbsr      L0368               copy label to symbol name buffer
-                    bcc       L0119
-                    ldb       #01                 'bad label' error
-                    lbsr      L02FA
-                    bra       L0125
+                    lbsr      CopySymbolName  ; copy the label to the symbol name buffer
+                    bcc       AddLineLabel    ; branch if the label is valid
+                    ldb       #01             ; the bad label error
+                    lbsr      ReportError     ; report it
+                    bra       FindMnemonic    ; carry on with the rest of the line
 
-L0119               tst       <u0054              Check if we are in Inactive (non-coding) nested IF
-                    bne       L0125               Yes, skip ahead
-                    lbsr      L0F4A               add label to symbol table
-                    bcc       L0125
-                    lbsr      L02FA               if add failed, report error
-* Check for mnemonic field
-L0125               lbsr      L1164               Find start of next field & get first char
-                    cmpa      #C$CR               End of line yet?
-                    bne       L0141               No, have ptr to mnemonic field
-                    lda       <u002B              Get flags (could use TIM on 6309, but, while smaller, it's actually slower)
-                    bita      #Label              Was a label present?
-                    beq       L0136               No, print whole source line as literal comment
-                    lda       #Label+PrintPC      Set Label & Print PC flags (label on line by
-                    bra       L0138               itself)
+AddLineLabel        tst       <skippedifs     ; are we in a conditional being skipped
+                    bne       FindMnemonic    ; branch if so and do not define the label
+                    lbsr      DefineLabel     ; add the label to the symbol table
+                    bcc       FindMnemonic    ; branch if that worked
+                    lbsr      ReportError     ; report the error it returned
+* look for a mnemonic
+FindMnemonic        lbsr      FindNextField   ; find the next field and get its first character
+                    cmpa      #C$CR           ; is it the end of the line
+                    bne       ScanMnemonic    ; branch if not as there is a mnemonic
+                    lda       <printflags     ; get the flags as TIM would be slower on a 6309
+                    bita      #Label          ; is there a label on the line
+                    beq       WholeLineComment ; branch if not and print the line as it is
+                    lda       #Label+PrintPC  ; print only the label and the address
+                    bra       StoreLineFlags  ; go and save the flags
 
-L0136               lda       #LitLine            Whole line is comment flag
-L0138               sta       <u002B              Save flags
-                    lda       <u0054              Get Inactive (non-coding) nested IF depth
-                    bne       L018E               We are in an IF, skip ahead
-                    lbra      L01F2               Build output line for listing, return from there
+WholeLineComment    lda       #LitLine        ; print the whole line as it is
+StoreLineFlags      sta       <printflags     ; save what to print for this line
+                    lda       <skippedifs     ; are we in a conditional being skipped
+                    bne       CountSkippedLine ; branch if so and only count the line
+                    lbra      BuildListLine   ; list the line and return
 
-* Process mnemonic field
-L0141               stx       <u002F              Save ptr to start of current mnemonic
-L0143               lda       ,x+                 Get char
-                    cmpa      #C$CR               CR?
-                    beq       L0150               Yes, done line
-                    cmpa      #C$SPAC             Space?
-                    bne       L0143               No, continue getting chars
-                    lbsr      L1164               Find start of next field
-L0150               stx       <u0031              Save ptr to possible operand field
-                    ldx       <u002F              Pointer to start of current op. in source code
-                    ldb       #Numop              # of instructions in main table
-                    ldy       <OpTable            Get pointer to main opcode/pseudo-op table (saves 1 cycle from original leay)
-                    lbsr      L0344               Go point to it's opcode/flag bytes
-                    bcc       L0172               Legal opcode, go process
-* Unknown mnemonic
-L015F               ldb       #02                 'bad instr' error
-                    lbsr      L02FA               Print error message
-                    ldb       #$03                Set # bytes of current instruction to 3???
-                    stb       <u0046
-                    IFNE      H6309
-                    aim       #^Operand,<u002B    Shut off operand present flag
+* find the end of the mnemonic and look it up
+ScanMnemonic        stx       <mnemonic       ; save the start of the mnemonic
+ScanMnemonicLoop    lda       ,x+             ; get the next character
+                    cmpa      #C$CR           ; is it the end of the line
+                    beq       LookUpMnemonic  ; branch if so
+                    cmpa      #C$SPAC         ; is it the end of the mnemonic
+                    bne       ScanMnemonicLoop ; loop back if not
+                    lbsr      FindNextField   ; find the start of the operand
+LookUpMnemonic      stx       <nextfield      ; save where the next field starts
+                    ldx       <mnemonic       ; go back to the start of the mnemonic
+                    ldb       #Numop          ; get the number of mnemonics in the table
+                    ldy       <OpTable        ; point at the opcode table
+                    lbsr      SearchMnemonics ; look the mnemonic up in the table
+                    bcc       FoundMnemonic   ; branch if it was found
+* the mnemonic is not in the table
+BadMnemonicErr      ldb       #02             ; the bad instruction error
+                    lbsr      ReportError     ; report it
+                    ldb       #$03            ; leave room for three bytes in its place
+                    stb       <instrsize      ; set the size of the instruction
+                    IFNE      H6309           ; is this for the 6309
+                    aim       #^Operand,<printflags ; there is no operand to print
                     ELSE
-                    lda       <u002B
-                    anda      #^Operand           Shut off operand present flag
-                    sta       <u002B
+                    lda       <printflags     ; get what to print for this line
+                    anda      #^Operand       ; there is no operand to print
+                    sta       <printflags     ; save the flags
                     ENDC
-                    ldx       <u0031              Get ptr to next field & skip ahead
-                    bra       L01C4
+                    ldx       <nextfield      ; go on from the field after the mnemonic
+                    bra       CheckLineComment ; finish the line
 
-* Found mnemonic
-* Entry: Y=Ptr to opcode/flag bytes
-L0172               lda       <u0054              # of nested IF constructs???
-                    beq       L0195               If none, skip ahead???
-                    ldb       $01,y               Get flag bytes
-                    andb      #%00001111          Only want index handler #
-                    cmpb      #$0D                Pseudo op IFxx?
-                    bne       L0181               No, check next
-                    inca                          Inc nested conditional counter?
-                    bra       L018C               Go save it & continue
+* the mnemonic is in the table
+* entry: Y=address of its opcode and flag bytes
+FoundMnemonic       lda       <skippedifs     ; are we in a conditional being skipped
+                    beq       SetUpInstruction ; branch if not
+                    ldb       $01,y           ; get the type and flags of the instruction
+                    andb      #%00001111      ; keep only the type
+                    cmpb      #$0D            ; is it the start of another conditional
+                    bne       CheckElseEndc   ; branch if not
+                    inca                      ; go one level deeper
+                    bra       SaveSkipDepth   ; save the new depth
 
-L0181               cmpb      #$0E                Pseudo Op ELSE/ENDC?
-                    bne       L018E               No, check next
-                    deca                          Dec nested loop counter?
-                    beq       L0195               If down to zero, skip ahead
-                    ldb       ,y                  Get opcode byte
-                    bne       L018E               If ELSE, skip ahead
-L018C               sta       <u0054              Save updated nested loop counter?
-L018E               inc       <u0038+1            lsb
-                    bne       L0194
-                    inc       <u0038              LSB wrapped, bump up msb
-L0194               rts
+CheckElseEndc       cmpb      #$0E            ; is it ELSE or ENDC
+                    bne       CountSkippedLine ; branch if not and skip the line
+                    deca                      ; come up one level
+                    beq       SetUpInstruction ; branch if this one belongs to the skipped conditional
+                    ldb       ,y              ; is it ELSE which has a nonzero opcode
+                    bne       CountSkippedLine ; branch if so as the depth stays the same
+SaveSkipDepth       sta       <skippedifs     ; save how deep we are
+CountSkippedLine    inc       <linenumber+1   ; count the skipped line
+                    bne       SkippedLineDone ; branch if the low byte did not wrap
+                    inc       <linenumber     ; carry into the high byte
+SkippedLineDone     rts                       ; done with this line
 
-* Calculate pre-bytes if needed (or known yet in 6309's case)
-L0195               ldd       ,y                  Get opcode/flag bytes
-                    sta       <u0062              Save opcode
-                    stb       <u0047              Save flags/index handler nibbles
-                    lda       #$10                Preload $10 prefix
-                    bitb      #$10                Does this opcode require it?
-                    bne       L01A7               Yes, go store before normal opcode byte
-                    inca                          Preload $11 prefix
-                    bitb      #$20                Does this opcode require it?
-                    beq       L01AB               No prefix needed, skip ahead
-L01A7               sta       <u0061              Save prebyte
-                    inc       <u0046              Increase byte count of current instruction
-* Call proper index handler
-L01AB               leay      >L0780,pc           Point to 'opcode type' index
-                    andb      #%00001111          Mask out non-index information
-                    lslb                          adjust for 2 bytes per offset entry
-                    ldd       b,y                 Get offset
-                    jsr       d,y                 Execute routine
-                    lda       <u002B              Operand present flag set?
-                    bita      #Operand
-                    beq       L01C4               No, skip ahead
-                    lda       ,x                  Get next char in source code
-                    clr       ,x+                 Clear that char in source line
-                    cmpa      #C$CR               Was it a CR?
-                    beq       L01D3               Yes, skip ahead
-L01C4               lbsr      L1164               Find next field
-                    cmpa      #C$CR               End of line?
-                    beq       L01D3               Yes, skip ahead
-* Bugfix LCB 08/30/2020 - L and G combo on source lines that contain actual code bytes
-*  will no longer make a spurious comment on the last line of the block if it isn't an
-*  even 4 bytes.
-* UNFORTUNATELY IT IS CURRENTLY EATING ANY COMMENT ADDED TO THE FIRST LINE NOW.
-                    ldb       <u002A              Is this the first block of a multi-line list (ex. longer FCB,FDB)?
-                    bne       L01D3               No, we already printed comment on first block, don't do again
-                    ldb       <u002B              Get flags
-                    beq       L01D3               If do nothing, skip ahead
-                    orb       #Comment            Set Comment field present flag
-                    stb       <u002B
-L01D3               ldb       <u005D              Interactive command line option set?
-                    beq       L01DB               No, skip ahead
-                    ldb       <u0021              Get error count for current line
-                    bne       L01F2               We have errors, skip straight to building output line for listing
-L01DB               ldd       <u0040              Get current code address (* value)
-                    addb      <u0046              Add # of bytes in current instruction
-                    adca      #$00
-                    std       <u0040              Save new current code address
-                    bra       L01F2               Build output line for listing
+* save the opcode and work out the prefix byte if one is known to be needed
+SetUpInstruction    ldd       ,y              ; get the opcode and the type and flags
+                    sta       <opcode         ; save the opcode
+                    stb       <instrtype      ; save the type and flags
+                    lda       #$10            ; try the first prefix byte
+                    bitb      #$10            ; does the opcode need it
+                    bne       StorePrebyte    ; branch if so
+                    inca                      ; try the second prefix byte
+                    bitb      #$20            ; does the opcode need that one
+                    beq       CallTypeHandler ; branch if there is no prefix
+StorePrebyte        sta       <prebyte        ; save the prefix byte
+                    inc       <instrsize      ; count it in the size of the instruction
+* call the handler for this type of instruction
+CallTypeHandler     leay      >TypeHandlers,pc ; point at the table of handlers
+                    andb      #%00001111      ; keep only the type
+                    lslb                      ; there are two bytes for each entry
+                    ldd       b,y             ; get the offset to the handler
+                    jsr       d,y             ; call the handler for this type
+                    lda       <printflags     ; get what to print for this line
+                    bita      #Operand        ; is there an operand
+                    beq       CheckLineComment ; branch if not
+                    lda       ,x              ; get the character after the operand
+                    clr       ,x+             ; end the operand with a zero for the listing
+                    cmpa      #C$CR           ; was it the end of the line
+                    beq       FinishLine      ; branch if so as there is no comment
+CheckLineComment    lbsr      FindNextField   ; find the next field
+                    cmpa      #C$CR           ; is it the end of the line
+                    beq       FinishLine      ; branch if so as there is no comment
+* LCB 08/30/2020: with the L and G options together, a line of constants whose
+* size is not a multiple of four no longer shows a stray comment on the last
+* line of the block.
+* LCB also noted that a comment on the first line was being lost after that.
+                    ldb       <blocknumber    ; has a block of constants already been listed
+                    bne       FinishLine      ; branch if so as the comment went with the first
+                    ldb       <printflags     ; get what to print for this line
+                    beq       FinishLine      ; branch if nothing is to be printed
+                    orb       #Comment        ; add the comment to what is printed
+                    stb       <printflags     ; save the flags
+FinishLine          ldb       <interactiveopt ; is this interactive mode
+                    beq       AdvanceCodeAddr ; branch if not
+                    ldb       <lineerrors     ; are there any errors in this line
+                    bne       BuildListLine   ; branch if so and leave the code address alone
+AdvanceCodeAddr     ldd       <codeaddress    ; get the current code address
+                    addb      <instrsize      ; add the size of this instruction
+                    adca      #$00            ; carry into the high byte
+                    std       <codeaddress    ; save the address of the next instruction
+                    bra       BuildListLine   ; go and list the line
 
-* Pre-fill listing buffer with spaces. Now calls mini stack blast for speed.
-* Exit: X=Ptr to start of list buffer
-L01E5               pshs      cc,d,y,u            Save Y,U (and reserve 3 bytes for subroutine)
-                    ldd       #33                 33 blocks of 4 bytes to clear
-                    ldu       <u0004              Get ptr to start of listing buffer
-                    leau      >132,u              Point to end of listing buffer+1
-                    ldx       #C$SPAC*256+C$SPAC  Clearing with spaces
-                    lbsr      FourBClr            Call 4 byte block clear routine
-                    leas      3,s                 Eat temp bytes
-                    puls      y,u                 Restore regs
-L01EF               ldx       <u0004              Get ptr to start of listing buffer again
-                    rts
+* fill the listing buffer with spaces, using a small stack blast for speed
+* exit: X=start of the listing buffer
+ClearListBuffer     pshs      cc,d,y,u        ; save the registers and leave three spare bytes
+                    ldd       #132/4          ; the number of four byte blocks to fill
+                    ldu       <listbuf        ; point at the start of the listing buffer
+                    leau      >132,u          ; move to its end as the fill works backwards
+                    ldx       #C$SPAC*256+C$SPAC ; fill with pairs of spaces
+                    lbsr      FourBClr        ; fill the whole buffer
+                    leas      3,s             ; drop the spare bytes
+                    puls      y,u             ; restore the registers
+PointAtListBuffer   ldx       <listbuf        ; return the start of the listing buffer
+                    rts                       ; return to the caller
 
-* Take number in D and convert to 5 digit ASCII string (stored at X)
-* 6309 - use E and F as 5 digit counter (Y) and current digit (now ,s)
-L1084               pshs      u,y,b
-                    leau      <L10AA,pc           Point to powers of 10 table
-                    ldy       #5                  5 entries (1-10000)
-L108E               clr       ,s                  Clear digit
-L1090               subd      ,u                  Repeated subtract
-                    blo       L1098               Wrapped negative, onto next
-                    inc       ,s                  Inc digit
-                    bra       L1090
+* convert the number in D to 5 decimal digits, stored at X
+* A 6309 could keep the digit counter (Y) and current digit (,s) in E and F
+AppendDecimal       pshs      u,y,b           ; save the registers and make room for a digit
+                    leau      <PowersOfTen,pc ; point at the powers of ten
+                    ldy       #5              ; there are five digits to make
+NextPowerLoop       clr       ,s              ; start this digit at zero
+SubtractPowerLoop   subd      ,u              ; take away the power of ten
+                    blo       StoreDecimalDigit ; branch if that was once too often
+                    inc       ,s              ; count it in the digit
+                    bra       SubtractPowerLoop ; try to take away another
 
-L1098               addd      ,u++                Wrap back to positive, move to next decimal digit
-                    stb       <TmpNum             Preserve B
-                    ldb       ,s                  Get digit
-                    addb      #$30                Make into ASCII #
-                    stb       ,x+                 Save ASCII digit into output buffer
-                    ldb       <TmpNum             Get B back
-                    leay      -1,y                Dec digit counter
-                    bne       L108E               More left, keep going
-                    puls      pc,u,y,b            Done all 5 digits, return
+StoreDecimalDigit   addd      ,u++            ; put the last one back and move to the next power
+                    stb       <TmpNum         ; save the low byte of the remainder
+                    ldb       ,s              ; get the digit
+                    addb      #'0             ; make it a character
+                    stb       ,x+             ; add it to the output
+                    ldb       <TmpNum         ; restore the low byte of the remainder
+                    leay      -1,y            ; count the digit
+                    bne       NextPowerLoop   ; loop back until all five are done
+                    puls      pc,u,y,b        ; restore the registers and return
 
-* Subtraction table for ASCII conversion
-L10AA               fdb       10000
-                    fdb       1000
-                    fdb       100
-                    fdb       10
-                    fdb       1
+* powers of ten for the decimal conversion
+PowersOfTen         fdb       10000           ; for the ten thousands digit
+                    fdb       1000            ; for the thousands digit
+                    fdb       100             ; for the hundreds digit
+                    fdb       10              ; for the tens digit
+                    fdb       1               ; for the units digit
 
-* Build output line for Listing
-L01F2               ldb       <u003E              Get pass counter
-                    beq       L01EF               0, set X to start of listing buffer & return
-                    ldb       <u002B              Any flags set?
-                    beq       L01EF               No, set X to start of listing buffer & return
-                    bsr       L01E5               Prefill list buffer with 132 spaces
-                    tst       <u0060              N (Narrow listing) opt flag set?
-                    bne       L0205               Yes, skip ahead
-                    ldd       <u0038              Get line counter
-                    bsr       L1084               Append ASCII version of line # to output buffer
-L0205               ldb       <u002B              Literal line flag set?
-                    bitb      #LitLine
-                    beq       L0213               No, skip ahead
-                    ldb       #13                 Yes, set to column 13
-                    ldy       <u0000              Point to source buffer
-                    lbra      L02AB               copy entire line to list buf
+* build the listing line, and add its object code to the code buffer
+BuildListLine       ldb       <passnumber     ; is this the first pass
+                    beq       PointAtListBuffer ; branch if so as nothing is listed
+                    ldb       <printflags     ; is there anything to print for this line
+                    beq       PointAtListBuffer ; branch if not
+                    bsr       ClearListBuffer ; fill the listing buffer with spaces
+                    tst       <narrowopt      ; is this a narrow listing
+                    bne       CheckLiteralLine ; branch if so and leave out the line number
+                    ldd       <linenumber     ; get the line number
+                    bsr       AppendDecimal   ; put it at the start of the listing line
+CheckLiteralLine    ldb       <printflags     ; get what to print for this line
+                    bitb      #LitLine        ; is the whole line printed as it is
+                    beq       ListTypeLetter  ; branch if not
+                    ldb       #13             ; the source text starts at column 13
+                    ldy       <srcline        ; point at the start of the source line
+                    lbra      ListTextAtColumn ; copy the line to the listing
 
-L0213               bitb      #PrintPC
-                    beq       L0240
-                    lda       #'E
-                    ldb       <u0021              Any errors this line?
-                    bne       L022F               Yes, add 'E' to list
-                    deca                          'D'
-                    ldb       <u002C              Any Data space ops this line?
-                    bne       L022F               Yes, add 'D' to list
-                    lda       #'W
-                    ldb       <u004F              Any warnings this line?
-                    beq       L0236               No, skip ahead
-                    inc       <u0022+1            Yes, bump up total warning count lsb
-                    bne       L022F
-                    inc       <u0022              msb
-L022F               ldb       #$06                Move list buffer position to column 6 (0 based, so 7th position)
-                    lbsr      L02E2
-                    sta       ,x                  Save line 'type' byte in output listing buffer
-L0236               ldb       #$08                Move cursor to position 8 (9th)
-                    lbsr      L02E2
-                    ldd       <u0044              Get scratch copy of current code address (*)
-                    lbsr      L1057               call OUT4HS (print Address)
-L0240               ldb       <u002B              Get flags
-                    bitb      #NoObjct            Object bytes to print?
-                    beq       L0272               No, skip ahead
-                    ldb       <u0046              check # bytes in current instruction
-                    beq       L0272               None, skip ahead
-                    ldb       #u0061              DP addr of instruction buffer
-                    tfr       dp,a
-                    tfr       d,u                 U=ptr to instruction buffer
-                    ldb       ,u+                 Is there a prebyte?
-                    bne       L0256               Yes, start there
-* Main generating loop - appends up to 4 bytes to output buffer and/or list buffer (in ASCII)
-* controlled by <u0046 decing each byte added until done
-L0254               ldb       ,u+                 Get next byte of instruction
-L0256               pshs      b                   Save copy
-                    lbsr      L106B               Append hex version to output buffer (2 digit)
-                    puls      a                   Get byte back
-                    ldb       <u005D              I(nteractive command line) opt flag set?
-                    beq       L0265               No, skip ahead
-                    ldb       <u0021              Get error count for current line
-                    bne       L026E               There are errors, skip ahead
-L0265               lbsr      L130D               add byte to the code buffer
-                    inc       <u0024+1            update generated bytecount lsb
-                    bne       L026E
-                    inc       <u0024              and msb
-L026E               dec       <u0046              Dec # of bytes left in current instruction (max 4, not including prebyte)
-                    bne       L0254
-L0272               ldy       <u0000              Get ptr to source line buffer
-                    ldb       <u002B              Get listing control bit flags
-                    bitb      #Label              Label field to print?
-                    beq       L0281               No, skip ahead
-                    ldb       #24                 Yes, set to column 24
-                    bsr       L02E2               Update listing ptr
-                    bsr       L02C9               Copy buffer from Y to X until space,CR or end of buffer
-                    ldb       <u002B              Get flags back
-* LCB - moved L0281 label down 1 instruction to skip redundant ldb <u002B (only called from L0272)
-L0281               bitb      #Command            Mnemonic field to print?
-                    beq       L028F
-                    ldb       #33                 Yes, set to column 33
-                    bsr       L02E2               Update listing ptr
-                    bsr       L02C9               Copy whitespace delimited text from Y buffer to X buffer
-                    leay      1,y                 Point to char after CR at end of string we just copied
-                    ldb       <u002B              Get listing control bit flags
-* LCB - moved L028F label down 1 instruction to skip redundant ldb <u002B (only called from L0281)
-L028F               bitb      #Operand            Operand field to print?
-                    beq       L02A3
-                    ldb       #39                 Yes, set to column 39
-                    bsr       L02E2               Update listing ptr
-                    ldy       <u0031              Get ptr to next field (or operand start)
-                    lbsr      L11BD               Append string @,y to ,x until NUL or CR hit
-                    ldb       <u002B              Get listing control bit flags
-* LCB - moved L02A3 label down 1 instruction to skip redundant ldb <u002B (only called from L028F)
-L02A3               bitb      #Comment            Comment field to print?
-                    beq       L02B9
-                    ldb       #50                 Yes, set to column 50
-* Copy comment field to listing buffer
-L02AB               bsr       L02E2               Update listing ptr
-                    bsr       L02C9               skip leading spaces, copy first word
-                    lbsr      L11BD               copy rest of comment
-L02B7               ldb       <u002B              Get flags
-L02B9               andb      #^Comment           Clear comment flag
-                    cmpb      #NoObjct            Are we generating object code?
-                    beq       L02C8               No, return
-                    lbsr      L1370               Yes, do it, and updated page counters & page break (if needed)
-                    inc       <u0038+1            Bump up line counter lsb
-                    bne       L02C8
-                    inc       <u0038              If overflowed, inc msb
-L02C8               rts
+ListTypeLetter      bitb      #PrintPC        ; check whether this line shows an address
+                    beq       ListCode        ; branch if not
+                    lda       #'E             ; start with the letter for an error
+                    ldb       <lineerrors     ; see if this line had any errors
+                    bne       PutTypeLetter   ; branch if so to show the E
+                    deca                      ; change the letter to a D for data
+                    ldb       <dataops        ; see if this line worked on the data area
+                    bne       PutTypeLetter   ; branch if so to show the D
+                    lda       #'W             ; change the letter to a W for a warning
+                    ldb       <linewarnings   ; see if this line had any warnings
+                    beq       ShowAddress     ; branch if not as there is no letter to show
+                    inc       <totalwarnings+1 ; add one to the total number of warnings
+                    bne       PutTypeLetter   ; branch if the low byte did not wrap
+                    inc       <totalwarnings  ; carry into the high byte
+PutTypeLetter       ldb       #$06            ; the letter goes in column 6
+                    lbsr      MoveToColumn    ; move the listing there
+                    sta       ,x              ; put the letter in the listing
+ShowAddress         ldb       #$08            ; the address goes in column 8
+                    lbsr      MoveToColumn    ; move the listing there
+                    ldd       <listaddress    ; get the address to show
+                    lbsr      PutHexWordSpace ; add it to the listing as four hexadecimal digits
+ListCode            ldb       <printflags     ; get the print flags
+                    bitb      #NoObjct        ; check whether this line may have object code
+                    beq       ListLabelField  ; branch if not
+                    ldb       <instrsize      ; get the number of bytes in the instruction
+                    beq       ListLabelField  ; branch if there are none
+                    ldb       #prebyte        ; the low byte of the address of the instruction
+                    tfr       dp,a            ; the high byte is the direct page
+                    tfr       d,u             ; point at the instruction
+                    ldb       ,u+             ; get the prefix byte
+                    bne       PutCodeByte     ; branch if there is one to start with it
+* add each byte of the instruction to the listing in hexadecimal and to the
+* object code. instrsize counts them down, and includes any prefix byte
+CodeByteLoop        ldb       ,u+             ; get the next byte of the instruction
+PutCodeByte         pshs      b               ; save it while it is listed
+                    lbsr      PutHexByte      ; add it to the listing as two hexadecimal digits
+                    puls      a               ; get the byte back for the object code
+                    ldb       <interactiveopt ; see if this is interactive mode
+                    beq       KeepCodeByte    ; branch if not to keep the byte
+                    ldb       <lineerrors     ; see if this line had any errors
+                    bne       CountCodeByte   ; branch if so to leave the byte out of the object code
+KeepCodeByte        lbsr      BufferCodeByte  ; add the byte to the object code
+                    inc       <programbytes+1 ; count one more program byte
+                    bne       CountCodeByte   ; branch if the low byte did not wrap
+                    inc       <programbytes   ; carry into the high byte
+CountCodeByte       dec       <instrsize      ; count off this byte
+                    bne       CodeByteLoop    ; go back until all of them are done
+ListLabelField      ldy       <srcline        ; point at the source line
+                    ldb       <printflags     ; get the print flags
+                    bitb      #Label          ; check for a label
+                    beq       ListMnemonicField ; branch if there is none
+                    ldb       #24             ; the label goes in column 24
+                    bsr       MoveToColumn    ; move the listing there
+                    bsr       CopyWord        ; copy the label
+                    ldb       <printflags     ; get the print flags again
+* ListMnemonicField is after the ldb <printflags as B already holds it (LCB)
+ListMnemonicField   bitb      #Command        ; check for a mnemonic
+                    beq       ListOperandField ; branch if there is none
+                    ldb       #33             ; the mnemonic goes in column 33
+                    bsr       MoveToColumn    ; move the listing there
+                    bsr       CopyWord        ; copy the mnemonic
+                    leay      1,y             ; step past the space or carriage return that ended it
+                    ldb       <printflags     ; get the print flags again
+* ListOperandField is after the ldb <printflags as B already holds it (LCB)
+ListOperandField    bitb      #Operand        ; check for an operand
+                    beq       ListCommentField ; branch if there is none
+                    ldb       #39             ; the operand goes in column 39
+                    bsr       MoveToColumn    ; move the listing there
+                    ldy       <nextfield      ; point at the operand in the source line
+                    lbsr      AppendString    ; copy it up to the zero or carriage return that ends it
+                    ldb       <printflags     ; get the print flags again
+* ListCommentField is after the ldb <printflags as B already holds it (LCB)
+ListCommentField    bitb      #Comment        ; check for a comment
+                    beq       CheckPrintLine  ; branch if there is none
+                    ldb       #50             ; the comment goes in column 50
+* copy the comment, or a whole line, to the listing
+ListTextAtColumn    bsr       MoveToColumn    ; move the listing to the column in B
+                    bsr       CopyWord        ; skip leading spaces and copy the first word
+                    lbsr      AppendString    ; copy the rest of the line
+                    ldb       <printflags     ; get the print flags again
+CheckPrintLine      andb      #^Comment       ; ignore the comment flag
+                    cmpb      #NoObjct        ; see if there was only object code and no line to print
+                    beq       ListLineDone    ; branch if so as the listing gets nothing
+                    lbsr      PrintListingLine ; print the line and start a new page if needed
+                    inc       <linenumber+1   ; count one more line
+                    bne       ListLineDone    ; branch if the low byte did not wrap
+                    inc       <linenumber     ; carry into the high byte
+ListLineDone        rts                       ; return to the caller
 
-* copy whitespace-delimited text to print buffer
-L02C9               lda       ,y+
-                    cmpa      #C$SPAC             skip leading spaces
-                    beq       L02C9
-L02CF               cmpa      #C$CR
-                    beq       L02DF
-                    cmpx      <u0014              end of buffer?
-                    bhs       L02D9               yes, stop copying
-                    sta       ,x+                 Append character
-L02D9               lda       ,y+                 Get next char, eating spaces until non-space,CR or end of buffer
-                    cmpa      #C$SPAC
-                    bne       L02CF
-L02DF               leay      -1,y                rewind to terminating char
-                    rts
+* copy a word that ends with a space or carriage return to the listing
+CopyWord            lda       ,y+             ; get the next character of the source
+                    cmpa      #C$SPAC         ; check for a leading space
+                    beq       CopyWord        ; go back to skip it
+CopyWordLoop        cmpa      #C$CR           ; check for the end of the line
+                    beq       CopyWordDone    ; branch if so as the word is finished
+                    cmpx      <listend        ; check for the end of the listing buffer
+                    bhs       NextWordChar    ; branch if it is full to drop the character
+                    sta       ,x+             ; add the character to the listing
+NextWordChar        lda       ,y+             ; get the next character of the word
+                    cmpa      #C$SPAC         ; check for the space that ends the word
+                    bne       CopyWordLoop    ; go back if it is part of the word
+CopyWordDone        leay      -1,y            ; step back to the character that ended the word
+                    rts                       ; return to the caller
 
-* Move listing buffer ptr to column [B], ignore if already past
-* Entry: X=current position in list line buffer (0-131 max)
-*        B=column requested
-* Exit:  X=new position in list line buffer (0-131 max)
-L02E2               pshs      u
-                    leax      1,x                 Force at least ONE space
-                    tst       <u0060              Narrow listing?
-                    bne       L02F8               Yes, single space only
-L02EC               ldu       <u0004              Point to start of listing buffer
-                    leau      b,u                 Offset to column [B] (0-based)
-                    stu       <TmpNum             Compare new offset
-                    cmpx      <TmpNum             with current offset
-                    bhs       L02F8               Already past, ignore
-                    leax      ,u                  Update listing ptr
-L02F8               puls      pc,u
+* move the listing to column B, or just leave one space if already past it
+* entry: X=current position in the listing line (column 0 to 131)
+*        B=column wanted
+* exit:  X=new position in the listing line (column 0 to 131)
+MoveToColumn        pshs      u               ; save the register used as a pointer
+                    leax      1,x             ; always leave at least one space
+                    tst       <narrowopt      ; see if this is a narrow listing
+                    bne       MoveToColumnDone ; branch if so as one space is enough
+                    ldu       <listbuf        ; point at the start of the listing line
+                    leau      b,u             ; move along to the column asked for
+                    stu       <TmpNum         ; keep the address of that column
+                    cmpx      <TmpNum         ; compare it with the place reached so far
+                    bhs       MoveToColumnDone ; branch if already there or past it
+                    leax      ,u              ; carry on from the column asked for
+MoveToColumnDone    puls      pc,u            ; restore the register and return
 
-* Error printing routine
-* Entry: B=Internal error # (table entry #)
-L02FA               pshs      u,y,x,d             Preserve regs
-                    lda       <u005C              Error messages flag on?
-                    beq       L0325               No, skip ahead
-                    leay      <L061C,pc           Yes, point to '***** Error' string
-                    ldx       <u0004              Get ptr to start of write buffer
-                    lbsr      L11BD               Append to write buffer (now Y points to error message table @L062A
-                    clra                          Table offset is B-1
-                    decb
-                    lslb                          Adjust for 2 byte entries
-* Y is now pointing to L062A already (error routine jump table), so we don't need to leay it here
-                    ldd       d,y                 Get 2 bytes @ offset D
-                    leay      d,y                 Point to Y to offset
-                    lbsr      L11BD               Go print actual error message
-                    ldb       1,s
-                    cmpb      #$18
-                    bne       L0322
-                    ldy       2,s
-                    lbsr      L11BD
-L0322               lbsr      L1368               Something to do with page end
-L0325               inc       <u0021              Inc error count for current line
-                    inc       <u0028+1            Inc total error count (16 bit number)
-                    bne       L032D
-                    inc       <u0028              msb
-L032D               puls      pc,u,y,x,d          Restore regs & return
+* report an error
+* entry: B=error number, counting from 1
+ReportError         pshs      u,y,x,d         ; save the registers and the error number
+                    lda       <erroropt       ; see if error messages are wanted
+                    beq       CountError      ; branch if not to just count the error
+                    leay      <ErrorPrefix,pc ; point at the start of every error message
+                    ldx       <listbuf        ; build the message in the listing buffer
+                    lbsr      AppendString    ; copy the start and leave Y at the error table
+                    clra                      ; clear the high byte of the table offset
+                    decb                      ; count error numbers from zero
+                    lslb                      ; each table entry is two bytes
+* Y already points at ErrorTable, which follows the text just copied
+                    ldd       d,y             ; get the offset of the message from the table
+                    leay      d,y             ; point at the message
+                    lbsr      AppendString    ; add the message to the line
+                    ldb       1,s             ; get the error number back
+                    cmpb      #24             ; check for the error that a file will not open
+                    bne       PrintErrorLine  ; branch if it is any other error
+                    ldy       2,s             ; get the file name that the caller had in X
+                    lbsr      AppendString    ; add the file name to the line
+PrintErrorLine      lbsr      PrintMessageLine ; print the error line
+CountError          inc       <lineerrors     ; count one more error in this line
+                    inc       <totalerrors+1  ; count one more error in all
+                    bne       ReportErrorDone ; branch if the low byte did not wrap
+                    inc       <totalerrors    ; carry into the high byte
+ReportErrorDone     puls      pc,u,y,x,d      ; restore the registers and return
 
-L061C               fcc       '***** Error: '
-                    fcb       $00
+ErrorPrefix         fcc       '***** Error: ' ; the start of every error message
+                    fcb       $00             ; end of the text
 
-* Pointers to error messages table
-L062A               fdb       L065F-L062A         Point to 'bad label2'
-                    fdb       L0669-L062A         Point to 'bad instr'
-                    fdb       L0673-L062A         Point to 'in number'
-                    fdb       L067D-L062A         Point to 'div by 0'
-                    fdb       L0686-L062A         Point to ' '
-                    fdb       L0688-L062A         Point to 'expr syntax'
-                    fdb       L0694-L062A         Point to 'parens'
-                    fdb       L069B-L062A         Point to 'redefined name'
-                    fdb       L06AA-L062A         Point to 'undefined name'
-                    fdb       L06B9-L062A         Point to 'phasing'
-                    fdb       L06C1-L062A         Point to 'symbol table full'
-                    fdb       L06D3-L062A         Point to 'address mode'
-                    fdb       L06E0-L062A         Point to 'out of range'
-                    fdb       L06ED-L062A         Point to 'result>255'
-                    fdb       L06F8-L062A         Point to 'reg name'
-                    fdb       L0701-L062A         Point to 'reg sizes'
-                    fdb       L070B-L062A         Point to 'input path'
-                    fdb       L0716-L062A         Point to 'object path'
-                    fdb       L0722-L062A         Point to 'index reg'
-                    fdb       L072C-L062A         Point to '] missing'
-                    fdb       L0736-L062A         Point to 'needs label'
-                    fdb       L0742-L062A         Point to 'opt list'
-                    fdb       L074B-L062A         Point to 'const def'
-                    fdb       L0755-L062A         Point to 'can't open'
-                    fdb       L0761-L062A         Point to 'label not allowed'
-                    fdb       L0773-L062A         Point to 'cond nesting'
+* offsets of the error messages from this table
+ErrorTable          fdb       BadLabelMsg-ErrorTable ; error 1 is a bad label
+                    fdb       BadInstrMsg-ErrorTable ; error 2 is an unknown instruction
+                    fdb       InNumberMsg-ErrorTable ; error 3 is a badly written number
+                    fdb       DivByZeroMsg-ErrorTable ; error 4 is a division by zero
+                    fdb       BlankMsg-ErrorTable ; error 5 is blank
+                    fdb       ExprSyntaxMsg-ErrorTable ; error 6 is a badly written expression
+                    fdb       ParensMsg-ErrorTable ; error 7 is unbalanced parentheses
+                    fdb       RedefinedNameMsg-ErrorTable ; error 8 is a name defined twice
+                    fdb       UndefinedNameMsg-ErrorTable ; error 9 is a name that is not defined
+                    fdb       PhasingMsg-ErrorTable ; error 10 is a value that changed between passes
+                    fdb       SymTableFullMsg-ErrorTable ; error 11 is a full symbol table
+                    fdb       AddressModeMsg-ErrorTable ; error 12 is an addressing mode that is not allowed
+                    fdb       OutOfRangeMsg-ErrorTable ; error 13 is a value out of range
+                    fdb       ResultTooBigMsg-ErrorTable ; error 14 is a value too big for a byte
+                    fdb       RegNameMsg-ErrorTable ; error 15 is a bad register name
+                    fdb       RegSizesMsg-ErrorTable ; error 16 is registers of different sizes
+                    fdb       InputPathMsg-ErrorTable ; error 17 is trouble with the source file
+                    fdb       ObjectPathMsg-ErrorTable ; error 18 is trouble with the object file
+                    fdb       IndexRegMsg-ErrorTable ; error 19 is a bad index register
+                    fdb       BracketMissingMsg-ErrorTable ; error 20 is a missing right bracket
+                    fdb       NeedsLabelMsg-ErrorTable ; error 21 is a missing label
+                    fdb       OptListMsg-ErrorTable ; error 22 is a bad option list
+                    fdb       ConstDefMsg-ErrorTable ; error 23 is a badly written constant
+                    fdb       CantOpenMsg-ErrorTable ; error 24 is a file that will not open
+                    fdb       LabelNotAllowedMsg-ErrorTable ; error 25 is a label where none is allowed
+                    fdb       CondNestingMsg-ErrorTable ; error 26 is badly nested conditionals
 
-* L033D CR copy loop merged into L11BD code -RVH
+* the line copy loop from here is now part of AppendString (RVH)
 
-* Find opcode match
-* Entry: Y=Table ptr to look in for match
-*        X=Ptr to part of source we are currently checking
-*        B=# opcodes in current table
-* Exit: Carry set if no matching mnemonic found (and X points to start of bad mnemonic)
-*       Carry clear, Y is ptr to opcode & flag bytes, X=ptr to byte after mnemonic if match IS found
-* LCB - Optimized to use DP instead of stack for X (since only needed for non-match),
-*   and not preserving B at all (always reset by calling routines)
-* If this works, may also be able to stx <TmpNum
-L0344               stx       <TmpNum             Preserve source code ptr & # opcodes in table
-L0346               lda       ,y+                 Get byte from table
-                    bmi       L035E               If high bit set, skip ahead
-                    eora      ,x+                 Do characters match?
-                    anda      #$DF                Ignore case mismatch
-                    beq       L0346               If matches, keep doing until last character
-L0350               lda       ,y+                 Doesn't match, search for end of current entry
-                    bpl       L0350
-L0354               leay      2,y                 Skip opcode & flag bytes too
-                    ldx       <TmpNum             Reset source code ptr to start of instruction
-                    decb                          Dec # opcodes counter
-                    bne       L0346               Check until all are done
-                    comb                          All done, illegal opcode
-                    rts                           Exit with error flag set, and X pointing to start of mnemonic
+* look for a mnemonic in the opcode table
+* entry: Y=table to look in
+*        X=mnemonic in the source line
+*        B=number of entries in the table
+* exit:  carry set if there is no match, and X=start of the mnemonic
+*        carry clear if there is, Y=opcode and flags, X=just past the mnemonic
+* this keeps X in the direct page, not on the stack, as it is only needed when
+* there is no match, and does not keep B as every caller sets it again (LCB)
+SearchMnemonics     stx       <TmpNum         ; remember where the mnemonic starts in the source
+MatchMnemonicLoop   lda       ,y+             ; get the next letter of the table entry
+                    bmi       MatchLastLetter ; branch if it is the last letter
+                    eora      ,x+             ; compare it with the source
+                    anda      #$DF            ; ignore any difference in case
+                    beq       MatchMnemonicLoop ; go back while the letters match
+SkipMnemonicLoop    lda       ,y+             ; get the next letter of the entry that did not match
+                    bpl       SkipMnemonicLoop ; go back until past its last letter
+TryNextMnemonic     leay      2,y             ; skip its opcode and flags to reach the next entry
+                    ldx       <TmpNum         ; go back to the start of the mnemonic
+                    decb                      ; count off this entry
+                    bne       MatchMnemonicLoop ; go back if there are more to try
+                    comb                      ; set carry as nothing matched
+                    rts                       ; return to the caller
 
-* Matches so far, on last byte of text mnemonic
-L035E               eora      ,x+                 Do last characters match?
-                    anda      #$5F                Ignore case and high bit mismatch
-                    bne       L0354               Doesn't match, check next
-                    clrb                          No error & return
-                    rts
+* all the letters match so far, and this is the last one
+MatchLastLetter     eora      ,x+             ; compare the last letter with the source
+                    anda      #$5F            ; ignore any difference in case and the high bit
+                    bne       TryNextMnemonic ; branch if they differ to try the next entry
+                    clrb                      ; clear carry as the mnemonic was found
+                    rts                       ; return to the caller
 
-* Opcode & Pseudo Opcode Table
-* Mnemonic words are high bit terminated
-* First numeric byte is the base opcode (before addressing modes considered)
-* 2nd is flags:
-* Least significiant 4 bits = index into handler table
-* 0= LBRA & LBSR (non comparitive long branches/no pre-byte)
-* 1= Immediate (no register options) ex. ORCC
+* the opcode and pseudo opcode table
+* the last character of each mnemonic has its high bit set
+* the first byte after it is the base opcode before the addressing mode is added
+* the second byte holds the type and flags
+* the low 4 bits are the type which is the index into the handler table
+* 0= LBRA and LBSR (long branches with no condition and no prefix byte)
+* 1= immediate only with no choice of register, such as ORCC
 * 2= 16 bit register commands
 * 3= 8 bit register commands
-* 4= CLR, etc. Inherent (A,B,D,E,F,W all supported)
-* 5= 'Fixed' (register not negotiable) inherent commands
-* 6= LEAx - Indexed only
-* 7= Register to register (TFR,EXG) (now patched for dual size 0 register)
-* 8= Stack push/pull (except for W - it's done as type 5)
-* 9= 16 bit Relative comparative branches setup flag
-* A= 8 bit Relative comparative branches
-* B= Pseudo op
-* C= Pseudo op (label not allowed)
-* D= Pseudo op conditionals (IFxx)
-* E= Pseudo op (ELSE & ENDC)
-* F= 6309 bit ops (OIM,BAND,etc) (was UNUSED)
-* Most significiant 4 bits
-* %00010000 : $10 prefix byte always needed
-* %00100000 : $11 prefix byte always needed
-* %01000000 : Immediate mode illegal
-* %10000000 : Default to extended mode - not used??? RVH
+* 4= CLR and the like, in memory or on A, B, D, E, F or W
+* 5= inherent commands with no choice of register
+* 6= LEAx, indexed only
+* 7= register to register (TFR, EXG and the 6309 ones, zero register included)
+* 8= stack push and pull (except for W which is type 5)
+* 9= long branches with a condition
+* A= short branches
+* B= pseudo op
+* C= pseudo op that may not have a label
+* D= conditional pseudo ops (IFxx)
+* E= ELSE and ENDC
+* F= 6309 bit operations (OIM, BAND and the like)
+* the high 4 bits are flags
+* %00010000 : always needs a $10 prefix byte
+* %00100000 : always needs a $11 prefix byte
+* %01000000 : immediate mode is not allowed
+* %10000000 : extended mode by default, which may not be used
 
-L03B8               fcs       "ORG"
-                    fcb       $00,$0C
-                    fcs       "ENDC"
-                    fcb       $00,$0E
-* Long branches without prebyte
-                    fcs       "LBRA"
-                    fcb       $16,$00
-                    fcs       "LBSR"
-                    fcb       $17,$00
-* Immediate with no options for register names
-                    fcs       "ORCC"
-                    fcb       $1A,$01
-                    fcs       "ANDCC"
-                    fcb       $1C,$01
-                    fcs       "CWAI"
-                    fcb       $3C,$01
-                    fcs       "LDMD"
-                    fcb       $3d,$21
-                    fcs       "BITMD"
-                    fcb       $3c,$21
-* Register to register commands (must be here since ADD would match too early)
-                    fcs       "ADDR"
-                    fcb       $30,$17
-                    fcs       "ADCR"
-                    fcb       $31,$17
-                    fcs       "SUBR"
-                    fcb       $32,$17
-                    fcs       "SBCR"
-                    fcb       $33,$17
-                    fcs       "ANDR"
-                    fcb       $34,$17
-                    fcs       "ORR"
-                    fcb       $35,$17
-                    fcs       "EORR"
-                    fcb       $36,$17
-                    fcs       "CMPR"
-                    fcb       $37,$17
+OpcodeTable         fcs       "ORG"           ; pseudo op with no label
+                    fcb       $00,$0C         ; selector 0 and type $C
+                    fcs       "ENDC"          ; end of a conditional
+                    fcb       $00,$0E         ; selector 0 and type $E
+* long branches with no prefix byte
+                    fcs       "LBRA"          ; long branch
+                    fcb       $16,$00         ; opcode $16 and type $0
+                    fcs       "LBSR"          ; long branch
+                    fcb       $17,$00         ; opcode $17 and type $0
+* immediate only with no choice of register
+                    fcs       "ORCC"          ; immediate only
+                    fcb       $1A,$01         ; opcode $1A and type $1
+                    fcs       "ANDCC"         ; immediate only
+                    fcb       $1C,$01         ; opcode $1C and type $1
+                    fcs       "CWAI"          ; immediate only
+                    fcb       $3C,$01         ; opcode $3C and type $1
+                    fcs       "LDMD"          ; immediate only
+                    fcb       $3d,$21         ; opcode $3D after $11 and type $1
+                    fcs       "BITMD"         ; immediate only
+                    fcb       $3c,$21         ; opcode $3C after $11 and type $1
+* register to register commands (first, or ADD would match too early)
+                    fcs       "ADDR"          ; register to register
+                    fcb       $30,$17         ; opcode $30 after $10 and type $7
+                    fcs       "ADCR"          ; register to register
+                    fcb       $31,$17         ; opcode $31 after $10 and type $7
+                    fcs       "SUBR"          ; register to register
+                    fcb       $32,$17         ; opcode $32 after $10 and type $7
+                    fcs       "SBCR"          ; register to register
+                    fcb       $33,$17         ; opcode $33 after $10 and type $7
+                    fcs       "ANDR"          ; register to register
+                    fcb       $34,$17         ; opcode $34 after $10 and type $7
+                    fcs       "ORR"           ; register to register
+                    fcb       $35,$17         ; opcode $35 after $10 and type $7
+                    fcs       "EORR"          ; register to register
+                    fcb       $36,$17         ; opcode $36 after $10 and type $7
+                    fcs       "CMPR"          ; register to register
+                    fcb       $37,$17         ; opcode $37 after $10 and type $7
 
 * 16 bit register commands
-                    fcs       "ADDD"
-                    fcb       $C3,$02
-                    fcs       "SUBD"
-                    fcb       $83,$02
-                    fcs       "LDD"
-                    fcb       $CC,$02
-                    fcs       "LDX"
-                    fcb       $8E,$02
-                    fcs       "LDU"
-                    fcb       $CE,$02
-                    fcs       "CMPX"
-                    fcb       $8C,$02
-                    fcs       "JSR"
-                    fcb       $8D,$42             Immediate mode not allowed
-                    fcs       "STD"
-                    fcb       $CD,$42
-                    fcs       "STX"
-                    fcb       $8F,$42
-                    fcs       "STU"
-                    fcb       $CF,$42
-                    fcs       "CMPU"
-                    fcb       $83,$22
-                    fcs       "CMPS"
-                    fcb       $8C,$22
-                    fcs       "CMPD"
-                    fcb       $83,$12
-                    fcs       "CMPY"
-                    fcb       $8C,$12
-                    fcs       "LDY"
-                    fcb       $8E,$12
-                    fcs       "LDS"
-                    fcb       $CE,$12
-                    fcs       "STY"
-                    fcb       $8F,$52
-                    fcs       "STS"
-                    fcb       $CF,$52
-* 6309 additions here
-                    fcs       "SUBW"
-                    fcb       $80,$12
-                    fcs       "CMPW"
-                    fcb       $81,$12
-                    fcs       "SBCD"
-                    fcb       $82,$12
-                    fcs       "ANDD"
-                    fcb       $84,$12
-                    fcs       "BITD"
-                    fcb       $85,$12
-                    fcs       "LDW"
-                    fcb       $86,$12
-                    fcs       "STW"
-                    fcb       $87,$52             Immediate mode illegal
-                    fcs       "EORD"
-                    fcb       $88,$12
-                    fcs       "ADCD"
-                    fcb       $89,$12
-                    fcs       "ORD"
-                    fcb       $8A,$12
-                    fcs       "ADDW"
-                    fcb       $8B,$12
-                    fcs       "DIVQ"
-                    fcb       $8E,$22
-                    fcs       "MULD"
-                    fcb       $8F,$22
-                    fcs       "STQ"
-                    fcb       $CD,$52             Immediate mode illegal
-                    fcs       "LDQ"
-                    fcb       $CC,$12             Immediate has new routine
-* 6309 "In Memory" Bit Masking commands - no prebyte
-* Immediate mode is illegal for these
-                    fcs       "OIM"
-                    fcb       $01,$4F
-                    fcs       "AIM"
-                    fcb       $02,$4F
-                    fcs       "EIM"
-                    fcb       $05,$4F
-                    fcs       "TIM"
-                    fcb       $0B,$4F
-* 6309 "In Memory" Bit Manipulation commands - prebyte of $11
-* address mode is direct page ONLY
-                    fcs       "BAND"
-                    fcb       $30,$6F
-                    fcs       "BIAND"
-                    fcb       $31,$6F
-                    fcs       "BOR"
-                    fcb       $32,$6F
-                    fcs       "BIOR"
-                    fcb       $33,$6F
-                    fcs       "BEOR"
-                    fcb       $34,$6F
-                    fcs       "BIEOR"
-                    fcb       $35,$6F
-* these two MUST precede the generic LD and ST
-                    fcs       "LDBT"
-                    fcb       $36,$6F
-                    fcs       "STBT"
-                    fcb       $37,$6F
-* 8 bit register commands (handles A,B,E,F)
-                    fcs       "ADD"
-                    fcb       $8B,$03
-                    fcs       "CMP"
-                    fcb       $81,$03
-                    fcs       "SUB"
-                    fcb       $80,$03
-                    fcs       "SBC"
-                    fcb       $82,$03
-                    fcs       "AND"
-                    fcb       $84,$03
-                    fcs       "BIT"
-                    fcb       $85,$03
-                    fcs       "LD"
-                    fcb       $86,$03
-                    fcs       "ST"
-                    fcb       $87,$43             Immediate mode not allowed
-                    fcs       "EOR"
-                    fcb       $88,$03
-                    fcs       "ADC"
-                    fcb       $89,$03
-                    fcs       "OR"
-                    fcb       $8A,$03
-                    fcs       "DIVD"
-                    fcb       $8D,$23
-* Inherent register commands (now handles A,B,E,F,D & W)
-                    fcs       "NEG"
-                    fcb       $00,$04
-                    fcs       "COM"
-                    fcb       $03,$04
-                    fcs       "LSR"
-                    fcb       $04,$04
-                    fcs       "ROR"
-                    fcb       $06,$04
-                    fcs       "ASR"
-                    fcb       $07,$04
-                    fcs       "LSL"
-                    fcb       $08,$04
-                    fcs       "ASL"
-                    fcb       $08,$04
-                    fcs       "ROL"
-                    fcb       $09,$04
-                    fcs       "DEC"
-                    fcb       $0A,$04
-                    fcs       "INC"
-                    fcb       $0C,$04
-                    fcs       "TST"
-                    fcb       $0D,$04
-                    fcs       "JMP"
-                    fcb       $0E,$44
-                    fcs       "CLR"
-                    fcb       $0F,$04
-* "Fixed" inherent commands (no options for register names)
-* Single, unique opcode
-                    fcs       "RTS"
-                    fcb       $39,$05
-                    fcs       "MUL"
-                    fcb       $3D,$05
-                    fcs       "NOP"
-                    fcb       $12,$05
-                    fcs       "SYNC"
-                    fcb       $13,$05
-                    fcs       "DAA"
-                    fcb       $19,$05
-                    fcs       "SEXW"
-                    fcb       $14,$05
-                    fcs       "SEX"
-                    fcb       $1D,$05
-                    fcs       "ABX"
-                    fcb       $3A,$05
-                    fcs       "RTI"
-                    fcb       $3B,$05
-                    fcs       "SWI2"
-                    fcb       $3F,$15
-                    fcs       "SWI3"
-                    fcb       $3F,$25
-                    fcs       "SWI"
-                    fcb       $3F,$05
-                    fcs       "PSHSW"
-                    fcb       $38,$15
-                    fcs       "PULSW"
-                    fcb       $39,$15
-                    fcs       "PSHUW"
-                    fcb       $3A,$15
-                    fcs       "PULUW"
-                    fcb       $3B,$15
-* Load effective address: Indexing mode ONLY
-                    fcs       "LEAX"
-                    fcb       $30,$06
-                    fcs       "LEAY"
-                    fcb       $31,$06
-                    fcs       "LEAS"
-                    fcb       $32,$06
-                    fcs       "LEAU"
-                    fcb       $33,$06
-* Register to register
-                    fcs       "TFR"
-                    fcb       $1F,$07
-                    fcs       "EXG"
-                    fcb       $1E,$07
-                    fcs       "TFM"
-                    fcb       $3B,$27             Prebyte of $11
-* Stack push/pull
-                    fcs       "PSHS"
-                    fcb       $34,$08
-                    fcs       "PULS"
-                    fcb       $35,$08
-                    fcs       "PSHU"
-                    fcb       $36,$08
-                    fcs       "PULU"
-                    fcb       $37,$08
-* Normal long branches (except LBRA & LBSR) - probably sets flag & then
-* carries on through short branch table below
-                    fcs       "LB"            for long branches?
-                    fcb       $00,$19
+                    fcs       "ADDD"          ; 16 bit register
+                    fcb       $C3,$02         ; opcode $C3 and type $2
+                    fcs       "SUBD"          ; 16 bit register
+                    fcb       $83,$02         ; opcode $83 and type $2
+                    fcs       "LDD"           ; 16 bit register
+                    fcb       $CC,$02         ; opcode $CC and type $2
+                    fcs       "LDX"           ; 16 bit register
+                    fcb       $8E,$02         ; opcode $8E and type $2
+                    fcs       "LDU"           ; 16 bit register
+                    fcb       $CE,$02         ; opcode $CE and type $2
+                    fcs       "CMPX"          ; 16 bit register
+                    fcb       $8C,$02         ; opcode $8C and type $2
+                    fcs       "JSR"           ; 16 bit register
+                    fcb       $8D,$42         ; opcode $8D and type $2 with no immediate mode
+                    fcs       "STD"           ; 16 bit register
+                    fcb       $CD,$42         ; opcode $CD and type $2 with no immediate mode
+                    fcs       "STX"           ; 16 bit register
+                    fcb       $8F,$42         ; opcode $8F and type $2 with no immediate mode
+                    fcs       "STU"           ; 16 bit register
+                    fcb       $CF,$42         ; opcode $CF and type $2 with no immediate mode
+                    fcs       "CMPU"          ; 16 bit register
+                    fcb       $83,$22         ; opcode $83 after $11 and type $2
+                    fcs       "CMPS"          ; 16 bit register
+                    fcb       $8C,$22         ; opcode $8C after $11 and type $2
+                    fcs       "CMPD"          ; 16 bit register
+                    fcb       $83,$12         ; opcode $83 after $10 and type $2
+                    fcs       "CMPY"          ; 16 bit register
+                    fcb       $8C,$12         ; opcode $8C after $10 and type $2
+                    fcs       "LDY"           ; 16 bit register
+                    fcb       $8E,$12         ; opcode $8E after $10 and type $2
+                    fcs       "LDS"           ; 16 bit register
+                    fcb       $CE,$12         ; opcode $CE after $10 and type $2
+                    fcs       "STY"           ; 16 bit register
+                    fcb       $8F,$52         ; opcode $8F after $10 and type $2 with no immediate mode
+                    fcs       "STS"           ; 16 bit register
+                    fcb       $CF,$52         ; opcode $CF after $10 and type $2 with no immediate mode
+* 6309 additions
+                    fcs       "SUBW"          ; 16 bit register
+                    fcb       $80,$12         ; opcode $80 after $10 and type $2
+                    fcs       "CMPW"          ; 16 bit register
+                    fcb       $81,$12         ; opcode $81 after $10 and type $2
+                    fcs       "SBCD"          ; 16 bit register
+                    fcb       $82,$12         ; opcode $82 after $10 and type $2
+                    fcs       "ANDD"          ; 16 bit register
+                    fcb       $84,$12         ; opcode $84 after $10 and type $2
+                    fcs       "BITD"          ; 16 bit register
+                    fcb       $85,$12         ; opcode $85 after $10 and type $2
+                    fcs       "LDW"           ; 16 bit register
+                    fcb       $86,$12         ; opcode $86 after $10 and type $2
+                    fcs       "STW"           ; 16 bit register
+                    fcb       $87,$52         ; opcode $87 after $10 and type $2 with no immediate mode
+                    fcs       "EORD"          ; 16 bit register
+                    fcb       $88,$12         ; opcode $88 after $10 and type $2
+                    fcs       "ADCD"          ; 16 bit register
+                    fcb       $89,$12         ; opcode $89 after $10 and type $2
+                    fcs       "ORD"           ; 16 bit register
+                    fcb       $8A,$12         ; opcode $8A after $10 and type $2
+                    fcs       "ADDW"          ; 16 bit register
+                    fcb       $8B,$12         ; opcode $8B after $10 and type $2
+                    fcs       "DIVQ"          ; 16 bit register
+                    fcb       $8E,$22         ; opcode $8E after $11 and type $2
+                    fcs       "MULD"          ; 16 bit register
+                    fcb       $8F,$22         ; opcode $8F after $11 and type $2
+                    fcs       "STQ"           ; 16 bit register
+                    fcb       $CD,$52         ; opcode $CD after $10 and type $2 with no immediate mode
+                    fcs       "LDQ"           ; 16 bit register
+                    fcb       $CC,$12         ; opcode $CC after $10 and type $2
+* 6309 bit masking commands that work in memory and have no prefix byte
+* immediate mode is not allowed for these
+                    fcs       "OIM"           ; 6309 bit operation
+                    fcb       $01,$4F         ; opcode $01 and type $F with no immediate mode
+                    fcs       "AIM"           ; 6309 bit operation
+                    fcb       $02,$4F         ; opcode $02 and type $F with no immediate mode
+                    fcs       "EIM"           ; 6309 bit operation
+                    fcb       $05,$4F         ; opcode $05 and type $F with no immediate mode
+                    fcs       "TIM"           ; 6309 bit operation
+                    fcb       $0B,$4F         ; opcode $0B and type $F with no immediate mode
+* 6309 bit manipulation commands that work in memory with a $11 prefix byte
+* they only take a direct page address
+                    fcs       "BAND"          ; 6309 bit operation
+                    fcb       $30,$6F         ; opcode $30 after $11 and type $F with no immediate mode
+                    fcs       "BIAND"         ; 6309 bit operation
+                    fcb       $31,$6F         ; opcode $31 after $11 and type $F with no immediate mode
+                    fcs       "BOR"           ; 6309 bit operation
+                    fcb       $32,$6F         ; opcode $32 after $11 and type $F with no immediate mode
+                    fcs       "BIOR"          ; 6309 bit operation
+                    fcb       $33,$6F         ; opcode $33 after $11 and type $F with no immediate mode
+                    fcs       "BEOR"          ; 6309 bit operation
+                    fcb       $34,$6F         ; opcode $34 after $11 and type $F with no immediate mode
+                    fcs       "BIEOR"         ; 6309 bit operation
+                    fcb       $35,$6F         ; opcode $35 after $11 and type $F with no immediate mode
+* these two must come before the generic LD and ST
+                    fcs       "LDBT"          ; 6309 bit operation
+                    fcb       $36,$6F         ; opcode $36 after $11 and type $F with no immediate mode
+                    fcs       "STBT"          ; 6309 bit operation
+                    fcb       $37,$6F         ; opcode $37 after $11 and type $F with no immediate mode
+* 8 bit register commands (for A, B, E and F)
+                    fcs       "ADD"           ; 8 bit register
+                    fcb       $8B,$03         ; opcode $8B and type $3
+                    fcs       "CMP"           ; 8 bit register
+                    fcb       $81,$03         ; opcode $81 and type $3
+                    fcs       "SUB"           ; 8 bit register
+                    fcb       $80,$03         ; opcode $80 and type $3
+                    fcs       "SBC"           ; 8 bit register
+                    fcb       $82,$03         ; opcode $82 and type $3
+                    fcs       "AND"           ; 8 bit register
+                    fcb       $84,$03         ; opcode $84 and type $3
+                    fcs       "BIT"           ; 8 bit register
+                    fcb       $85,$03         ; opcode $85 and type $3
+                    fcs       "LD"            ; 8 bit register
+                    fcb       $86,$03         ; opcode $86 and type $3
+                    fcs       "ST"            ; 8 bit register
+                    fcb       $87,$43         ; opcode $87 and type $3 with no immediate mode
+                    fcs       "EOR"           ; 8 bit register
+                    fcb       $88,$03         ; opcode $88 and type $3
+                    fcs       "ADC"           ; 8 bit register
+                    fcb       $89,$03         ; opcode $89 and type $3
+                    fcs       "OR"            ; 8 bit register
+                    fcb       $8A,$03         ; opcode $8A and type $3
+                    fcs       "DIVD"          ; 8 bit register
+                    fcb       $8D,$23         ; opcode $8D after $11 and type $3
+* commands in memory or on a register (A, B, E, F, D and W)
+                    fcs       "NEG"           ; memory or accumulator
+                    fcb       $00,$04         ; opcode $00 and type $4
+                    fcs       "COM"           ; memory or accumulator
+                    fcb       $03,$04         ; opcode $03 and type $4
+                    fcs       "LSR"           ; memory or accumulator
+                    fcb       $04,$04         ; opcode $04 and type $4
+                    fcs       "ROR"           ; memory or accumulator
+                    fcb       $06,$04         ; opcode $06 and type $4
+                    fcs       "ASR"           ; memory or accumulator
+                    fcb       $07,$04         ; opcode $07 and type $4
+                    fcs       "LSL"           ; memory or accumulator
+                    fcb       $08,$04         ; opcode $08 and type $4
+                    fcs       "ASL"           ; memory or accumulator
+                    fcb       $08,$04         ; opcode $08 and type $4
+                    fcs       "ROL"           ; memory or accumulator
+                    fcb       $09,$04         ; opcode $09 and type $4
+                    fcs       "DEC"           ; memory or accumulator
+                    fcb       $0A,$04         ; opcode $0A and type $4
+                    fcs       "INC"           ; memory or accumulator
+                    fcb       $0C,$04         ; opcode $0C and type $4
+                    fcs       "TST"           ; memory or accumulator
+                    fcb       $0D,$04         ; opcode $0D and type $4
+                    fcs       "JMP"           ; memory or accumulator
+                    fcb       $0E,$44         ; opcode $0E and type $4 with no immediate mode
+                    fcs       "CLR"           ; memory or accumulator
+                    fcb       $0F,$04         ; opcode $0F and type $4
+* inherent commands with no choice of register
+* each has a single opcode of its own
+                    fcs       "RTS"           ; inherent
+                    fcb       $39,$05         ; opcode $39 and type $5
+                    fcs       "MUL"           ; inherent
+                    fcb       $3D,$05         ; opcode $3D and type $5
+                    fcs       "NOP"           ; inherent
+                    fcb       $12,$05         ; opcode $12 and type $5
+                    fcs       "SYNC"          ; inherent
+                    fcb       $13,$05         ; opcode $13 and type $5
+                    fcs       "DAA"           ; inherent
+                    fcb       $19,$05         ; opcode $19 and type $5
+                    fcs       "SEXW"          ; inherent
+                    fcb       $14,$05         ; opcode $14 and type $5
+                    fcs       "SEX"           ; inherent
+                    fcb       $1D,$05         ; opcode $1D and type $5
+                    fcs       "ABX"           ; inherent
+                    fcb       $3A,$05         ; opcode $3A and type $5
+                    fcs       "RTI"           ; inherent
+                    fcb       $3B,$05         ; opcode $3B and type $5
+                    fcs       "SWI2"          ; inherent
+                    fcb       $3F,$15         ; opcode $3F after $10 and type $5
+                    fcs       "SWI3"          ; inherent
+                    fcb       $3F,$25         ; opcode $3F after $11 and type $5
+                    fcs       "SWI"           ; inherent
+                    fcb       $3F,$05         ; opcode $3F and type $5
+                    fcs       "PSHSW"         ; inherent
+                    fcb       $38,$15         ; opcode $38 after $10 and type $5
+                    fcs       "PULSW"         ; inherent
+                    fcb       $39,$15         ; opcode $39 after $10 and type $5
+                    fcs       "PSHUW"         ; inherent
+                    fcb       $3A,$15         ; opcode $3A after $10 and type $5
+                    fcs       "PULUW"         ; inherent
+                    fcb       $3B,$15         ; opcode $3B after $10 and type $5
+* load effective address, indexed mode only
+                    fcs       "LEAX"          ; load effective address
+                    fcb       $30,$06         ; opcode $30 and type $6
+                    fcs       "LEAY"          ; load effective address
+                    fcb       $31,$06         ; opcode $31 and type $6
+                    fcs       "LEAS"          ; load effective address
+                    fcb       $32,$06         ; opcode $32 and type $6
+                    fcs       "LEAU"          ; load effective address
+                    fcb       $33,$06         ; opcode $33 and type $6
+* register to register
+                    fcs       "TFR"           ; register to register
+                    fcb       $1F,$07         ; opcode $1F and type $7
+                    fcs       "EXG"           ; register to register
+                    fcb       $1E,$07         ; opcode $1E and type $7
+                    fcs       "TFM"           ; register to register
+                    fcb       $3B,$27         ; opcode $3B after $11 and type $7
+* stack push and pull
+                    fcs       "PSHS"          ; stack
+                    fcb       $34,$08         ; opcode $34 and type $8
+                    fcs       "PULS"          ; stack
+                    fcb       $35,$08         ; opcode $35 and type $8
+                    fcs       "PSHU"          ; stack
+                    fcb       $36,$08         ; opcode $36 and type $8
+                    fcs       "PULU"          ; stack
+                    fcb       $37,$08         ; opcode $37 and type $8
+* long branches with a condition (so not LBRA and LBSR) which share
+* the opcodes of the short branches below
+                    fcs       "LB"            ; long conditional branch
+                    fcb       $00,$19         ; opcode $00 after $10 and type $9
 
-* Short branches
-L0530               fcs       "BSR"
-                    fcb       $8D,$0A
-                    fcs       "BRA"
-                    fcb       $20,$0A
-                    fcs       "BRN"
-                    fcb       $21,$0A
-                    fcs       "BHI"
-                    fcb       $22,$0A
-                    fcs       "BLS"
-                    fcb       $23,$0A
-                    fcs       "BHS"
-                    fcb       $24,$0A
-                    fcs       "BCC"
-                    fcb       $24,$0A
-                    fcs       "BLO"
-                    fcb       $25,$0A
-                    fcs       "BCS"
-                    fcb       $25,$0A
-                    fcs       "BNE"
-                    fcb       $26,$0A
-                    fcs       "BEQ"
-                    fcb       $27,$0A
-                    fcs       "BVC"
-                    fcb       $28,$0A
-                    fcs       "BVS"
-                    fcb       $29,$0A
-                    fcs       "BPL"
-                    fcb       $2A,$0A
-                    fcs       "BMI"
-                    fcb       $2B,$0A
-                    fcs       "BGE"
-                    fcb       $2C,$0A
-                    fcs       "BLT"
-                    fcb       $2D,$0A
-                    fcs       "BGT"
-                    fcb       $2E,$0A
-                    fcs       "BLE"
-                    fcb       $2F,$0A
+* short branches
+ShortBranchOps      fcs       "BSR"           ; short branch
+                    fcb       $8D,$0A         ; opcode $8D and type $A
+                    fcs       "BRA"           ; short branch
+                    fcb       $20,$0A         ; opcode $20 and type $A
+                    fcs       "BRN"           ; short branch
+                    fcb       $21,$0A         ; opcode $21 and type $A
+                    fcs       "BHI"           ; short branch
+                    fcb       $22,$0A         ; opcode $22 and type $A
+                    fcs       "BLS"           ; short branch
+                    fcb       $23,$0A         ; opcode $23 and type $A
+                    fcs       "BHS"           ; short branch
+                    fcb       $24,$0A         ; opcode $24 and type $A
+                    fcs       "BCC"           ; short branch
+                    fcb       $24,$0A         ; opcode $24 and type $A
+                    fcs       "BLO"           ; short branch
+                    fcb       $25,$0A         ; opcode $25 and type $A
+                    fcs       "BCS"           ; short branch
+                    fcb       $25,$0A         ; opcode $25 and type $A
+                    fcs       "BNE"           ; short branch
+                    fcb       $26,$0A         ; opcode $26 and type $A
+                    fcs       "BEQ"           ; short branch
+                    fcb       $27,$0A         ; opcode $27 and type $A
+                    fcs       "BVC"           ; short branch
+                    fcb       $28,$0A         ; opcode $28 and type $A
+                    fcs       "BVS"           ; short branch
+                    fcb       $29,$0A         ; opcode $29 and type $A
+                    fcs       "BPL"           ; short branch
+                    fcb       $2A,$0A         ; opcode $2A and type $A
+                    fcs       "BMI"           ; short branch
+                    fcb       $2B,$0A         ; opcode $2B and type $A
+                    fcs       "BGE"           ; short branch
+                    fcb       $2C,$0A         ; opcode $2C and type $A
+                    fcs       "BLT"           ; short branch
+                    fcb       $2D,$0A         ; opcode $2D and type $A
+                    fcs       "BGT"           ; short branch
+                    fcb       $2E,$0A         ; opcode $2E and type $A
+                    fcs       "BLE"           ; short branch
+                    fcb       $2F,$0A         ; opcode $2F and type $A
 
-* Pseudo ops
-                    fcs       "RMB"
-                    fcb       $00,$0B
-                    fcs       "FCC"
-                    fcb       $01,$0B
-                    fcs       "FDB"
-                    fcb       $02,$0B
-                    fcs       "FCS"
-                    fcb       $03,$0B
-                    fcs       "FCB"
-                    fcb       $04,$0B
-                    fcs       "EQU"
-                    fcb       $05,$0B
-                    fcs       "MOD"
-                    fcb       $06,$0B
-                    fcs       "EMOD"
-                    fcb       $07,$0B
-                    fcs       "SETDP"
-                    fcb       $07,$0C
-                    fcs       "SET"
-                    fcb       $08,$0B
-                    fcs       "OS9"
-                    fcb       $09,$0B
-                    fcs       "END"
-                    fcb       $01,$0C
-                    fcs       "NAM"
-                    fcb       $02,$0C
-                    fcs       "OPT"
-                    fcb       $03,$0C
-                    fcs       "TTL"
-                    fcb       $04,$0C
-                    fcs       "PAG"
-                    fcb       $05,$0C
-                    fcs       "SPC"
-                    fcb       $06,$0C
-                    fcs       "USE"
-                    fcb       $08,$0C
-* Conditional assembly switches
-                    fcs       "IFEQ"
-                    fcb       $00,$0D
-                    fcs       "IFNE"
-                    fcb       $01,$0D
-                    fcs       "IFLT"
-                    fcb       $02,$0D
-                    fcs       "IFLE"
-                    fcb       $03,$0D
-                    fcs       "IFGE"
-                    fcb       $04,$0D
-                    fcs       "IFGT"
-                    fcb       $05,$0D
-                    fcs       "IFP1"
-                    fcb       $06,$0D
-                    IFNE      NEWDEF
-                    fcs       "IFDEF"  =ifdef
-                    fcb       $07,$0D
-                    fcs       "IFNDF"  =ifndef
-                    fcb       $08,$0D
-                    ENDC      NEWDEF
-                    fcs       "ELSE"
-                    fcb       $01,$0E
+* pseudo ops
+                    fcs       "RMB"           ; pseudo op
+                    fcb       $00,$0B         ; selector 0 and type $B
+                    fcs       "FCC"           ; pseudo op
+                    fcb       $01,$0B         ; selector 1 and type $B
+                    fcs       "FDB"           ; pseudo op
+                    fcb       $02,$0B         ; selector 2 and type $B
+                    fcs       "FCS"           ; pseudo op
+                    fcb       $03,$0B         ; selector 3 and type $B
+                    fcs       "FCB"           ; pseudo op
+                    fcb       $04,$0B         ; selector 4 and type $B
+                    fcs       "EQU"           ; pseudo op
+                    fcb       $05,$0B         ; selector 5 and type $B
+                    fcs       "MOD"           ; pseudo op
+                    fcb       $06,$0B         ; selector 6 and type $B
+                    fcs       "EMOD"          ; pseudo op
+                    fcb       $07,$0B         ; selector 7 and type $B
+                    fcs       "SETDP"         ; pseudo op with no label
+                    fcb       $07,$0C         ; selector 7 and type $C
+                    fcs       "SET"           ; pseudo op
+                    fcb       $08,$0B         ; selector 8 and type $B
+                    fcs       "OS9"           ; pseudo op
+                    fcb       $09,$0B         ; selector 9 and type $B
+                    fcs       "END"           ; pseudo op with no label
+                    fcb       $01,$0C         ; selector 1 and type $C
+                    fcs       "NAM"           ; pseudo op with no label
+                    fcb       $02,$0C         ; selector 2 and type $C
+                    fcs       "OPT"           ; pseudo op with no label
+                    fcb       $03,$0C         ; selector 3 and type $C
+                    fcs       "TTL"           ; pseudo op with no label
+                    fcb       $04,$0C         ; selector 4 and type $C
+                    fcs       "PAG"           ; pseudo op with no label
+                    fcb       $05,$0C         ; selector 5 and type $C
+                    fcs       "SPC"           ; pseudo op with no label
+                    fcb       $06,$0C         ; selector 6 and type $C
+                    fcs       "USE"           ; pseudo op with no label
+                    fcb       $08,$0C         ; selector 8 and type $C
+* conditional assembly
+                    fcs       "IFEQ"          ; conditional
+                    fcb       $00,$0D         ; selector 0 and type $D
+                    fcs       "IFNE"          ; conditional
+                    fcb       $01,$0D         ; selector 1 and type $D
+                    fcs       "IFLT"          ; conditional
+                    fcb       $02,$0D         ; selector 2 and type $D
+                    fcs       "IFLE"          ; conditional
+                    fcb       $03,$0D         ; selector 3 and type $D
+                    fcs       "IFGE"          ; conditional
+                    fcb       $04,$0D         ; selector 4 and type $D
+                    fcs       "IFGT"          ; conditional
+                    fcb       $05,$0D         ; selector 5 and type $D
+                    fcs       "IFP1"          ; conditional
+                    fcb       $06,$0D         ; selector 6 and type $D
+                    IFNE      NEWDEF          ; with IFDEF and IFNDF
+                    fcs       "IFDEF"         ; conditional
+                    fcb       $07,$0D         ; selector 7 and type $D
+                    fcs       "IFNDF"         ; conditional
+                    fcb       $08,$0D         ; selector 8 and type $D
+                    ENDC                      ; NEWDEF
+                    fcs       "ELSE"          ; end of a conditional
+                    fcb       $01,$0E         ; selector 1 and type $E
 
-L065F               fcc       'bad label'
-                    fcb       $00
-L0669               fcc       'bad instr'
-                    fcb       $00
-L0673               fcc       'in number'
-                    fcb       $00
-L067D               fcc       'div by 0'
-                    fcb       $00
-L0686               fcc       ' '
-                    fcb       $00
-L0688               fcc       'expr syntax'
-                    fcb       $00
-L0694               fcc       'parens'
-                    fcb       $00
-L069B               fcc       'redefined name'
-                    fcb       $00
-L06AA               fcc       'undefined name'
-                    fcb       $00
-L06B9               fcc       'phasing'
-                    fcb       $00
-L06C1               fcc       'symbol table full'
-                    fcb       $00
-L06D3               fcc       'address mode'
-                    fcb       $00
-L06E0               fcc       'out of range'
-                    fcb       $00
-L06ED               fcc       'result>255'
-                    fcb       $00
-L06F8               fcc       'reg name'
-                    fcb       $00
-L0701               fcc       'reg sizes'
-                    fcb       $00
-L070B               fcc       'input path'
-                    fcb       $00
-L0716               fcc       'object path'
-                    fcb       $00
-L0722               fcc       'index reg'
-                    fcb       $00
-L072C               fcc       '] missing'
-                    fcb       $00
-L0736               fcc       'needs label'
-                    fcb       $00
-L0742               fcc       'opt list'
-                    fcb       $00
-L074B               fcc       'const def'
-                    fcb       $00
-L0755               fcc       /can't open /
-                    fcb       $00
-L0761               fcc       'label not allowed'
-                    fcb       $00
-L0773               fcc       'cond nesting'
-                    fcb       $00
+BadLabelMsg         fcc       'bad label'     ; message 1 for a label that is not valid
+                    fcb       $00             ; end of the message
+BadInstrMsg         fcc       'bad instr'     ; message 2 for a mnemonic that is not known
+                    fcb       $00             ; end of the message
+InNumberMsg         fcc       'in number'     ; message 3 for a number that is not valid
+                    fcb       $00             ; end of the message
+DivByZeroMsg        fcc       'div by 0'      ; message 4 for dividing by zero
+                    fcb       $00             ; end of the message
+BlankMsg            fcc       ' '             ; message 5 is only a space
+                    fcb       $00             ; end of the message
+ExprSyntaxMsg       fcc       'expr syntax'   ; message 6 for an expression that is not valid
+                    fcb       $00             ; end of the message
+ParensMsg           fcc       'parens'        ; message 7 for parentheses that do not balance
+                    fcb       $00             ; end of the message
+RedefinedNameMsg    fcc       'redefined name' ; message 8 for a name that is already defined
+                    fcb       $00             ; end of the message
+UndefinedNameMsg    fcc       'undefined name' ; message 9 for a name that is never defined
+                    fcb       $00             ; end of the message
+PhasingMsg          fcc       'phasing'       ; message 10 for a value that differs between passes
+                    fcb       $00             ; end of the message
+SymTableFullMsg     fcc       'symbol table full' ; message 11 for no room left for symbols
+                    fcb       $00             ; end of the message
+AddressModeMsg      fcc       'address mode'  ; message 12 for an addressing mode that is not allowed
+                    fcb       $00             ; end of the message
+OutOfRangeMsg       fcc       'out of range'  ; message 13 for a value or branch out of range
+                    fcb       $00             ; end of the message
+ResultTooBigMsg     fcc       'result>255'    ; message 14 for a value that does not fit in a byte
+                    fcb       $00             ; end of the message
+RegNameMsg          fcc       'reg name'      ; message 15 for a register name that is not valid
+                    fcb       $00             ; end of the message
+RegSizesMsg         fcc       'reg sizes'     ; message 16 for registers that differ in size
+                    fcb       $00             ; end of the message
+InputPathMsg        fcc       'input path'    ; message 17 for trouble with the source file
+                    fcb       $00             ; end of the message
+ObjectPathMsg       fcc       'object path'   ; message 18 for trouble with the object file
+                    fcb       $00             ; end of the message
+IndexRegMsg         fcc       'index reg'     ; message 19 for an index register that is not valid
+                    fcb       $00             ; end of the message
+BracketMissingMsg   fcc       '] missing'     ; message 20 for indirect addressing that is not closed
+                    fcb       $00             ; end of the message
+NeedsLabelMsg       fcc       'needs label'   ; message 21 for a pseudo op that must have a label
+                    fcb       $00             ; end of the message
+OptListMsg          fcc       'opt list'      ; message 22 for an option that is not valid
+                    fcb       $00             ; end of the message
+ConstDefMsg         fcc       'const def'     ; message 23 for constants that are not valid
+                    fcb       $00             ; end of the message
+CantOpenMsg         fcc       /can't open /   ; message 24 which is followed by the file name
+                    fcb       $00             ; end of the message
+LabelNotAllowedMsg  fcc       'label not allowed' ; message 25 for a pseudo op that may not have a label
+                    fcb       $00             ; end of the message
+CondNestingMsg      fcc       'cond nesting'  ; message 26 for conditionals that do not pair up
+                    fcb       $00             ; end of the message
 
-* Index by opcode-type jump table
-L0780               fdb       L079E-L0780         $001E  type 0 (LBRA/LBSR)
-                    fdb       L07A5-L0780         $0025  type 1 (orcc/andcc/cwai)
-                    fdb       L07B9-L0780         $0039  type 2 (16 bit reg ADDD,etc.)
-                    fdb       L07CE-L0780         $004E  type 3 (8 bit reg ADDA, etc.)
-                    fdb       L07F3-L0780         $0073  type 4 (CLR,etc. inherent)
-                    fdb       L0826-L0780         $00A6  type 5 (Fixed inherent (RTS,etc)
-                    fdb       L082F-L0780         $00AF  type 6 (LEAx)
-                    fdb       L0846-L0780         $00C6  type 7 (Register to register)
-                    fdb       L0884-L0780         $0104  type 8 (Stack PSH/PUL except W)
-                    fdb       L089D-L0780         $011D  type 9 (Long branches)
-                    fdb       L08BA-L0780         $013A  type A (Short branches)
-                    fdb       L08DC-L0780         $015C  type B (Pseudo op - data and rmb)
-                    fdb       L08E1-L0780         $0161  type C (Pseudo op - set values)
-                    fdb       L08F9-L0780         $0179  type D (Pseudo op - conditionals)
-                    fdb       L0F29-L0780         $07A9  type E (Pseudo op - ELSE/ENDC)
-                    fdb       TypeF-L0780         $????  type F (bitfield ops OIM,BAND,etc)
+* the handlers for each type of instruction, as offsets from this table
+TypeHandlers        fdb       HandleLongBranch-TypeHandlers ; type 0 is LBRA and LBSR
+                    fdb       HandleImmediateOnly-TypeHandlers ; type 1 is immediate only like ORCC and CWAI
+                    fdb       HandleWordRegister-TypeHandlers ; type 2 is 16 bit register commands like ADDD
+                    fdb       HandleByteReg-TypeHandlers ; type 3 is 8 bit register commands like ADDA
+                    fdb       HandleReadWrite-TypeHandlers ; type 4 is commands in memory or on a register like CLR
+                    fdb       HandleInherent-TypeHandlers ; type 5 is inherent commands like RTS
+                    fdb       HandleLea-TypeHandlers ; type 6 is load effective address
+                    fdb       HandleRegToReg-TypeHandlers ; type 7 is register to register
+                    fdb       HandlePushPull-TypeHandlers ; type 8 is stack push and pull
+                    fdb       HandleLongCond-TypeHandlers ; type 9 is long branches with a condition
+                    fdb       HandleShortBranch-TypeHandlers ; type A is short branches
+                    fdb       HandleDataPseudo-TypeHandlers ; type B is pseudo ops for data and general use
+                    fdb       HandleNoLabelOp-TypeHandlers ; type C is pseudo ops that may not have a label
+                    fdb       HandleIfPseudo-TypeHandlers ; type D is the conditional pseudo ops
+                    fdb       HandleElseEndc-TypeHandlers ; type E is ELSE and ENDC
+                    fdb       TypeF-TypeHandlers ; type F is 6309 bit operations like OIM and BAND
 
-* type 0 - LBRA/LBSR
-L079E               lda       #$03                # bytes require for instruction
-                    sta       <u0046              Save it
-                    lbra      L0951
+* type 0: LBRA and LBSR
+HandleLongBranch    lda       #$03            ; these instructions are three bytes long
+                    sta       <instrsize      ; set the size of the instruction
+                    lbra      CalcLongOffset  ; go to work out the branch offset
 
-* type 1 - orcc/andcc/cwai 2 byte immediate mode only, forced register name
-L07A5               bsr       L0932               Go find '# for immediate mode
-                    bcc       twobyte             Found it, skip ahead
-                    ldb       #12                 'address mode' error
-                    lbsr      L02FA
-* Legal 8 bit immediate mode goes here
-twobyte             lda       #$01                Force # bytes of instruction to 1
-                    sta       <u0046
-                    lda       <u0047              Get flag/index option byte
-                    bita      #$20                Pre-byte 11 bit flag on?
-                    beq       L07AF               No, 2 byte instruction
-                    inc       <u0046              Add 1 to # bytes to compensate for $11
-L07AF               bsr       L12F7               Immediate mode parser
-                    stb       <u0063              Store immediate value following opcode
-                    inc       <u0046              Add 1 to # of bytes for immediate value
-Rtrn1               rts
+* type 1: immediate mode only with the register fixed (ORCC, ANDCC and CWAI)
+HandleImmediateOnly bsr       CheckImmediate  ; look for the number sign of immediate mode
+                    bcc       twobyte         ; branch if it is there
+                    ldb       #12             ; error 12 is address mode
+                    lbsr      ReportError     ; report the error and carry on
+* work out the size again, for the prefix byte may have been counted already
+twobyte             lda       #$01            ; count one byte for the opcode
+                    sta       <instrsize      ; set the size of the instruction
+                    lda       <instrtype      ; get the flags of this instruction
+                    bita      #$20            ; check for a $11 prefix byte
+                    beq       ParseByteImmediate ; branch if there is none
+                    inc       <instrsize      ; count one more byte for the prefix
+ParseByteImmediate  bsr       ParseByteOperand ; get the immediate value as a byte
+                    stb       <postbyte       ; put it after the opcode
+                    inc       <instrsize      ; count one more byte for the value
+Rtrn1               rts                       ; return to the caller
 
 
-* Called by index mode handler
-L12F1               lbsr      L11C2               Call expression evaluator
-                    bcs       L1304               If error of some sort, report & return
-L12F6               rts
+* get a word operand, for immediate and indexed modes and for branches
+ParseWordOperand    lbsr      EvalExpression  ; work out the expression
+                    bcs       ReportValueError ; branch if that failed to report it
+                    rts                       ; return with the value in D
 
-* Immediate mode parser - byte operand
-L12F7               lbsr      L11C2               Call expression evaluator
-                    bcs       L1304               If error, report it & return
-                    tsta
-                    beq       Rtrn1
-                    inca
-                    beq       Rtrn1
-                    ldb       #14                 'result>255' error
-L1304               lbsr      L02FA               Print error
-                    ldd       #$FFFF              Return with dummy value
-L093E               orcc      #$01                And flag error
-                    rts
+* get a byte operand, for immediate mode
+ParseByteOperand    lbsr      EvalExpression  ; work out the expression
+                    bcs       ReportValueError ; branch if that failed to report it
+                    tsta                      ; see if the high byte is zero
+                    beq       Rtrn1           ; return if so as the value fits in a byte
+                    inca                      ; see if the high byte is $FF for a negative value
+                    beq       Rtrn1           ; return if so and use the low byte
+                    ldb       #14             ; error 14 is result>255
+ReportValueError    lbsr      ReportError     ; report the error whose number is in B
+                    ldd       #$FFFF          ; use a dummy value
+ReturnCarrySet      orcc      #Carry          ; set carry for an error or no immediate mode
+                    rts                       ; return to the caller
 
-L0932               lbsr      L1164               Parse for start of next field
-                    cmpa      #'#                 Immediate mode specifier?
-                    bne       L093E               No, exit with carry set
-                    leax      1,x                 Bump source ptr up by 1, clear carry & return
-                    andcc     #$FE                Flag immediate mode=Yes
-                    rts
+CheckImmediate      lbsr      FindNextField   ; skip to the operand
+                    cmpa      #'#             ; check for the number sign of immediate mode
+                    bne       ReturnCarrySet  ; branch if it is another mode
+                    leax      1,x             ; step past the number sign
+                    andcc     #^Carry         ; clear carry for immediate mode
+                    rts                       ; return to the caller
 
-* type 2 - ADDD, LDX, STU etc. (16 bit register commands) (all modes)
-L07B9               inc       <u0046              Add 1 to # bytes needed for instruction
-                    bsr       L0932               Check if immediate mode requested
-                    lbcs      L09C6               No, go check memory-based modes
-                    ldd       <u0061              Get prebyte & opcode
-                    cmpd      #$10CC              LDQ?
-                    beq       ldqimm              Yes, do LDQ immediate
-                    bsr       L12F1               Calculate normal immediate mode #'s
-                    std       <u0063              Save 16 bit result after opcode
-                    inc       <u0046              Add 2 to # bytes needed for instruction
-                    inc       <u0046
-* Immediate mode check - moved here for fall through
-L0941               ldb       <u0047              Get current opcode's flag byte
-                    bitb      #%01000000          Immediate mode legal?
-                    bne       L0948               No, do something
-                    rts                           Yes, return
+* type 2: 16 bit register commands in all modes (ADDD, LDX, STU and the like)
+HandleWordRegister  inc       <instrsize      ; count one byte for the opcode
+                    bsr       CheckImmediate  ; look for the number sign of immediate mode
+                    lbcs      ParseMemOperand ; branch if it is a memory mode
+                    ldd       <prebyte        ; get the prefix byte and the opcode
+                    cmpd      #$10CC          ; check for LDQ
+                    beq       ldqimm          ; branch if so as it takes a 32 bit value
+                    bsr       ParseWordOperand ; get the immediate value as a word
+                    std       <postbyte       ; put it after the opcode
+                    inc       <instrsize      ; count two more bytes for the value
+                    inc       <instrsize      ; and the second of them
+* check that immediate mode is allowed. this is here for the fall through
+CheckImmAllowed     ldb       <instrtype      ; get the flags of this instruction
+                    bitb      #%01000000      ; check whether immediate mode is not allowed
+                    bne       ImmediateErr    ; branch if so to report it
+                    rts                       ; return as it is allowed
 
-L0948               ldb       #3                  Set size of illegal instruction to 3 bytes
-                    stb       <u0046
-                    ldb       #12                 'address mode' error
-                    lbra      L02FA               Print error & return from there
+ImmediateErr        ldb       #3              ; take a bad instruction as three bytes
+                    stb       <instrsize      ; set the size of the instruction
+                    ldb       #12             ; error 12 is address mode
+                    lbra      ReportError     ; report the error and return from there
 
-* process LDQ immediate - 32 bit data
-ldqimm              clra                          LDQ immediate has no prebyte
-                    incb                          LDQ immediate opcode is $CD
-                    std       <u0061              Save it over old prebyte/opcode
-                    lda       #$5                 # of bytes for LDQ immediate
-                    sta       <u0046
-                    bsr       rut32
-                    bcc       finldq
-badnum              bne       outrng
-                    ldb       #3                  'in number' error
-                    fcb       $8C                 CMPX opcode to skip 2 bytes
-outrng              ldb       #13                 'out of range' error
-                    lbsr      L02FA               Call error printing routine
-                    ldd       #$FFFF
-                    std       <u004A
-finldq              std       <u0065
-                    ldd       <u004A
-                    std       <u0063
-                    rts
+* LDQ immediate, which takes 32 bits of data
+ldqimm              clra                      ; LDQ immediate has no prefix byte
+                    incb                      ; make the opcode $CD
+                    std       <prebyte        ; replace the prefix byte and the opcode
+                    lda       #$5             ; LDQ immediate is five bytes long
+                    sta       <instrsize      ; set the size of the instruction
+                    bsr       rut32           ; convert the 32 bit number
+                    bcc       finldq          ; branch if it is good
+badnum              bne       outrng          ; branch if it is too big
+                    ldb       #3              ; error 3 is in number
+                    fcb       $8C             ; skip the next instruction
+outrng              ldb       #13             ; error 13 is out of range
+                    lbsr      ReportError     ; report the error
+                    ldd       #$FFFF          ; use a dummy value
+                    std       <numhigh        ; for the high word as well
+finldq              std       <operandrest    ; put the low word at the end of the instruction
+                    ldd       <numhigh        ; get the high word
+                    std       <postbyte       ; put it after the opcode
+                    rts                       ; return to the caller
 
-* === 32-bit numeric string conversions for LDQ# ===
-* === returns MSWord in [u004A], LSWord in D.reg ===
-* === (should be merged into L10B4 numeric code) ===
-rut32               leas      -8,s                reserve a working area
-                    clra                          and clear it to all 00
-                    clrb
-                    std       ,s
-                    std       2,s
-                    std       4,s
-                    lbsr      L1164               skip spaces; get next char in reg.a
-                    leax      1,x
-                    cmpa      #'%                 binary?
-                    lbeq      dobin32
-                    cmpa      #'$                 hexadecimal?
-                    beq       dohex32
-                    leax      -1,x                assume decimal, point to 1st digit
-* 32 bit decimal string conversion
-dodec32             lbsr      L113B               convert from ascii
-                    bcs       notnum              not 0-9
-                    stb       ,s                  save temp
-                    bsr       mul2                x2
-                    ldd       2,s                 save partial
-                    std       6,s
-                    ldd       4,s                 in 67dd
-                    bsr       mul2                x4
-                    bsr       mul2                x8
-                    bcs       ovflow
-                    addd      4,s                 add #*2 +#*8= #*10
-                    std       4,s
-                    ldd       2,s
-                    IFNE      H6309
-                    adcd      #0
+* convert a 32 bit number for LDQ immediate
+* exit: high word in numhigh, low word in D
+* this should be merged into the number code at ParseNumber
+rut32               leas      -8,s            ; make room for the digit and count and number
+                    clra                      ; clear the high byte
+                    clrb                      ; and the low byte
+                    std       ,s              ; clear the digit and the count of digits
+                    std       2,s             ; clear the high word of the number
+                    std       4,s             ; clear the low word of the number
+                    lbsr      FindNextField   ; skip spaces and get the first character
+                    leax      1,x             ; step past it in case it gives the base
+                    cmpa      #'%             ; check for a binary number
+                    lbeq      dobin32         ; branch if so
+                    cmpa      #'$             ; check for a hexadecimal number
+                    beq       dohex32         ; branch if so
+                    leax      -1,x            ; step back to the first digit of a decimal number
+* convert a 32 bit decimal number
+dodec32             lbsr      GetDecimalDigit ; get the next digit
+                    bcs       notnum          ; branch if it is not a digit
+                    stb       ,s              ; save the value of the digit
+                    bsr       mul2            ; double the number so far
+                    ldd       2,s             ; get the high word of twice the number
+                    std       6,s             ; save it to add later
+                    ldd       4,s             ; keep the low word of twice the number in D
+                    bsr       mul2            ; make it four times the number
+                    bsr       mul2            ; make it eight times the number
+                    bcs       ovflow          ; branch if that is too big
+                    addd      4,s             ; add twice the number to make ten times
+                    std       4,s             ; save the low word
+                    ldd       2,s             ; get the high word
+                    IFNE      H6309           ; use the word instruction on a 6309
+                    adcd      #0              ; add the carry from the low word
                     ELSE
-                    adcb      #0
-                    adca      #0
+                    adcb      #0              ; add the carry from the low word
+                    adca      #0              ; and carry into the high byte
                     ENDC
-                    bcs       ovflow
-                    addd      6,s
-                    bcs       ovflow
-                    std       2,s
-                    ldd       4,s
-                    addb      ,s                  add in new digit
-                    adca      #0
-                    std       4,s
-                    ldd       2,s
-                    IFNE      H6309
-                    adcd      #0
+                    bcs       ovflow          ; branch if that is too big
+                    addd      6,s             ; add the high word of twice the number
+                    bcs       ovflow          ; branch if that is too big
+                    std       2,s             ; save the high word
+                    ldd       4,s             ; get the low word
+                    addb      ,s              ; add the new digit
+                    adca      #0              ; carry into the high byte
+                    std       4,s             ; save the low word
+                    ldd       2,s             ; get the high word
+                    IFNE      H6309           ; use the word instruction on a 6309
+                    adcd      #0              ; add the carry from the low word
                     ELSE
-                    adcb      #0
-                    adca      #0
+                    adcb      #0              ; add the carry from the low word
+                    adca      #0              ; and carry into the high byte
                     ENDC
-                    bcs       ovflow
-                    std       2,s
-                    inc       1,s
-                    bra       dodec32
+                    bcs       ovflow          ; branch if that is too big
+                    std       2,s             ; save the high word
+                    inc       1,s             ; count one more digit
+                    bra       dodec32         ; go back for the next digit
 
-* multiply caller's number by 2 (preserves D)
-* stack map:  [0,1]rts [2,3]temps [4,5,6,7]number
-mul2                lsl       7,s
-mul2b               rol       6,s                 bin32 rol completion
-                    rol       5,s
-                    rol       4,s
-                    rts
+* double the number of the caller (keeps D)
+* stack: 0-1 return address, 2-3 digit and count, 4-7 number
+mul2                lsl       7,s             ; shift the lowest byte
+mul2b               rol       6,s             ; shift the next byte
+                    rol       5,s             ; and the next
+                    rol       4,s             ; and leave the top bit in carry
+                    rts                       ; return to the caller
 
-* conversion done. return MSW in [004A], LSW in D.reg
-notnum              leax      -1,x
-                    tst       1,s                 if no digits converted,
-                    beq       setc32              not a number, exit with Z & C set
-                    ldd       2,s                 return upper 16 bits in [u004A]
-                    std       <u004A
-                    ldd       4,s                 return lower 16 bits in D reg
-                    andcc     #^1
-                    bra       gotnum
+* the number is finished. return its high word in numhigh and low word in D
+notnum              leax      -1,x            ; step back to the character that is not a digit
+                    tst       1,s             ; see if there were any digits
+                    beq       setc32          ; branch if not with zero set for a bad number
+                    ldd       2,s             ; get the high word of the number
+                    std       <numhigh        ; return it in memory
+                    ldd       4,s             ; return the low word in D
+                    andcc     #^Carry         ; clear carry for a good number
+                    bra       gotnum          ; go to free the work area
 
-* 32-bit overflow error, clear Z to flag as out of range
-ovflow              andcc     #^4                 clear zero (flag out of range)
-setc32              orcc      #1                  set carry (flag error)
-gotnum              leas      8,s                 free work area
-                    rts                           and return values
+* the number does not fit in 32 bits. clear zero to say it is out of range
+ovflow              andcc     #^Zero          ; clear zero for a number out of range
+setc32              orcc      #Carry          ; set carry for an error
+gotnum              leas      8,s             ; free the work area
+                    rts                       ; return to the caller
 
-* 32 bit hexadecimal string conversion
-dohex32             lbsr      L113B
-                    bcc       notAF
-                    cmpb      #'a
-                    blo       nxtlt
-                    subb      #'a-'A
-nxtlt               cmpb      #'A
-                    blo       notnum
-                    cmpb      #'F
-                    bhi       notnum
-                    subb      #'A-10
-notAF               stb       ,s
-                    lda       2,s
-                    bita      #$F0
-                    bne       ovflow
-                    bsr       mul2
-                    bsr       mul2
-                    bsr       mul2
-                    bsr       mul2
-                    ldd       4,s
-                    adcb      ,s
-                    adca      #0
-                    std       4,s
-                    ldd       2,s
-                    IFNE      H6309
-                    adcd      #0
+* convert a 32 bit hexadecimal number
+dohex32             lbsr      GetDecimalDigit ; get the next digit
+                    bcc       notAF           ; branch if it is 0 to 9
+                    cmpb      #'a             ; check for a lowercase letter
+                    blo       nxtlt           ; branch if it is not one
+                    subb      #'a-'A          ; make it uppercase
+nxtlt               cmpb      #'A             ; check for a character below A
+                    blo       notnum          ; branch if so as the number is finished
+                    cmpb      #'F             ; check for a character above F
+                    bhi       notnum          ; branch if so as the number is finished
+                    subb      #'A-10          ; turn A to F into 10 to 15
+notAF               stb       ,s              ; save the value of the digit
+                    lda       2,s             ; get the top byte of the number
+                    bita      #$F0            ; see if there is room for another digit
+                    bne       ovflow          ; branch if not
+                    bsr       mul2            ; double the number so far
+                    bsr       mul2            ; make it four times the number
+                    bsr       mul2            ; make it eight times the number
+                    bsr       mul2            ; make it sixteen times the number
+                    ldd       4,s             ; get the low word
+                    adcb      ,s              ; add the new digit with carry already clear
+                    adca      #0              ; carry into the high byte
+                    std       4,s             ; save the low word
+                    ldd       2,s             ; get the high word
+                    IFNE      H6309           ; use the word instruction on a 6309
+                    adcd      #0              ; add the carry from the low word
                     ELSE
-                    adcb      #0
-                    adca      #0
+                    adcb      #0              ; add the carry from the low word
+                    adca      #0              ; and carry into the high byte
                     ENDC
-                    bcs       ovflow
-                    std       2,s
-                    inc       1,s
-                    bra       dohex32
+                    bcs       ovflow          ; branch if that is too big
+                    std       2,s             ; save the high word
+                    inc       1,s             ; count one more digit
+                    bra       dohex32         ; go back for the next digit
 
-* 32 bit binary string conversion
-dobin32             ldb       ,x+
-                    subb      #'0
-                    bcs       notnum
-                    lsrb
-                    bne       notnum
-                    rol       5,s
-                    bsr       mul2b               rotate bytes 4,3,2
-                    bcs       ovflow
-                    inc       1,s
-                    bra       dobin32
-* === end of 32-bit numeric conversions for LDQ# ===
+* convert a 32 bit binary number
+dobin32             ldb       ,x+             ; get the next character
+                    subb      #'0             ; turn it into a number
+                    bcs       notnum          ; branch if it is below 0 as the number is finished
+                    lsrb                      ; move the digit into carry
+                    bne       notnum          ; branch if it was above 1 as the number is finished
+                    rol       5,s             ; shift the digit into the lowest byte
+                    bsr       mul2b           ; shift the other three bytes
+                    bcs       ovflow          ; branch if that is too big
+                    inc       1,s             ; count one more digit
+                    bra       dobin32         ; go back for the next digit
 
-* type 3 - 8 bit A & B based instructions (ADD, SUB, CMP, etc.)
-L07CE               inc       <u0046              Add 1 to # bytes needed for instruction
-                    ldd       <u0061              Get pre-byte & opcode
-                    cmpd      #$118d              DIVD instruction?
-                    beq       L07E7               Yes, skip register name parser
-                    lda       ,x+                 Get next byte from source
-                    anda      #$5F                Force to uppercase
-                    cmpa      #'A                 Is it an A?
-                    beq       L07E7               Yes, go process instruction
-                    cmpa      #'E                 Is it an E?
-                    beq       newreg              Yes, process
-                    cmpa      #'F                 Is it an F?
-                    bne       notnew              No, try B
+* end of the 32 bit number conversions for LDQ immediate
+
+* type 3: 8 bit register instructions (ADD, SUB, CMP and so on)
+HandleByteReg       inc       <instrsize      ; count the opcode byte
+                    ldd       <prebyte        ; get the prefix byte and the opcode
+                    cmpd      #$118d          ; is this DIVD
+                    beq       ByteRegModes    ; branch if so as it takes no register letter
+                    lda       ,x+             ; get the register letter after the mnemonic
+                    anda      #$5F            ; force it to uppercase
+                    cmpa      #'A             ; is it register A
+                    beq       ByteRegModes    ; branch if so as the base opcode is already right
+                    cmpa      #'E             ; is it register E
+                    beq       newreg          ; branch if so
+                    cmpa      #'F             ; is it register F
+                    bne       notnew          ; branch if not to try B
 * E or F register
-newreg              pshs      a                   Preserve register name a moment
-                    lda       <u0062              Get base opcode
-                    cmpa      #$82
-                    blo       legalcmd            SUB or CMP are ok
-                    cmpa      #$86
-                    blo       illegal3            SBC,AND & BIT are not ok
-                    cmpa      #$88
-                    blo       legalcmd            Load & store are ok
-                    cmpa      #$8b
-                    blo       illegal3            EOR, ADC & OR are not ok (ADD falls through ok)
-* Legal E/F command, setup
-legalcmd            lda       #$11                Pre-byte for E/F based commands
-                    sta       <u0061              Place before opcode
-                    inc       <u0046              Add 1 to # bytes needed for instruction
-                    puls      a                   Get back register name
-                    cmpa      #'F                 Is it F?
-                    beq       L07E1               Yes, add mask for F
-                    bra       L07E7               Go process various modes
+newreg              pshs      a               ; save the register letter
+                    lda       <opcode         ; get the base opcode
+                    cmpa      #$82            ; is it below SBC
+                    blo       legalcmd        ; branch if so as SUB and CMP are allowed
+                    cmpa      #$86            ; is it below LD
+                    blo       illegal3        ; branch if so as SBC and AND and BIT are not allowed
+                    cmpa      #$88            ; is it below EOR
+                    blo       legalcmd        ; branch if so as LD and ST are allowed
+                    cmpa      #$8b            ; is it below ADD
+                    blo       illegal3        ; branch if so as EOR and ADC and OR are not allowed
+* allowed for E and F, so set it up
+legalcmd            lda       #$11            ; the prefix byte for E and F instructions
+                    sta       <prebyte        ; put it before the opcode
+                    inc       <instrsize      ; count the prefix byte
+                    puls      a               ; recover the register letter
+                    cmpa      #'F             ; is it register F
+                    beq       SelectBOrF      ; branch if so to select it in the opcode
+                    bra       ByteRegModes    ; register E uses the same opcode as A
 
-notnew              cmpa      #'B                 Is it a B?
-                    beq       L07E1               Yes, add B mask & process instruction
-                    bra       illegal2            Illegal register name
+notnew              cmpa      #'B             ; is it register B
+                    beq       SelectBOrF      ; branch if so to select it in the opcode
+                    bra       illegal2        ; any other letter is an illegal register
 
-* Illegal register (or illegal command for E or F)
-illegal3            leas      1,s                 Eat E/F identifier byte
-illegal2            leas      2,s                 Eat JSR return address
-                    lbra      L015F               Exit with 'bad instr' error
+* illegal register, or an instruction that E and F do not have
+illegal3            leas      1,s             ; drop the saved register letter
+illegal2            leas      2,s             ; drop the return address to the dispatcher
+                    lbra      BadMnemonicErr  ; report a bad instruction
 
-* Mask for B or F commands
-L07E1               ldb       #$40                Add offset for B register to base opcode
-                    orb       <u0062
-                    stb       <u0062
-* Process various modes (Extended, DP, Indexed, Immediate)
-L07E7               lbsr      L0932               Check for immediate mode
-                    lbcs      L09C6               Not immediate, try memory modes
-                    lbsr      L0941               Is this command allowed immediate mode?
-                    lbra      L07AF               Go do immediate mode (8 bit)
+* select B or F in the opcode
+SelectBOrF          ldb       #$40            ; the opcode bit that selects B or F
+                    orb       <opcode         ; merge it into the base opcode
+                    stb       <opcode         ; save the new opcode
+* work out the address mode (extended, direct page, indexed or immediate)
+ByteRegModes        lbsr      CheckImmediate  ; look for the number sign of immediate mode
+                    lbcs      ParseMemOperand ; branch if it is missing to try the memory modes
+                    lbsr      CheckImmAllowed ; check that this instruction allows immediate mode
+                    lbra      ParseByteImmediate ; read the 8 bit immediate value
 
-* type 4 - CLR/LSL,etc.
-L07F3               inc       <u0046              Inc # bytes in current instruction
-                    lda       <u0062              Get base opcode
-                    cmpa      #$0E                Is it JMP?
-                    beq       L080B               Yes, special case (no inherent)
-* Inherent register name commands
-                    lda       ,x                  Get next char from source line
-                    anda      #$5F                Uppercase only
-* $xx40 commands here
-                    ldb       #$40                Mask to opcode base for 'xxxA'
-                    cmpa      #'A                 Is char an A?
-                    beq       L0819               Yes, adjust opcode accordingly
-                    cmpa      #'D                 Is char a D?
-                    bne       notD                No, check next
-Legal10             lda       #$10                Pre-byte for 'D' commands
-Legal11             sta       <u0061              Put it before the opcode
-                    inc       <u0046              Add 1 to # bytes for this instruction
-                    bra       L0819               Go append the main opcode
+* type 4: CLR, LSL and so on, on a register or on memory
+HandleReadWrite     inc       <instrsize      ; count the opcode byte
+                    lda       <opcode         ; get the base opcode
+                    cmpa      #$0E            ; is this JMP
+                    beq       MemoryOrJump    ; branch if so as it has no register form
+* look for a register name joined to the mnemonic
+                    lda       ,x              ; get the character after the mnemonic
+                    anda      #$5F            ; force it to uppercase
+* opcodes from $40 (A, D and E)
+                    ldb       #$40            ; the opcode bits for A and D and E
+                    cmpa      #'A             ; is it register A
+                    beq       ApplyInherentMask ; branch if so to finish the opcode
+                    cmpa      #'D             ; is it register D
+                    bne       notD            ; branch if not
+Legal10             lda       #$10            ; the prefix byte for D and W instructions
+Legal11             sta       <prebyte        ; put the prefix before the opcode
+                    inc       <instrsize      ; count the prefix byte
+                    bra       ApplyInherentMask ; finish the opcode
 
-notD                cmpa      #'E                 Is char an E?
-                    bne       notE                No, check next
-chkEF               lda       <u0062              Get base opcode
-                    beq       illegal             NEGE/NEGF not allowed
-                    cmpa      #$03                COMx?
-                    beq       goodE               Yes, legal
-                    cmpa      #$0A                LSR/ROR/ASR/LSL/ASL/ROL?
-                    blo       illegal             Not allowed
-goodE               lda       #$11                Rest are allowed, set pre-byte to $11
-                    bra       Legal11
+notD                cmpa      #'E             ; is it register E
+                    bne       notE            ; branch if not
+chkEF               lda       <opcode         ; get the base opcode
+                    beq       illegal         ; branch if NEG as E and F do not have it
+                    cmpa      #$03            ; is it COM
+                    beq       goodE           ; branch if so as that is allowed
+                    cmpa      #$0A            ; is it a shift or rotate
+                    blo       illegal         ; branch if so as E and F do not have them
+goodE               lda       #$11            ; the prefix byte for E and F instructions
+                    bra       Legal11         ; store it and finish the opcode
 
-* $xx50 commands here
-notE                ldb       #$50                Mask to opcode base for 'xxxB'
-                    cmpa      #'B                 Is char a B?
-                    beq       L0819               Yes, adjust opcode accordingly
-                    cmpa      #'W                 Is char a W?
-                    bne       notW                No, check next
-                    lda       <u0062              Get base opcode
-                    beq       illegal             There is no NEGW?
-                    cmpa      #$7                 ASRW?
-                    beq       illegal             Yes, there isn't one
-                    cmpa      #$8                 LSL/ASLW?
-                    bne       Legal10             Rest are legal, prefix a $10 & append opcode
-* Illegal instructions go here
-illegal             leas      2,s                 Eat JSR return address
-                    lbra      L015F               Exit with illegal opcode error
+* opcodes from $50 (B, W and F)
+notE                ldb       #$50            ; the opcode bits for B and W and F
+                    cmpa      #'B             ; is it register B
+                    beq       ApplyInherentMask ; branch if so to finish the opcode
+                    cmpa      #'W             ; is it register W
+                    bne       notW            ; branch if not
+                    lda       <opcode         ; get the base opcode
+                    beq       illegal         ; branch if NEG as there is no NEGW
+                    cmpa      #$7             ; is it ASR
+                    beq       illegal         ; branch if so as there is no ASRW
+                    cmpa      #$8             ; is it LSL or ASL
+                    bne       Legal10         ; branch if not as the rest are allowed with the D prefix
+* illegal instructions go here
+illegal             leas      2,s             ; drop the return address to the dispatcher
+                    lbra      BadMnemonicErr  ; report a bad instruction
 
-notW                cmpa      #'F                 is it an F?
-                    bne       L080B               Definately not a register, try memory modes
-                    bra       chkEF               Go to generic E/F handler
+notW                cmpa      #'F             ; is it register F
+                    bne       MemoryOrJump    ; branch if not as this must be a memory operand
+                    bra       chkEF           ; check the instruction as for register E
 
-L080B               lbsr      L09C6               Generic indexed/extended/direct handler???
-                    ldb       <u0062              Get base opcode
-                    bitb      #%11110000          Any of the 4 bits of high nibble set?
-                    beq       L0825               No, return
-                    orb       #%01000000          Yes, force bit on & return
-                    stb       <u0062
-                    rts
+MemoryOrJump        lbsr      ParseMemOperand ; work out the indexed or extended or direct address
+                    ldb       <opcode         ; get the opcode with its address mode bits
+                    bitb      #%11110000      ; is it still a direct page opcode
+                    beq       InherentReturn  ; branch if so as it is already right
+                    orb       #%01000000      ; move indexed and extended to the $60 and $70 rows
+                    stb       <opcode         ; save the final opcode
+                    rts                       ; return to the caller
 
-* Mask in adjustment for register inherent
-L0819               orb       <u0062              Merge Mask for new inherent mode into opcode
-                    stb       <u0062              Save new opcode
-                    leax      1,x                 Bump source code ptr up to next char
-* 6309 - aim #%11011111,<u002B
-                    IFNE      H6309
-                    aim       #%11011111,<u002B   Shut off 'operand field in src line' flag
+* finish an instruction that works on a register
+ApplyInherentMask   orb       <opcode         ; merge the register bits into the base opcode
+                    stb       <opcode         ; save the final opcode
+                    leax      1,x             ; step past the register letter
+* clear the operand flag, which takes one instruction on the 6309
+                    IFNE      H6309           ; use the 6309 instruction where there is one
+                    aim       #^Operand,<printflags ; show that the line has no operand field
                     ELSE
-                    ldb       #%11011111          Shut off 'operand field in src line' flag
-                    andb      <u002B              And save new flag byte
-                    stb       <u002B
+                    ldb       #^Operand       ; every flag except operand present
+                    andb      <printflags     ; clear that flag in the print flags
+                    stb       <printflags     ; show that the line has no operand field
                     ENDC
-L0825               rts
+InherentReturn      rts                       ; return to the caller
 
-* RVH - adding 6309 bitfield ops (OIM,etc/BAND,etc) as new type F
-* these instructions need special handling for the bitmode postbyte
-* use comma delimiters since ASM uses '.' in symbols and as data ptr
-TypeF               lda       <u0047              Get flag/index option byte
-                    bita      #$20                Pre-byte 11 bit flag on?
-                    bne       TypeF2              Yes, must be a bitfield op (BAND,etc)
-* OIM/AIM/EIM/TIM - format is op #bitmask,addr(direct,extended,indexed)
-* OIM group uses regular type 4 opcode mods for addressing modes
-                    lbsr      L07A5               Go process immediate mode (bitmask)
-                    stb       <u000C              temp storage - addr handler overwrites postbyte
-                    clr       <u0063              which *MUST* be clean for address processing
-                    bsr       synchk              check for comma delimiter
-                    bsr       L080B               The Type 4 address handler also adjusts the opcode
-* move the address bytes up by one to open a hole for the bitmask
-fixpost3            ldd       <u0065-1            enter here to move 3 bytes (OIM group)
-                    std       <u0065
-fixpost1            ldb       <u0063              enter here to move 1 byte (BAND group)
-                    lda       <u000C              grab the postbyte
-                    std       <u0063              fill the hole
-                    rts
+* type F: the 6309 bit instructions (OIM and so on, BAND and so on), added
+* by RVH. They need special handling for the bit mask or the postbyte.
+* commas separate the fields as Asm uses '.' in symbols and as the data counter
+TypeF               lda       <instrtype      ; get the type and flags of the instruction
+                    bita      #$20            ; does it have the $11 prefix byte
+                    bne       TypeF2          ; branch if so as it works on a single bit
+* OIM, AIM, EIM and TIM: the format is op #bitmask,address
+* with the direct, extended and indexed modes and opcode changes of type 4
+                    lbsr      HandleImmediateOnly ; read the immediate bit mask
+                    stb       <temppostbyte   ; keep it as the address code overwrites the postbyte
+                    clr       <postbyte       ; clear the postbyte for the address code
+                    bsr       synchk          ; a comma must follow the bit mask
+                    bsr       MemoryOrJump    ; work out the address and adjust the opcode
+* move the address up by one to make room for the bit mask or postbyte
+fixpost3            ldd       <operandbytes   ; get the two bytes after the postbyte
+                    std       <operandrest    ; move them up by one byte
+fixpost1            ldb       <postbyte       ; get the first byte of the address
+                    lda       <temppostbyte   ; get the bit mask or register postbyte
+                    std       <postbyte       ; store it ahead of the address
+                    rts                       ; return to the dispatcher
 
-* BAND-STBT - format is op rr,sss,ddd,addr (direct only) (prebyte is $11)
-* arg fields 1,2,3 form the postbyte (rr ddd sss)
-* where rr=CC/A/B/E, sss & ddd are src & dest bit number (0-7)
-TypeF2              lbsr      L1164               Find next text field
-                    leay      <BTable,pc          Load BAND group register table
-                    ldb       #4                  only 4 table entries
-                    stb       <u0046              also preset instruction length to 4
-                    lbsr      L0971               Use the TRF/EXG scan routine
-                    lbcs      L0852               If no match, report "reg name" error
-                    sta       <u000C              found register, save bitmask
-                    bsr       synchk              check for comma
-                    bsr       getbit              get src bit number
-                    orb       <u000C              update postbyte cc000xxx
-                    stb       <u000C
-                    bsr       synchk              check for comma
-                    bsr       getbit              get dest bit number
-                    lslb                          shift to 00xxx000
-                    lslb
-                    lslb
-                    orb       <u000C              update postbyte ccdddsss
-                    stb       <u000C
-                    bsr       synchk              check for comma
-                    lbsr      L09C6               Go process address
-                    lda       #$04                Force # bytes of instruction to 4
-                    sta       <u0046              to undo address mode increments
-                    lda       <u004C              Get address mode flag
-                    ble       L0841               If not direct, "address mode" error
-                    bra       fixpost1            move postbyte into position, done!
+* BAND to STBT: the format is op register,source bit,destination bit,address
+* (direct page only, prefix byte $11). The first three fields make the
+* postbyte: register (CC, A, B or E), 3 destination bits, 3 source bits
+TypeF2              lbsr      FindNextField   ; find the operand field
+                    leay      <BTable,pc      ; point at the table of bit instruction registers
+                    ldb       #4              ; the number of registers in the table
+                    stb       <instrsize      ; the instruction is also 4 bytes long
+                    lbsr      FindRegInTable  ; look the register up in the table
+                    lbcs      RegisterNameErr ; branch if it is not there to report the register name
+                    sta       <temppostbyte   ; start the postbyte with the register bits
+                    bsr       synchk          ; a comma must follow the register
+                    bsr       getbit          ; get the source bit number
+                    orb       <temppostbyte   ; merge it into bits 0 to 2 of the postbyte
+                    stb       <temppostbyte   ; save the postbyte so far
+                    bsr       synchk          ; a comma must follow the source bit
+                    bsr       getbit          ; get the destination bit number
+                    lslb                      ; move it up to bits 3 to 5
+                    lslb                      ; second of the three shifts
+                    lslb                      ; third of the three shifts
+                    orb       <temppostbyte   ; merge it into the postbyte
+                    stb       <temppostbyte   ; save the finished postbyte
+                    bsr       synchk          ; a comma must follow the destination bit
+                    lbsr      ParseMemOperand ; work out the address
+                    lda       #$04            ; the instruction is always 4 bytes long
+                    sta       <instrsize      ; undo what the address code added to the size
+                    lda       <addrsize       ; get the address size flag
+                    ble       AddressModeErr  ; branch if not direct to report the address mode
+                    bra       fixpost1        ; put the postbyte ahead of the address
 
-* get bit number - must be 0-7, else "out of range" error
-getbit              lbsr      L12F7               get bit number
-                    cmpd      #7
-                    bls       TypeF5              bit number valid
-                    ldb       #13                 'out of range' error
-                    bra       TypeFx              fix stack and exit
+* get a bit number, which must be 0 to 7 or it is out of range
+getbit              lbsr      ParseByteOperand ; evaluate the bit number
+                    cmpd      #7              ; is it within a byte
+                    bls       TypeF5          ; branch if so
+                    ldb       #13             ; error 13 is out of range
+                    bra       TypeFx          ; abandon the instruction and report it
 
-* do syntax check for comma, "expr syntax" error if not
-synchk              lda       ,x+                 check for delimiter
-                    cmpa      #',                 is it a comma?
-                    bne       TypeF6              No, syntax error
-TypeF5              rts
+* check for a comma and report an expression syntax error if there is none
+synchk              lda       ,x+             ; get the next character of the operand
+                    cmpa      #',             ; is it a comma
+                    bne       TypeF6          ; branch if not
+TypeF5              rts                       ; return to the caller
 
-TypeF6              ldb       #06                 'expr syntax' error
-TypeFx              leas      2,s                 eat return addr
-                    leax      -1,x                roll ptr back to offending char
-                    lbra      L02FA               exit, report error
+TypeF6              ldb       #06             ; error 6 is expression syntax
+TypeFx              leas      2,s             ; drop the return address to the type F code
+                    leax      -1,x            ; step back to the offending character
+                    lbra      ReportError     ; report the error and return to the dispatcher
 
-* BAND register table: 2 bytes for reg name, 1 byte for postbyte bitfield
-BTable              fcb       'E,00,$C0
-                    fcb       'A,00,$80
-                    fcb       'B,00,$40
-                    fcb       'C,'C,$00
-* Type F end
+* registers for BAND and so on: 2 bytes of name, then the postbyte bits
+BTable              fcb       'E,00,$C0       ; register E
+                    fcb       'A,00,$80       ; register A
+                    fcb       'B,00,$40       ; register B
+                    fcb       'C,'C,$00       ; the condition codes
+* end of type F
 
-* type 5 - 'fixed' inherent commands (no options for registers, etc.)
-L0826               inc       <u0046              Add 1 to # bytes this instruction
-* 6309 - aim #%11011111,<u002B
-                    IFNE      H6309
-                    aim       #%11011111,<u002B   Shut off 'operand present' flag
+* type 5: fixed inherent instructions (no choice of register)
+HandleInherent      inc       <instrsize      ; count the opcode byte
+* clear the operand flag, which takes one instruction on the 6309
+                    IFNE      H6309           ; use the 6309 instruction where there is one
+                    aim       #^Operand,<printflags ; show that the line has no operand field
                     ELSE
-                    ldb       <u002B
-                    andb      #%11011111          Shut off 'operand present' flag
-                    stb       <u002B
+                    ldb       <printflags     ; get the print flags
+                    andb      #^Operand       ; clear the operand present flag
+                    stb       <printflags     ; show that the line has no operand field
                     ENDC
-L082E               rts
+FixedReturn         rts                       ; return to the dispatcher
 
-* type 6 - LEA* (indexed mode ONLY)
-L082F               inc       <u0046              Add 1 to # bytes this instruction
-                    lbsr      L09C6               Go set up indexed mode
-                    lda       <u004E              Get indexed mode flag
-                    bne       L082E               Is indexed mode, everything went fine, exit
-                    ldd       #$1212              Otherwise, 2 NOP codes
-                    std       <u0062              Save as opcodes
-                    ldb       #$02                Force # bytes this instruction to 2
-                    stb       <u0046
-L0841               ldb       #12                 'address mode' error
-                    lbra      L02FA
+* type 6: LEA (indexed mode only)
+HandleLea           inc       <instrsize      ; count the opcode byte
+                    lbsr      ParseMemOperand ; work out the indexed address
+                    lda       <indexdone      ; was it an indexed address
+                    bne       FixedReturn     ; branch if so as all is well
+                    ldd       #$1212          ; otherwise use two NOP instructions
+                    std       <opcode         ; store them in place of the instruction
+                    ldb       #$02            ; the size of the two NOP instructions
+                    stb       <instrsize      ; set the instruction size
+AddressModeErr      ldb       #12             ; error 12 is address mode
+                    lbra      ReportError     ; report it and return from there
 
-* type 7 - TFR/EXG & Register to register
-L0846               inc       <u0046              at least 2 bytes in this instruction
-                    inc       <u0046
-                    lbsr      L1164               Find next text field
-                    lbsr      L096B               Get 1st register name
-                    bcs       L0852               Illegal register name, exit
-                    lda       <u0062              check the opcode
-                    suba      #$38                Is this a TFM? (38-3B)
-                    sta       <u000C              save result for later TST
-                    bmi       L0857               No, continue normally
-                    cmpb      #4                  Legal TFM register?
-                    bls       r0mode              Yes, check for mode flag
-L0851               comb                          No, set carry
-L0852               ldb       #15                 else 'reg name' error
-L0854               lbra      L02FA
+* type 7: TFR, EXG, TFM and the register to register instructions
+HandleRegToReg      inc       <instrsize      ; count the opcode byte
+                    inc       <instrsize      ; count the postbyte
+                    lbsr      FindNextField   ; find the operand field
+                    lbsr      FindRegister    ; look up the first register
+                    bcs       RegisterNameErr ; branch if it is not a register name
+                    lda       <opcode         ; get the opcode
+                    suba      #$38            ; is it one of the TFM opcodes $38 to $3B
+                    sta       <temppostbyte   ; keep the result which is negative if not TFM
+                    bmi       GetRegComma     ; branch if not TFM
+                    cmpb      #4              ; is the register one of D X Y U or S
+                    bls       r0mode          ; branch if so to look for a plus or minus sign
+BadRegisterErr      comb                      ; flag the error
+RegisterNameErr     ldb       #15             ; error 15 is register name
+ReportRegErr        lbra      ReportError     ; report the error and return from there
 
-* legal TFM reg0: check for R0 auto inc/dec mode
-r0mode              lda       ,x+                 Get next char from source
-                    cmpa      #'+                 Incrementing source counter?
-                    beq       tfmdec1             Yes, assume r+,r (op=$3A)
-                    cmpa      #'-                 decrementing source counter?
-                    bne       ckcomma             No + or -, assume r,r+ (op=$3B)
-* initial tfm opcode from table is 3B
-tfmdec2             dec       <u0062              Sets TFM op to $39 for r-,r-
-tfmdec1             dec       <u0062              Sets TFM op to $3A for r+,r
+* the first TFM register is allowed: look for a plus or minus sign
+r0mode              lda       ,x+             ; get the character after the source register
+                    cmpa      #'+             ; does the source count up
+                    beq       tfmdec1         ; branch if so to expect the r+,r form
+                    cmpa      #'-             ; does the source count down
+                    bne       ckcomma         ; branch if not to expect the r,r+ form
+* the TFM opcode from the table is $3B
+tfmdec2             dec       <opcode         ; first of two steps down to $39 for r-,r-
+tfmdec1             dec       <opcode         ; $3A for r+,r or $39 for r-,r-
 * make sure a comma follows
-L0857               lda       ,x+                 Get next char
-ckcomma             cmpa      #',                 comma?
-                    bne       L0851               No, exit with 'reg name' error
-                    stb       <u0064              save R0 for later
-                    lbsr      L1164               Find next text field
-                    lbsr      L096B               Get 2nd register name
-                    bcs       L0852               If 2nd name illegal, exit with error
-                    tst       <u000C              Is this a TFM? (38-3B)
-                    bmi       chkspc              No, continue normally
-                    cmpb      #4                  Legal TFM register?
-                    bhi       L0851               No, 'reg name' error
-* legal TFM reg1: check for R1 auto inc/dec
-                    lda       ,x+                 Get next char from source
-tfm39               cmpa      #'-                 decrementing source counter?
-                    bne       tfm38               No, try R1+
-                    lda       #$39                expect op=39 (R-,R-)
-                    bra       verify              check if valid R-,R-
+GetRegComma         lda       ,x+             ; get the character after the first register
+ckcomma             cmpa      #',             ; is it a comma
+                    bne       BadRegisterErr  ; branch if not to report the register name
+                    stb       <operandbytes   ; save the code of the first register
+                    lbsr      FindNextField   ; skip any spaces before the second register
+                    lbsr      FindRegister    ; look up the second register
+                    bcs       RegisterNameErr ; branch if it is not a register name
+                    tst       <temppostbyte   ; is this TFM
+                    bmi       chkspc          ; branch if not
+                    cmpb      #4              ; is the register one of D X Y U or S
+                    bhi       BadRegisterErr  ; branch if not to report the register name
+* the second TFM register is allowed: look for a plus or minus sign
+                    lda       ,x+             ; get the character after the destination register
+tfm39               cmpa      #'-             ; does the destination count down
+                    bne       tfm38           ; branch if not
+                    lda       #$39            ; the opcode for r-,r-
+                    bra       verify          ; check that the source counts down too
 
-tfm38               cmpa      #'+                 incrementing dest counter?
-                    bne       tfm3a
-                    lda       #$3A
-                    cmpa      <u0062              was it R0+,R1+
-                    bne       tfm3b
-                    lda       #$38                Yes, make op=38 (R+,R+)
-                    sta       <u0062
-                    bra       chkspc              and verify whitespace follows
+tfm38               cmpa      #'+             ; does the destination count up
+                    bne       tfm3a           ; branch if not
+                    lda       #$3A            ; the opcode set when the source counts up
+                    cmpa      <opcode         ; does the source count up as well
+                    bne       tfm3b           ; branch if not
+                    lda       #$38            ; the opcode for r+,r+
+                    sta       <opcode         ; save it as the opcode
+                    bra       chkspc          ; check that the operand ends here
 
-tfm3b               inca                          check for op=3b (R,R+)
-verify              cmpa      <u0062              is it the expected op?
-                    beq       chkspc              Yes, valid TFM, check for EOL/spc
-tfmerr              comb                          No, illegal TFM format:
-                    ldb       #12                 flag 'reg name' error
-                    bra       L0854               and exit
+tfm3b               inca                      ; the opcode for r,r+ is $3B
+verify              cmpa      <opcode         ; does it match the form of the source
+                    beq       chkspc          ; branch if so
+tfmerr              comb                      ; flag the error
+                    ldb       #12             ; error 12 is address mode
+                    bra       ReportRegErr    ; report it and return from there
 
-tfm3a               lda       #$3A                expect op=3a (R+,R)
-                    cmpa      <u0062              was it R0+,R1
-                    bne       tfmerr              illegal R1 form, 'reg name' error
-                    leax      -1,x                rewind to current char
-chkspc              lbsr      L0B08               look for space or CR, addr mode error
-* Normal EXG/TFR/Reg to Reg, just have to check sizes
-chksz               lda       <u0064              Get source register back
-                    pshs      d                   Preserve both
-                    cmpa      #12                 Is source register the 0 register?
-                    beq       L0879               Yes, destination size doesn't matter
-                    eora      1,s                 Compare register sizes
-                    anda      #%00001000          Check if they are same size
-                    beq       L0879               Yes, continue
-                    anda      ,s                  if not, check if R0=16bit
-                    bne       sizerr              No, 8->16 always bad
-                    lda       <u0062              but 16->8 is OK
-                    cmpa      #$1E                unless op=EXG
-                    bne       sizewarn            if not, issue a mismatch warning
-sizerr              ldb       #16                 Otherwise, 'reg sizes' error
-                    leas      $02,s               Eat copies of regs
-                    bra       L0854               and exit
+tfm3a               lda       #$3A            ; the opcode for r+,r
+                    cmpa      <opcode         ; does the source count up
+                    bne       tfmerr          ; branch if not as this form does not exist
+                    leax      -1,x            ; step back to the character after the register
+chkspc              lbsr      CheckOperandEnd ; a space or carriage return must follow
+* all the register to register instructions: check the sizes
+chksz               lda       <operandbytes   ; get the code of the source register
+                    pshs      d               ; save the source and destination codes
+                    cmpa      #12             ; is the source the zero register
+                    beq       BuildRegPostbyte ; branch if so as it suits either size
+                    eora      1,s             ; find the bits in which the codes differ
+                    anda      #%00001000      ; keep the bit that marks an 8 bit register
+                    beq       BuildRegPostbyte ; branch if the sizes match
+                    anda      ,s              ; is the source the 8 bit register
+                    bne       sizerr          ; branch if so as 8 to 16 bits is never allowed
+                    lda       <opcode         ; get the opcode as 16 to 8 bits may be allowed
+                    cmpa      #$1E            ; is this EXG
+                    bne       sizewarn        ; branch if not as the rest only deserve a warning
+sizerr              ldb       #16             ; error 16 is register sizes
+                    leas      $02,s           ; drop the two register codes
+                    bra       ReportRegErr    ; report it and return from there
 
-sizewarn            inc       <u004F              warning flag: reg size mismatch
-* Create operand byte
-* Entry: Stack contains Source & Destination register masks
-L0879               puls      a                   Get back source register
-                    lsla                          Move into most significiant nibble
-                    lsla
-                    lsla
-                    lsla
-                    ora       ,s+                 Merge with destination register
-                    sta       <u0063              Save after opcode & return
-                    rts
+sizewarn            inc       <linewarnings   ; warn that the register sizes differ
+* build the postbyte
+* entry: the source and destination register codes are on the stack
+BuildRegPostbyte    puls      a               ; recover the source register code
+                    lsla                      ; move it to the high half of the byte
+                    lsla                      ; second of the four shifts
+                    lsla                      ; third of the four shifts
+                    lsla                      ; fourth of the four shifts
+                    ora       ,s+             ; merge in the destination code and drop it
+                    sta       <postbyte       ; save it as the postbyte
+                    rts                       ; return to the dispatcher
 
-* type 9 (long branches except LBRA/LBSR)
-L089D               lda       #$04                Force # of bytes of instruction to 4
-                    sta       <u0046
-                    leax      -1,x                Bump ptr back to start of mnemonic
-                    ldb       #19                 # opcodes to check in table
-                    leay      >L0530,pc           Point to branch opcode tables
-                    lbsr      L0344               Go find & verify it
-                    bcc       L08B3               Found it, continue
-                    leas      2,s                 Eat stack
-                    lbra      L015F               Exit with error
+* type 9: long branches except LBRA and LBSR
+HandleLongCond      lda       #$04            ; a prefix and an opcode and a 16 bit offset
+                    sta       <instrsize      ; set the instruction size
+                    leax      -1,x            ; step back to the B of the mnemonic
+                    ldb       #19             ; the number of short branches in the table
+                    leay      >ShortBranchOps,pc ; point at the first short branch
+                    lbsr      SearchMnemonics ; look the mnemonic up without its L
+                    bcc       SetLongCondOpcode ; branch if it was found
+                    leas      2,s             ; drop the return address to the dispatcher
+                    lbra      BadMnemonicErr  ; report a bad instruction
 
-L08B3               lda       ,y
-                    sta       <u0062
-                    bra       L0951
+SetLongCondOpcode   lda       ,y              ; get the opcode of the short branch
+                    sta       <opcode         ; the long form uses it after the prefix
+                    bra       CalcLongOffset  ; work out the 16 bit offset
 
-* type 10 (short branches)
-L08BA               lda       #$02                Force # of bytes of instruction to 2
-                    sta       <u0046
-                    lbsr      L12F1
-                    subd      <u0040              Subtract current code address (*)
-                    subd      #$0002              Subtract two for size of BRA itself
-                    cmpd      #127                Within range for positive branch?
-                    bgt       L08D2               No, out of range error
-                    cmpd      #-128               Within range for negative branch?
-                    bge       L08D9               Yes, save branch offset
-L08D2               ldb       #13                 No, 'out of range' error
-                    lbsr      L02FA               Print error out
-                    ldb       #-2                 If error, default to branch to itself (infinite loop)
-L08D9               stb       <u0063
-                    rts
+* type A: short branches
+HandleShortBranch   lda       #$02            ; an opcode and an 8 bit offset
+                    sta       <instrsize      ; set the instruction size
+                    lbsr      ParseWordOperand ; evaluate the branch target
+                    subd      <codeaddress    ; make it relative to this instruction
+                    subd      #$0002          ; allow for the size of the branch itself
+                    cmpd      #127            ; is it too far forward
+                    bgt       BranchRangeErr  ; branch if so
+                    cmpd      #-128           ; is it within reach backward
+                    bge       StoreShortOffset ; branch if so
+BranchRangeErr      ldb       #13             ; error 13 is out of range
+                    lbsr      ReportError     ; report it and carry on
+                    ldb       #-2             ; make it a branch to itself instead
+StoreShortOffset    stb       <postbyte       ; save the branch offset
+                    rts                       ; return to the dispatcher
 
-* type $B (Pseudo ops)
-L08DC               leau      <L08FE,pc           Point to table
-                    bra       L08EF
+* type B: pseudo ops that may have a label
+HandleDataPseudo    leau      <DataOpTable,pc ; point at the type B jump table
+                    bra       JumpToPseudo    ; jump through it
 
-* Type $C
-L08E1               ldb       <u002B
-                    bitb      #$08
-                    beq       L08EC
-                    ldb       #25                 'label not allowed' error
-                    lbsr      L02FA               Print error out
-L08EC               leau      <L0912,pc           Point to table
-L08EF               lbsr      L1164               Hunt down next field in source string
-                    ldb       <u0062
-                    lslb                          2 byte entries
-                    ldd       b,u
-                    jmp       d,u
+* type C: pseudo ops that may not have a label
+HandleNoLabelOp     ldb       <printflags     ; get the print flags
+                    bitb      #Label          ; does this line have a label
+                    beq       UseNoLabelTable ; branch if not
+                    ldb       #25             ; error 25 is label not allowed
+                    lbsr      ReportError     ; report it and carry on
+UseNoLabelTable     leau      <DirectiveTable,pc ; point at the type C jump table
+JumpToPseudo        lbsr      FindNextField   ; find the operand field
+                    ldb       <opcode         ; get the number of the pseudo op
+                    lslb                      ; two bytes for each entry
+                    ldd       b,u             ; get the offset of its routine from the table
+                    jmp       d,u             ; jump to the routine
 
-* Type $D
-L08F9               leau      <L0924,pc           Point to table
-                    bra       L08EF
+* type D: conditionals (IFEQ and so on)
+HandleIfPseudo      leau      <ConditionalTable,pc ; point at the type D jump table
+                    bra       JumpToPseudo    ; jump through it
 
-* 2 byte jump table (type B)
-L08FE               fdb       L0BA6-L08FE         RMB
-                    fdb       L0C47-L08FE         FCC
-                    fdb       L0CBF-L08FE         FDB
-                    fdb       L0C6B-L08FE         FCS
-                    fdb       L0CAD-L08FE         FCB
-                    fdb       L0C27-L08FE         EQU
-                    fdb       L0D60-L08FE         MOD
-                    fdb       L0D40-L08FE         EMOD
-                    fdb       L0C2B-L08FE         SET
-                    fdb       L0D51-L08FE         OS9
+* jump table for type B, the pseudo ops that make data or set values
+DataOpTable         fdb       HandleRMB-DataOpTable ; RMB reserves memory
+                    fdb       HandleFCC-DataOpTable ; FCC forms a character string
+                    fdb       HandleFDB-DataOpTable ; FDB forms double byte constants
+                    fdb       HandleFCS-DataOpTable ; FCS forms a string with the high bit set on its last character
+                    fdb       HandleFCB-DataOpTable ; FCB forms byte constants
+                    fdb       HandleEQU-DataOpTable ; EQU gives a symbol a fixed value
+                    fdb       HandleMOD-DataOpTable ; MOD starts a module
+                    fdb       HandleEMOD-DataOpTable ; EMOD ends a module
+                    fdb       HandleSET-DataOpTable ; SET gives a symbol a value that can change
+                    fdb       HandleOS9-DataOpTable ; OS9 makes a system call
 
-* Another 2 byte jump table (type C)
-L0912               fdb       L0DB9-L0912         ORG
-                    fdb       L0DC1-L0912         END
-                    fdb       L0DD4-L0912         NAM
-                    fdb       L0E2C-L0912         OPT
-                    fdb       L0DFD-L0912         TTL
-                    fdb       L0E03-L0912         PAG
-                    fdb       L0E09-L0912         SPC
-                    fdb       L0EB3-L0912         SETDP
-                    fdb       L0EC4-L0912         USE
+* jump table for type C, the pseudo ops that take no label
+DirectiveTable      fdb       HandleOrg-DirectiveTable ; ORG sets the address
+                    fdb       HandleEnd-DirectiveTable ; END ends the source
+                    fdb       HandleNam-DirectiveTable ; NAM sets the program name
+                    fdb       HandleOpt-DirectiveTable ; OPT sets the assembler options
+                    fdb       HandleTtl-DirectiveTable ; TTL sets the title
+                    fdb       HandlePag-DirectiveTable ; PAG starts a new page
+                    fdb       HandleSpc-DirectiveTable ; SPC leaves blank lines
+                    fdb       HandleSetdp-DirectiveTable ; SETDP sets the direct page
+                    fdb       HandleUse-DirectiveTable ; USE includes another source file
 
-* Another 2 byte jump table (type D)
-L0924               fdb       L0EE3-L0924         IFEQ
-                    fdb       L0EE8-L0924         IFNE
-                    fdb       L0EED-L0924         IFLT
-                    fdb       L0EF2-L0924         IFLE
-                    fdb       L0EF7-L0924         IFGE
-                    fdb       L0EFC-L0924         IFGT
-                    fdb       L0F01-L0924         IFP1
-                    IFNE      NEWDEF
-                    fdb       Lidef-L0924         IFDEF
-                    fdb       Lndef-L0924         IFNDF
-                    ENDC      NEWDEF
+* jump table for type D, the conditionals
+ConditionalTable    fdb       HandleIfeq-ConditionalTable ; IFEQ tests for zero
+                    fdb       HandleIfne-ConditionalTable ; IFNE tests for not zero
+                    fdb       HandleIflt-ConditionalTable ; IFLT tests for less than zero
+                    fdb       HandleIfle-ConditionalTable ; IFLE tests for zero or less
+                    fdb       HandleIfge-ConditionalTable ; IFGE tests for zero or more
+                    fdb       HandleIfgt-ConditionalTable ; IFGT tests for more than zero
+                    fdb       HandleIfp1-ConditionalTable ; IFP1 tests for the first pass
+                    IFNE      NEWDEF          ; include the symbol conditionals if wanted
+                    fdb       Lidef-ConditionalTable ; IFDEF tests for a defined symbol
+                    fdb       Lndef-ConditionalTable ; IFNDF tests for an undefined symbol
+                    ENDC                      ; NEWDEF
 
-* Long Relative address calculation for LBRA/LBSR, etc
-L0951               lbsr      L12F1
-                    subd      <u0040              Subtract current code address (*)
-                    subb      <u0046              Subtract # bytes in current instruction
-                    sbca      #$00                16 bit subtract
-                    std       <u0063              Save 16 bit branch offset in assembled instruction buffer
-                    cmpd      #127                If positive branch, within 8 bit range?
-                    bgt       L096A               No, return
-                    cmpd      #-128               If negative branch, within 8 bit range?
-                    blt       L096A               No, return
-                    inc       <u004F              warning flag: we could use short rel here
-L096A               rts
+* work out the offset for LBRA, LBSR and the other long branches
+CalcLongOffset      lbsr      ParseWordOperand ; work out the address to branch to
+                    subd      <codeaddress    ; make it relative to the current code address
+                    subb      <instrsize      ; and then to the end of this instruction
+                    sbca      #$00            ; carry the borrow into the high byte
+                    std       <postbyte       ; save it as the branch offset
+                    cmpd      #127            ; is it too far forward for a short branch
+                    bgt       LongOffsetDone  ; branch if so
+                    cmpd      #-128           ; is it too far back for a short branch
+                    blt       LongOffsetDone  ; branch if so
+                    inc       <linewarnings   ; warn that a short branch would do
+LongOffsetDone      rts                       ; return to the caller
 
-* type 8 (Stack push/pull)
-L0884               ldb       #$02                Force # bytes for instruction to 2
-                    stb       <u0046
-                    lbsr      L1164               Parse to next field
-L088B               bsr       L096B               Get register mask
-                    lbcs      L0852               Illegal one, exit with 'register name' error
-                    ora       <u0063              Mask in bit for new reg into byte after opcode
-                    sta       <u0063
-                    lda       ,x+                 Get next char from source
-                    cmpa      #',                 Comma?
-                    beq       L088B               Yes, more register masks to get
-                    leax      -1,x                Bump src code ptr back 1 & return
-                    rts
+* type 8: push and pull registers on a stack
+HandlePushPull      ldb       #$02            ; these instructions are always two bytes
+                    stb       <instrsize      ; save that as the instruction size
+                    lbsr      FindNextField   ; find the first register name
+StackRegLoop        bsr       FindRegister    ; get the mask bit for this register
+                    lbcs      RegisterNameErr ; branch if it is not a register name
+                    ora       <postbyte       ; add it to the registers already named
+                    sta       <postbyte       ; save it as the postbyte
+                    lda       ,x+             ; get the character after the name
+                    cmpa      #',             ; does another register follow
+                    beq       StackRegLoop    ; branch if so
+                    leax      -1,x            ; go back to the character that ended the list
+                    rts                       ; return to the caller
 
 
-* Entry: X=ptr to start of reg name from source
-* Exit:  A=Bit mask for PSH/PUL
-*        B=Bit mask for EXG/TFR
-L096B               leay      <L09A2,pc           Point to register names
-                    ldb       #16                 # of register names to check
-* Alternate entry for BAND regname search
-L0971               pshs      x                   Save start of current register we are checking
-L0973               lda       ,y                  Get byte from reg. name
-                    beq       L098F               If NUL (empty entry), skip this entry
-                    cmpa      ,x+                 Compare with source
-                    beq       L0981               Equal, skip ahead
-                    eora      #$20                Toggle lowercase (also fixes 0 register bug)
-                    cmpa      -1,x                Compare with source
-                    bne       L098F               Not equal, skip ahead
-* Found reg name we want
-L0981               lda       1,y                 Get 2nd char of reg name
-                    beq       L099A               NUL, only 1 char, so we match
-                    cmpa      ,x+                 2nd char match too?
-                    beq       L099A               Yes, found reg
-                    adda      #$20                Convert to lowercase
-                    cmpa      -1,x                Does that match?
-                    beq       L099A               Yes, found it
-* Not the register name we want, try next one
-L098F               ldx       ,s                  Get ptr to start of current register
-                    leay      3,y                 Bump to next one
-                    decb                          Dec # registers left to check counter
-                    bne       L0973               Keep doing till done
-                    orcc      #$01                Set carry flag (illegal register name)
-                    puls      pc,x                Restore X & return
+* entry: X=start of the register name in the source
+* exit:  A=mask bit for a push or pull
+*        B=register number for EXG and TFR
+FindRegister        leay      <RegisterTable,pc ; point at the register names
+                    ldb       #16             ; there are 16 names to try
+* the BAND group enters here with its own table in Y and entry count in B
+FindRegInTable      pshs      x               ; save the start of the name in the source
+RegNameLoop         lda       ,y              ; get the first character of this table name
+                    beq       NextRegName     ; branch if this entry is empty
+                    cmpa      ,x+             ; does the source character match
+                    beq       RegCharMatches  ; branch if so
+                    eora      #$20            ; change the case of the table character
+                    cmpa      -1,x            ; does it match now
+                    bne       NextRegName     ; branch if not
+* the first character matches, so try the second
+RegCharMatches      lda       1,y             ; get the second character of the table name
+                    beq       FoundRegister   ; branch if the name has only one
+                    cmpa      ,x+             ; does the second source character match
+                    beq       FoundRegister   ; branch if so
+                    adda      #$20            ; make the table character lowercase
+                    cmpa      -1,x            ; does it match now
+                    beq       FoundRegister   ; branch if so
+* this is not the register we want, so try the next one
+NextRegName         ldx       ,s              ; go back to the start of the name in the source
+                    leay      3,y             ; move to the next table entry
+                    decb                      ; count this entry as tried
+                    bne       RegNameLoop     ; loop until every name has been tried
+                    orcc      #Carry          ; flag that it is not a register name
+                    puls      pc,x            ; restore the source pointer and return
 
-* Found register name we wanted
-L099A               decb                          Adjust B (EXG/TFR mask)
-                    leas      2,s                 Eat X off the stack
-                    lda       2,y                 Get PSH/PUL bit mask
-                    andcc     #$FE                No error & return
-                    rts
+* found the register name we wanted
+FoundRegister       decb                      ; turn the count left into the register number
+                    leas      2,s             ; drop the saved source pointer
+                    lda       2,y             ; get the mask bit for a push or pull
+                    andcc     #^Carry         ; flag that the name was found
+                    rts                       ; return to the caller
 
-* Stack table: 2 bytes for reg. name, 1 byte for bit mask for PSH/PUL
-* Positions (done in reverse from highest to lowest) indicates the bit
-* mask for register to register operations (ex. TFR)
-L09A2               fcb       'F,00,$00           %1111 F
-                    fcb       'E,00,$00           %1110 E
-                    fcb       00,00,$00           %1101 (2nd zero register won't be used)
-                    fcb       '0,00,$00           %1100 Zero register
-                    fcb       'D,'P,$08           %1011 DP
-                    fcb       'C,'C,$01           %1010 CC
-                    fcb       'B,00,$04           %1001 B
-                    fcb       'A,00,$02           %1000 A
-                    fcb       'V,00,$00           %0111 V
-                    fcb       'W,00,$00           %0110 W
-                    fcb       'P,'C,$80           %0101 PC
-                    fcb       'S,00,$40           %0100 S
-                    fcb       'U,00,$40           %0011 U
-                    fcb       'Y,00,$20           %0010 Y
-                    fcb       'X,00,$10           %0001 X
-                    fcb       'D,00,$06           %0000 D (A & B combined)
+* register table: 2 bytes for the name, then 1 byte for its push or pull mask
+* the entries run from register 15 down to 0, so the position of each one
+* gives the number used by register to register operations such as TFR
+RegisterTable       fcb       'F,00,$00       ; F is register 15 and cannot be stacked
+                    fcb       'E,00,$00       ; E is register 14 and cannot be stacked
+                    fcb       00,00,$00       ; register 13 is a second zero register with no name
+                    fcb       '0,00,$00       ; the zero register is register 12
+                    fcb       'D,'P,$08       ; DP is register 11
+                    fcb       'C,'C,$01       ; CC is register 10
+                    fcb       'B,00,$04       ; B is register 9
+                    fcb       'A,00,$02       ; A is register 8
+                    fcb       'V,00,$00       ; V is register 7 and cannot be stacked here
+                    fcb       'W,00,$00       ; W is register 6 and cannot be stacked here
+                    fcb       'P,'C,$80       ; PC is register 5
+                    fcb       'S,00,$40       ; S is register 4 and shares its mask bit with U
+                    fcb       'U,00,$40       ; U is register 3
+                    fcb       'Y,00,$20       ; Y is register 2
+                    fcb       'X,00,$10       ; X is register 1
+                    fcb       'D,00,$06       ; D is register 0 and stacks both A and B
 
-* Generic memory mode addressing handler: Indexed, Extended, Direct Page
-L09C6               lbsr      L1164               Parse for next field in source
-                    bsr       L0A14               Check for '<' (DP) & '>' (Extended) modes
-                    cmpa      #'[                 Next char indicate indirect mode?
-                    bne       L09D7               No, try next
-                    inc       <u004D              Set flag for indirect mode
-                    leax      1,x                 Bump src code ptr up by 1
-                    lda       ,x                  Get next byte
-                    bsr       L0A14               Check for '<' or '>' & set flag
-L09D7               cmpa      #',                 Comma?
-                    lbeq      L0A64               Yes, skip ahead for ,R/,R auto inc/dec
-* comma is not first char
-                    ldb       1,x                 No, get next char into B
-                    cmpb      #',                 Is it a comma? (ie 1st was register name?)
-                    bne       L09F1               No, try label/number routine ???
-                    anda      #$DF                Force to uppercase
-                    cmpa      #'A                 Is it an A?
-                    beq       L0A27               Yes, go process
-                    cmpa      #'B                 Is it a B?
-                    beq       L0A2B               Yes, go process
-                    cmpa      #'D                 Is it a D?
-                    beq       L0A2F               Yes, go process
-                    cmpa      #'E                 Is it an E?
-                    beq       MaskE
-                    cmpa      #'F                 Is it an F?
-                    beq       MaskF
-                    cmpa      #'W                 Is it a W?
-                    beq       MaskW
-* Not a R0,xx... try for numeric or label
-L09F1               lbsr      L12F1               Parse for numeric (returns 16 bit # in D)
-                    bcc       L09F8               Found one, preserve it
-                    clra                          Otherwise, default to 0
-                    clrb
-L09F8               std       <u004A              Save 16 bit address
-                    lda       ,x                  Get char from src code
-                    cmpa      #',                 Comma?
-                    lbeq      L0B18               Yes, skip way ahead
-                    ldb       <u004D              Get indirect mode flag
-                    bne       L0A35               If on, skip ahead
-                    ldb       <u004C              Get Extended/DP/Indexed mode flag
-                    bmi       L0A35               If Extended, go do it
-                    bne       L0A53               If Direct Page, go somewhere else
-                    lda       <u004A
-                    cmpa      <u003F              Same as current SetDP value?
-                    beq       L0A53               Yes, go handle as DP addressing
-                    bra       L0A35               No, go handle as Extended addressing
+* memory operands: indexed, extended and direct page addressing
+ParseMemOperand     lbsr      FindNextField   ; find the start of the operand
+                    bsr       CheckSizePrefix ; check for a forced address size
+                    cmpa      #'[             ; is this indirect addressing
+                    bne       CheckZeroOffset ; branch if not
+                    inc       <indirect       ; flag indirect addressing
+                    leax      1,x             ; skip the opening bracket
+                    lda       ,x              ; get the character after it
+                    bsr       CheckSizePrefix ; check for a forced address size inside the brackets
+CheckZeroOffset     cmpa      #',             ; is it an index register with no offset
+                    lbeq      NoOffsetIndex   ; branch if so
+* the first character is not a comma
+                    ldb       1,x             ; get the second character
+                    cmpb      #',             ; was the first one a name by itself
+                    bne       ParseOffset     ; branch if not
+                    anda      #$DF            ; make the name uppercase
+                    cmpa      #'A             ; is the offset in A
+                    beq       MaskA           ; branch if so
+                    cmpa      #'B             ; is the offset in B
+                    beq       MaskB           ; branch if so
+                    cmpa      #'D             ; is the offset in D
+                    beq       MaskD           ; branch if so
+                    cmpa      #'E             ; is the offset in E
+                    beq       MaskE           ; branch if so
+                    cmpa      #'F             ; is the offset in F
+                    beq       MaskF           ; branch if so
+                    cmpa      #'W             ; is the offset in W
+                    beq       MaskW           ; branch if so
+* not an accumulator offset, so try for a number or a label
+ParseOffset         lbsr      ParseWordOperand ; work out the address or offset
+                    bcc       SaveOffset      ; branch if it is good
+                    clra                      ; use zero in place of a bad expression
+                    clrb                      ; clear the low byte too
+SaveOffset          std       <numhigh        ; save the address or offset
+                    lda       ,x              ; get the character after the expression
+                    cmpa      #',             ; does an index register follow
+                    lbeq      OffsetIndexed   ; branch if so
+                    ldb       <indirect       ; is this indirect addressing
+                    bne       UseExtended     ; branch if so as it needs a full address
+                    ldb       <addrsize       ; was the address size forced
+                    bmi       UseExtended     ; branch if extended was asked for
+                    bne       UseDirectPage   ; branch if direct page was asked for
+                    lda       <numhigh        ; get the page of the address
+                    cmpa      <setdpvalue     ; is it the current direct page
+                    beq       UseDirectPage   ; branch if so to save a byte
+                    bra       UseExtended     ; use extended addressing for any other page
 
-* Check for '>' or '<' (Extended or Direct Page addressing)
-* Set flag @ <u004C to $FF for >, $01 for <
-* Entry: A=char to check from source
-L0A14               ldb       #$FF                16 bit addressing flag
-                    cmpa      #'>                 16 bit addressing?
-                    beq       L0A20               Yes, set flag
-                    cmpa      #'<                 8 bit addressing?
-                    bne       L0A26               No, return
-                    ldb       #$01                8 bit addressing flag
-L0A20               stb       <u004C              Save bit size addressing flag
-                    leax      1,x                 Bump source ptr
-                    lda       ,x                  Get next char & return
-L0A26               rts
+* check for > or <, which force extended or direct page addressing
+* sets addrsize to $FF for > and to $01 for <
+* entry: A=character to check from the source
+CheckSizePrefix     ldb       #$FF            ; assume a 16 bit address
+                    cmpa      #'>             ; is 16 bit addressing asked for
+                    beq       SetAddrSize     ; branch if so
+                    cmpa      #'<             ; is 8 bit addressing asked for
+                    bne       SizePrefixDone  ; branch if not
+                    ldb       #$01            ; flag an 8 bit address
+SetAddrSize         stb       <addrsize       ; save the address size
+                    leax      1,x             ; skip the size character
+                    lda       ,x              ; get the character after it
+SizePrefixDone      rts                       ; return to the caller
 
-* A,R comes here
-L0A27               ldb       #%10000110
-                    bra       L0A31
+* an offset in A comes here
+MaskA               ldb       #%10000110      ; postbyte for an offset in A
+                    bra       SkipAccumulator ; go and get the index register
 
-* B,R comes here
-L0A2B               ldb       #%10000101
-                    bra       L0A31
+* an offset in B comes here
+MaskB               ldb       #%10000101      ; postbyte for an offset in B
+                    bra       SkipAccumulator ; go and get the index register
 
-* D,R comes here
-L0A2F               ldb       #%10001011
-                    bra       L0A31
+* an offset in D comes here
+MaskD               ldb       #%10001011      ; postbyte for an offset in D
+                    bra       SkipAccumulator ; go and get the index register
 
-* E,R comes here
-MaskE               ldb       #%10000111
-                    bra       L0A31
+* an offset in E comes here
+MaskE               ldb       #%10000111      ; postbyte for an offset in E
+                    bra       SkipAccumulator ; go and get the index register
 
-* F,R comes here
-MaskF               ldb       #%10001010
-                    bra       L0A31
+* an offset in F comes here
+MaskF               ldb       #%10001010      ; postbyte for an offset in F
+                    bra       SkipAccumulator ; go and get the index register
 
-* W,R comes here
-MaskW               ldb       #%10001110
-L0A31               leax      1,x                 Bump src ptr up by 1
-                    bra       L0A97               Skip ahead
+* an offset in W comes here
+MaskW               ldb       #%10001110      ; postbyte for an offset in W
+SkipAccumulator     leax      1,x             ; skip the accumulator name
+                    bra       GetIndexBase    ; go and get the index register
 
-* Extended Indirect indexed or Extended modes go here
-L0A35               ldd       <u004A              Get 16 bit address
-                    inc       <u0046              Add 2 to # bytes for instruction
-                    inc       <u0046
-                    inc       <u004F              warning flag: extended addressing mode
-                    tst       <u004D              Indirect mode on?
-                    bne       L0A4A               Yes, Need to add $9F postbyte first
-                    std       <u0063              Save extended address
-* 6309 - OIM #%00110000,<u0062 (I don't think B needs preserved on exit)
-                    IFNE      H6309
-                    oim       #%00110000,<u0062   Mask in bit flags for extended mode & return
+* extended and extended indirect addressing
+UseExtended         ldd       <numhigh        ; get the full address
+                    inc       <instrsize      ; count the high byte of the address
+                    inc       <instrsize      ; count the low byte too
+                    inc       <linewarnings   ; warn that extended addressing is used
+                    tst       <indirect       ; is this indirect addressing
+                    bne       ExtendedIndirect ; branch if so as it needs a postbyte
+                    std       <postbyte       ; save the address after the opcode
+* the 6309 oim leaves B alone, and no caller needs the opcode in B
+                    IFNE      H6309           ; use the shorter 6309 instruction if possible
+                    oim       #%00110000,<opcode ; change the opcode to its extended form
                     ELSE
-                    ldb       #%00110000          Mask in bit flags for extended mode & return
-                    orb       <u0062
-                    stb       <u0062
+                    ldb       #%00110000      ; opcode bits for extended addressing
+                    orb       <opcode         ; add them to the opcode
+                    stb       <opcode         ; save the extended opcode
                     ENDC
-                    rts
+                    rts                       ; return to the caller
 
-* Extended indirect (ex. JMP [<$2000])
-L0A4A               std       <u0064              Store 16 bit address after post-byte
-                    ldb       #%10011111          Append $9f post-byte for Extended Indirect
-                    stb       <u0063
-                    lbra      L0AEA
+* extended indirect, for example JMP [$2000]
+ExtendedIndirect    std       <operandbytes   ; save the address after the postbyte
+                    ldb       #%10011111      ; postbyte for extended indirect
+                    stb       <postbyte       ; save the postbyte
+                    lbra      FinishIndexed   ; finish it as an indexed instruction
 
-* Direct page mode
-L0A53               inc       <u0046              Add 1 to # bytes this instruction
-                    ldb       #$01                Set direct mode flag
-                    stb       <u004C              (used by Type F BAND ops)
-                    ldb       <u004B              Get 8 bit # (LSB of D from L12F1)
-                    stb       <u0063              Save it as DP address
-                    ldb       <u0062              get opcode
-                    bitb      #%11110000          Is it a $0-$F Direct page command?
-                    beq       L0A63               Yes, opcode is fine
-                    orb       #%00010000          No, force DP mode bit on in opcode
-                    stb       <u0062
-L0A63               rts
+* direct page addressing
+UseDirectPage       inc       <instrsize      ; count the address byte
+                    ldb       #$01            ; flag a direct page address
+                    stb       <addrsize       ; save that for the 6309 bit instructions
+                    ldb       <numlow         ; get the low byte of the address
+                    stb       <postbyte       ; save it after the opcode
+                    ldb       <opcode         ; get the opcode
+                    bitb      #%11110000      ; is it already in direct page form
+                    beq       DirectPageDone  ; branch if so
+                    orb       #%00010000      ; change the opcode to its direct page form
+                    stb       <opcode         ; save the new opcode
+DirectPageDone      rts                       ; return to the caller
 
-* Comes here if first char is ',' (after parsing '[' if needed)
-L0A64               leax      1,x                 Bump source ptr up by 1
-                    clra                          Clear 16 bit offset address (3 cyc faster/6809,4 cyc faster/6309)
-                    clrb
-                    std       <u004A
-                    ldd       ,x                  Get 2 chars from source
-                    cmpd      #$2D2D              '--' ?
-                    beq       L0A8D               Yes, go merge mask for --
-                    cmpa      #'-                 '-' ?
-                    beq       L0A93               Yes, go merge mask for -
-                    bsr       L0AC7               Otherwise, Go find base index register (X,Y,U,S)
-                    lbcs      L0B68               Couldn't find one, check for 'PC' offset
-* Found base register
-                    stb       <u0063              Save base register bit mask in postbyte
-                    ldd       ,x                  Get next 2 chars from src (after base reg. name)
-                    cmpd      #$2B2B              '++' ?
-                    beq       L0AAB               Yes, go process
-                    cmpa      #'+                 '+' ?
-                    beq       L0AB1               Yes, go process
-                    lbra      L0B22
+* comes here if the first character is a comma, after any opening bracket
+NoOffsetIndex       leax      1,x             ; skip the comma
+                    clra                      ; there is no offset
+                    clrb                      ; clear the low byte too
+                    std       <numhigh        ; save the zero offset
+                    ldd       ,x              ; get the next two characters
+                    cmpd      #'-*256+'-      ; is this a decrement by two
+                    beq       PreDecByTwo     ; branch if so
+                    cmpa      #'-             ; is this a decrement by one
+                    beq       PreDecByOne     ; branch if so
+                    bsr       FindIndexReg    ; find the index register
+                    lbcs      CheckPCOrW      ; branch if it is not one of X Y U or S
+* found the index register
+                    stb       <postbyte       ; save the register bits in the postbyte
+                    ldd       ,x              ; get the two characters after the register
+                    cmpd      #'+*256+'+      ; is this an increment by two
+                    beq       PostIncByTwo    ; branch if so
+                    cmpa      #'+             ; is this an increment by one
+                    beq       PostIncByOne    ; branch if so
+                    lbra      PickOffsetSize  ; treat it as an indexed address with a zero offset
 
-* Mask for double dec. mode
-L0A8D               leax      1,x                 Bump src ptr up by 1
-                    ldb       #%10000011          Mask for -- mode
-                    bra       L0A97               Merge into post byte
+* decrement by two
+PreDecByTwo         leax      1,x             ; skip the first minus sign
+                    ldb       #%10000011      ; postbyte for a decrement by two
+                    bra       GetIndexBase    ; go and get the index register
 
-* Mask for single dec. mode
-L0A93               bsr       L0ABD               Make sure we aren't indirect-it's illegal
-                    ldb       #%10000010          Mask for - mode
-L0A97               stb       <u0063              Save mask in postbyte
-                    leax      1,x                 Bump src ptr up 1 byte
-                    bsr       L0AC7               Go get base register (X,Y,U,S)
-                    bcc       L0AA5               Found it, merge in base register mask
+* decrement by one
+PreDecByOne         bsr       RejectIndirect  ; report an error if this is indirect
+                    ldb       #%10000010      ; postbyte for a decrement by one
+GetIndexBase        stb       <postbyte       ; save the mode in the postbyte
+                    leax      1,x             ; skip the comma or minus sign
+                    bsr       FindIndexReg    ; find the index register
+                    bcc       MergeIndexBase  ; branch if it was found
 *
-* W CHECK SHOULD GO HERE (but --/-/ or A/B/D/E/F/W,R all come here)
-*
-                    lda       ,x                  Get base reg name again
-                    anda      #$5F                Force to upper case
-                    cmpa      #'W                 Is it a W?
-                    bne       Noway               No, completely illegal
-                    ldb       <u0063              Get current post byte mask
-                    cmpb      #%10000011          Is it a '--'?
-                    bne       Noway               No, that is the only legal '-' type for W
-                    leax      1,x                 Bump ptr past 'W'
-                    tst       <u004D              Indirect?
-                    beq       NormWMn             No, use normal ,--W mask
-                    ldb       #%11100000          Bit mask for [,--W] except for Indirect bit
-                    stb       <u0063              Save in post byte
-                    bra       L0AEA               Finish processing
+* check for W, which is only allowed with a decrement by two. The other
+* decrement and the accumulator offsets come here too, and are errors.
+                    lda       ,x              ; get the register name again
+                    anda      #$5F            ; make it uppercase
+                    cmpa      #'W             ; is it W
+                    bne       Noway           ; branch if not
+                    ldb       <postbyte       ; get the mode from the postbyte
+                    cmpb      #%10000011      ; is it a decrement by two
+                    bne       Noway           ; branch if not as W allows nothing else here
+                    leax      1,x             ; skip the register name
+                    tst       <indirect       ; is this indirect addressing
+                    beq       NormWMn         ; branch if not
+                    ldb       #%11100000      ; postbyte for W decrement without its indirect bit
+                    stb       <postbyte       ; save the postbyte
+                    bra       FinishIndexed   ; go and finish the instruction
 
-NormWMn             ldb       #%11101111          Bit mask for ,--W
-                    stb       <u0063              Save in post byte
-                    bra       L0AEA               Finish processing
+NormWMn             ldb       #%11101111      ; postbyte for a decrement of W
+                    stb       <postbyte       ; save the postbyte
+                    bra       FinishIndexed   ; go and finish the instruction
 
-Noway               orcc      #$01                Set error flag
-*++ end of W check
-L0A9F               ldb       #19                 illegal 'index reg' error
-                    lbsr      L02FA
-                    clrb                          So clear postbyte to 0
-L0AA5               orb       <u0063              Merge in mask into postbyte
-                    stb       <u0063
-                    bra       L0AEA
+Noway               orcc      #Carry          ; flag an error
+* end of the check for W
+IndexRegErr         ldb       #19             ; the index register error message
+                    lbsr      ReportError     ; report the error
+                    clrb                      ; add no register bits to the postbyte
+MergeIndexBase      orb       <postbyte       ; add the mode to the register bits
+                    stb       <postbyte       ; save the postbyte
+                    bra       FinishIndexed   ; go and finish the instruction
 
-* Mask for double inc. mode
-L0AAB               ldb       #%10000001          Mask for ++ mode
-                    leax      1,x                 Bump up src ptr by 1
-                    bra       L0AB5               Merge into postbyte
+* increment by two
+PostIncByTwo        ldb       #%10000001      ; postbyte bits for an increment by two
+                    leax      1,x             ; skip the first plus sign
+                    bra       MergePostInc    ; go and add them to the postbyte
 
-* Mask for single inc. mode
-L0AB1               bsr       L0ABD               Make sure we aren't indirect-it's illegal
-                    ldb       #%10000000          Mask for + mode
-L0AB5               leax      1,x                 Bump up src ptr by 1
-                    orb       <u0063              Merge in auto inc. modes
-                    stb       <u0063
-                    bra       L0AEA
+* increment by one
+PostIncByOne        bsr       RejectIndirect  ; report an error if this is indirect
+                    ldb       #%10000000      ; postbyte bits for an increment by one
+MergePostInc        leax      1,x             ; skip the last plus sign
+                    orb       <postbyte       ; add the mode to the register bits
+                    stb       <postbyte       ; save the postbyte
+                    bra       FinishIndexed   ; go and finish the instruction
 
-* Check ,-R or ,R+: illegal if INDIRECT mode
-L0ABD               tst       <u004D              Check indirect mode flag
-                    beq       L0B17               Normal, exit
-                    ldb       #12                 Indirect ,-R is illegal, 'address mode' error
-                    lbra      L02FA               Report error & return from there
+* an increment or decrement by one is illegal with indirect addressing
+RejectIndirect      tst       <indirect       ; is this indirect addressing
+                    beq       IndexedReturn   ; branch if not as the mode is allowed
+                    ldb       #12             ; the address mode error message
+                    lbra      ReportError     ; report the error and return from there
 
-* Exit: B=bit mask for proper index register (X,Y,U,S)
-*       carry set=not legal register
-L0AC7               lda       ,x+                 Get next char from source
-                    anda      #$5F                Force to uppercase
-                    clrb                          X register mask
-                    cmpa      #'X                 X register?
-                    beq       L0AE2               Yes, acceptable
-                    ldb       #%00100000          Y register mask
-                    cmpa      #'Y                 Y register
-                    beq       L0AE2
-                    lslb                          U register mask (%01000000) slightly smaller/faster than ldb #
-                    cmpa      #'U                 U register?
-                    beq       L0AE2
-                    ldb       #%01100000          S register mask
-                    cmpa      #'S                 S register?
-                    bne       L0AE5               No, not a 'x,R' or 'R+/++' situation
-L0AE2               andcc     #$FE                No error & return
-                    rts
+* exit: B=postbyte bits for the index register (X, Y, U or S)
+*       carry set if it is not one of those
+FindIndexReg        lda       ,x+             ; get the register name
+                    anda      #$5F            ; make it uppercase
+                    clrb                      ; the register bits for X are zero
+                    cmpa      #'X             ; is it X
+                    beq       GotIndexReg     ; branch if so
+                    ldb       #%00100000      ; register bits for Y
+                    cmpa      #'Y             ; is it Y
+                    beq       GotIndexReg     ; branch if so
+                    lslb                      ; shift them into the register bits for U
+                    cmpa      #'U             ; is it U
+                    beq       GotIndexReg     ; branch if so
+                    ldb       #%01100000      ; register bits for S
+                    cmpa      #'S             ; is it S
+                    bne       NotIndexReg     ; branch if not
+GotIndexReg         andcc     #^Carry         ; flag that the register was found
+                    rts                       ; return to the caller
 
-L0AE5               leax      -1,x                Bump source ptr back
-                    orcc      #$01                Set carry (couldn't find index register) & return
-L0B17               rts
+NotIndexReg         leax      -1,x            ; go back to the unknown name
+                    orcc      #Carry          ; flag that it is not an index register
+IndexedReturn       rts                       ; return to the caller
 
-* Part of indexed mode handler
-* This part sets the INDEXED mode bit in the opcode itself, and also sets
-* the INDIRECT bit in the postbyte. Both of these are compatible with the new
-* W modes (with W being the base register), so this routine does not have to
-* be changed.
-* NOTE: Can't using oim on 6309; needs to be in B afterwards
-L0AEA               ldb       #%00100000          Mask bit for indexed instruction opcodes
-                    orb       <u0062              Force instruction to indexed mode
-                    stb       <u0062
-                    inc       <u0046              Add 1 to size of instruction
-                    inc       <u004E              Flag that indexed mode calc is complete
-                    tst       <u004D              Indirect mode active?
-                    beq       L0B08               No, skip ahead
-* NOTE: Can't using oim on 6309; needs to be in B afterwards
-                    ldb       #%00010000          Indirect mode bit mask
-                    orb       <u0063              Mask into Postbyte
-                    stb       <u0063
-                    lda       ,x+                 Get next char from source
-                    cmpa      #']                 End of indirect mode?
-                    beq       L0B08               Yes, go check for end of line
-                    ldb       #20                 '] missing' error
-                    bra       L0B14
+* the last part of indexed addressing
+* this sets the indexed bit in the opcode itself, and the indirect bit in the
+* postbyte. Both of these are compatible with the 6309 modes that use W as the
+* index register, so this routine does not have to be changed for them.
+* an oim would do here on the 6309, as nothing needs the opcode in B afterwards
+FinishIndexed       ldb       #%00100000      ; opcode bit for indexed addressing
+                    orb       <opcode         ; add it to the opcode
+                    stb       <opcode         ; save the indexed opcode
+                    inc       <instrsize      ; count the postbyte
+                    inc       <indexdone      ; flag that the indexed address is done
+                    tst       <indirect       ; is this indirect addressing
+                    beq       CheckOperandEnd ; branch if not
+* an oim would do here too
+                    ldb       #%00010000      ; postbyte bit for indirect addressing
+                    orb       <postbyte       ; add it to the postbyte
+                    stb       <postbyte       ; save the postbyte
+                    lda       ,x+             ; get the next character
+                    cmpa      #']             ; is it the closing bracket
+                    beq       CheckOperandEnd ; branch if so
+                    ldb       #20             ; the missing bracket error message
+                    bra       ReportOperandErr ; go and report it
 
-L0B08               lda       ,x                  Get char from source
-                    cmpa      #C$SPAC             Space?
-                    beq       L0B17               Yes, exit
-                    cmpa      #C$CR               CR?
-                    beq       L0B17               Yes, exit
-L0B12               ldb       #12                 'address mode' error
-L0B14               lbra      L02FA               Report error & return
+CheckOperandEnd     lda       ,x              ; get the character after the operand
+                    cmpa      #C$SPAC         ; does a space end the operand
+                    beq       IndexedReturn   ; branch if so
+                    cmpa      #C$CR           ; does the line end here
+                    beq       IndexedReturn   ; branch if so
+IndexModeErr        ldb       #12             ; the address mode error message
+ReportOperandErr    lbra      ReportError     ; report the error and return from there
 
-L0B18               leax      1,x                 Bump src ptr up by 1
-                    bsr       L0AC7               Get index register mask into B
-                    bcs       L0B68               Wasn't X,Y,U,S; skip to checking special ones (PC,etc)
-                    orb       <u0063              Merge index register mask into assembled instruction
-                    stb       <u0063
-L0B22               ldd       <u004A              Get address/offset word
-                    tst       <u004C              Check if DP (8 bit), Extended (16 bit) or Other mode
-                    bmi       L0B5A               Extended/16 bit, skip ahead
-                    bne       L0B52               Direct page/8 bit, skip ahead
-* 6309 - TSTD
-                    IFNE      H6309
-                    tstd                          If offset 0?
+OffsetIndexed       leax      1,x             ; skip the comma
+                    bsr       FindIndexReg    ; find the index register
+                    bcs       CheckPCOrW      ; branch if not found to try PC and W
+                    orb       <postbyte       ; add the register bits to the postbyte
+                    stb       <postbyte       ; save the postbyte
+PickOffsetSize      ldd       <numhigh        ; get the offset
+                    tst       <addrsize       ; was the offset size forced
+                    bmi       SetWordOffset   ; branch if 16 bits were asked for
+                    bne       SetByteOffset   ; branch if 8 bits were asked for
+* the 6309 can test the offset without loading it again
+                    IFNE      H6309           ; use the shorter 6309 instruction if possible
+                    tstd                      ; is the offset zero
                     ELSE
-                    ldd       <u004A              Is offset 0?
+                    ldd       <numhigh        ; is the offset zero
                     ENDC
-                    bne       L0B32               <>0, skip ahead
-                    ldb       #$84                Force post byte to no offset (leaving register bits to 0 for now)
-                    bra       L0B62
+                    bne       TryFiveBitOffset ; branch if not
+                    ldb       #%10000100      ; postbyte bits for no offset
+                    bra       MergeIndexPostbyte ; go and add the register bits
 
-L0B32               tst       <u004D              Indirect mode?
-                    bne       L0B46               Yes, skip ahead
-                    cmpd      #15                 Within +15 range?
-                    bgt       L0B46               No, check next range
-                    cmpd      #-16                Within -16 range?
-                    blt       L0B46               No, check next range
-                    andb      #$1F                Mask for 5 bit signed offset
-                    bra       L0B62               Save byte into current assembled instruction
+TryFiveBitOffset    tst       <indirect       ; is this indirect addressing
+                    bne       TryByteOffset   ; branch if so as it has no 5 bit offset
+                    cmpd      #15             ; is it too big for 5 bits
+                    bgt       TryByteOffset   ; branch if so
+                    cmpd      #-16            ; is it too negative for 5 bits
+                    blt       TryByteOffset   ; branch if so
+                    andb      #%00011111      ; keep the 5 bits of the offset
+                    bra       MergeIndexPostbyte ; go and add the register bits
 
-L0B46               cmpd      #127                Within +127 range?
-                    bgt       L0B5A               No, used full 16 bit signed value
-                    cmpd      #-128               Within -128 range?
-                    blt       L0B5A               No, used full 16 bit signed value
-L0B52               stb       <u0064              8 bit offset, save offset into current assembled instruction
-                    inc       <u0046              Increase size of current instruction
-                    ldb       #$88                Bits for 8 bit signed offset for indexed
-                    bra       L0B62               Go merge with register bits we already figured out
+TryByteOffset       cmpd      #127            ; is the offset over 127
+                    bgt       SetWordOffset   ; use a 16 bit offset if so
+                    cmpd      #-128           ; is it under -128
+                    blt       SetWordOffset   ; use a 16 bit offset if so
+SetByteOffset       stb       <operandbytes   ; save the 8 bit offset after the postbyte
+                    inc       <instrsize      ; count the offset byte
+                    ldb       #$88            ; postbyte for an 8 bit offset
+                    bra       MergeIndexPostbyte ; merge it with the register bits
 
-L0B5A               std       <u0064              Save 16 bit signed offset into current assembled instruction
-                    inc       <u0046              Increase size of current instruction by 2
-                    inc       <u0046
-                    ldb       #$89                Bits for 16 bit signed offset for indexed
-L0B62               orb       <u0063              Merge with register bits we already figured out in current assembled instruction
-                    stb       <u0063
-                    bra       L0AEA               Finish processing indexed instruction (indirect, etc.)
+SetWordOffset       std       <operandbytes   ; save the 16 bit offset after the postbyte
+                    inc       <instrsize      ; count both bytes of the offset
+                    inc       <instrsize      ; this is the second
+                    ldb       #$89            ; postbyte for a 16 bit offset
+MergeIndexPostbyte  orb       <postbyte       ; merge in the index register bits
+                    stb       <postbyte       ; save the finished postbyte
+                    bra       FinishIndexed   ; finish the indexed instruction
 
-L0B68               ldd       ,x                  Get next 2 chars from source
-                    IFNE      H6309
-                    andd      #$5F5F              Force case
+CheckPCOrW          ldd       ,x              ; get the next two characters of the source
+                    IFNE      H6309           ; if building for the 6309
+                    andd      #$5F5F          ; force both to uppercase
                     ELSE
-                    anda      #$5F                Force case
-                    andb      #$5F
+                    anda      #$5F            ; force the first to uppercase
+                    andb      #$5F            ; force the second to uppercase
                     ENDC
-                    cmpd      #$5043              'PC' reg?
-                    beq       GotPC               Yes, do PC addressing
-                    cmpa      #'W                 Is it 'W'?
-                    lbne      L0A9F               No, return with 'illegal reg' error
-                    leax      1,x                 Bump ptr past 'W'
-                    ldd       <u004A              Get offset calculated (if any)
-                    beq       TryWplus            None, try W+
-                    std       <u0064              Save offset for mmmm,W
-                    inc       <u0046              Add 2 to opcode byte count
-                    inc       <u0046
-                    tst       <u004D              Indirect mode on?
-                    bne       DoInd2              Yes, do that mask
-                    ldb       #%10101111          mmmm,W
-                    bra       SaveMsk             Finish things up
+                    cmpd      #'P*256+'C      ; is the base register PC
+                    beq       GotPC           ; branch if so
+                    cmpa      #'W             ; is it W
+                    lbne      IndexRegErr     ; report a bad index register if not
+                    leax      1,x             ; step past the W
+                    ldd       <numhigh        ; get the offset
+                    beq       TryWplus        ; with no offset look for the other W modes
+                    std       <operandbytes   ; save the 16 bit offset after the postbyte
+                    inc       <instrsize      ; count both bytes of the offset
+                    inc       <instrsize      ; this is the second
+                    tst       <indirect       ; is this indirect
+                    bne       DoInd2          ; branch if so
+                    ldb       #%10101111      ; postbyte for an offset from W
+                    bra       SaveMsk         ; save it and finish
 
-DoInd2              ldb       #%10110000          [mmmm,W]
-                    bra       SaveMsk             Finish things up
+DoInd2              ldb       #%10110000      ; postbyte for an indirect offset from W
+                    bra       SaveMsk         ; save it and finish
 
-TryWplus            ldd       ,x                  Get next 2 bytes
-                    cmpd      #$2B2B              Is it '++'?
-                    beq       DoWplus             Yes, go do that
-                    cmpa      #'+                 Is it '+'?
-                    lbeq      L0B12               Yes, 'Address mode' error
-                    cmpa      #C$SPAC             Next char a space?
-                    beq       JustW               Yes, just ,W
-                    cmpa      #C$CR               CR?
-                    beq       JustW               Yes, just ,W
-                    cmpa      #']                 Close (for indirect)?
-                    lbne      L0B12               No, 'Address mode' error
-JustW               tst       <u004D              Indirect mode on?
-                    bne       DoInd               Yes, make appropriate mask
-                    ldb       #%10001111          Normal ,W mask
-SaveMsk             stb       <u0063              Save it
-                    lbra      L0AEA               Go finish things up
+TryWplus            ldd       ,x              ; get the two characters after the W
+                    cmpd      #'+*256+'+      ; is it a double increment
+                    beq       DoWplus         ; branch if so
+                    cmpa      #'+             ; is it a single increment
+                    lbeq      IndexModeErr    ; W cannot do that so report the address mode
+                    cmpa      #C$SPAC         ; does a space end the operand
+                    beq       JustW           ; branch if so for plain W
+                    cmpa      #C$CR           ; is it the end of the line
+                    beq       JustW           ; branch if so for plain W
+                    cmpa      #']             ; is it the end of an indirect address
+                    lbne      IndexModeErr    ; report the address mode if not
+JustW               tst       <indirect       ; is this indirect
+                    bne       DoInd           ; branch if so
+                    ldb       #%10001111      ; postbyte for plain W
+SaveMsk             stb       <postbyte       ; save the postbyte
+                    lbra      FinishIndexed   ; finish the indexed instruction
 
-DoInd               ldb       #%10010000          [,W] mask
-                    bra       SaveMsk             Finish it up
+DoInd               ldb       #%10010000      ; postbyte for indirect through W
+                    bra       SaveMsk         ; save it and finish
 
-DoWplus             leax      2,x                 Bump ptr past '++'
-                    tst       <u004D              Indirect mode on?
-                    bne       Indplus             Yes, go make mask
-                    ldb       #%11001111          ,W++
-                    bra       SaveMsk
+DoWplus             leax      2,x             ; step past the two plus signs
+                    tst       <indirect       ; is this indirect
+                    bne       Indplus         ; branch if so
+                    ldb       #%11001111      ; postbyte for W with a double increment
+                    bra       SaveMsk         ; save it and finish
 
-Indplus             ldb       #%11010000          [,W++]
-                    bra       SaveMsk
+Indplus             ldb       #%11010000      ; postbyte for indirect W with a double increment
+                    bra       SaveMsk         ; save it and finish
 
-* ,PC or ,PCR comes here
-GotPC               leax      2,x                 Bump source ptr past PC
-                    lda       ,x
-                    anda      #$5F
-                    cmpa      #'R                 'pcR'?
-                    bne       L0B82               No, skip ahead
-                    leax      1,x                 Yes, bump src ptr past PCR
-L0B82               inc       <u0046              Bump up # bytes in current instruction
-                    ldd       <u004A              Get 16 bit offset value
-                    subd      <u0040              Subtract current code address (*)
-                    subb      <u0046              Subtract # bytes in current instruction
-                    sbca      #$00
-                    subd      #$0001              Subtract 1 more (,PC always has extra byte; there is no 5 bit option)
-                    tst       <u004C              Check addressing mode flag
-                    bmi       L0B9B               Extended (16 bit offset) mode, skip ahead
-                    beq       L0B9B               Not DP/8 bit mode; treat as 16 bit anyways
-                    stb       <u0064              8 bit mode, save byte into current assembled instruction stream
-                    ldb       #$8C                Add these bits to first parm byte for instruction
-                    lbra      L0B62
+* indexed from PC or PCR, which mean the same thing here
+GotPC               leax      2,x             ; step past the PC
+                    lda       ,x              ; get the next character
+                    anda      #$5F            ; force it to uppercase
+                    cmpa      #'R             ; is it the R of PCR
+                    bne       CalcPCOffset    ; branch if not as PC alone means the same
+                    leax      1,x             ; step past the R
+CalcPCOffset        inc       <instrsize      ; count the first offset byte
+                    ldd       <numhigh        ; get the target address
+                    subd      <codeaddress    ; make it relative to the start of this line
+                    subb      <instrsize      ; allow for the bytes counted so far
+                    sbca      #$00            ; carry the borrow into the high byte
+                    subd      #$0001          ; allow for the postbyte which is not counted yet
+                    tst       <addrsize       ; was an offset size forced
+                    bmi       SetPCWordOffset ; branch if 16 bit was asked for
+                    beq       SetPCWordOffset ; use 16 bit too if nothing was asked for
+                    stb       <operandbytes   ; save the 8 bit offset without checking its range
+                    ldb       #$8C            ; postbyte for an 8 bit offset from PC
+                    lbra      MergeIndexPostbyte ; merge it and finish
 
-L0B9B               subd      #$0001              Subtract one from offset
-                    inc       <u0046              Bump # of bytes in current instruction up by 1
-                    std       <u0064              Save 16 bit offset into current assembled instruction
-                    ldb       #$8D                Add these bits to first parm byte for instruction
-                    lbra      L0B62
+SetPCWordOffset     subd      #$0001          ; allow for the second offset byte
+                    inc       <instrsize      ; count the second offset byte
+                    std       <operandbytes   ; save the 16 bit offset after the postbyte
+                    ldb       #$8D            ; postbyte for a 16 bit offset from PC
+                    lbra      MergeIndexPostbyte ; merge it and finish
 
 * RMB pseudo op
-L0BA6               bsr       L0BE4               Calc size of RMB into D
-                    pshs      d                   Save it
-                    addd      <u0026              Add to total data bytes allocated
-                    std       <u0026              Save updated total data bytes allocated
-                    bsr       L0BEF               Is label flag set in listing print control flags?
-                    beq       L0BB6               No, skip ahead
-                    lda       #$04
-                    bsr       L0BF7
-L0BB6               bsr       L0BD8
-                    bsr       L0BEF
-                    beq       L0BBE
-                    bsr       L0C0A
-L0BBE               addd      ,s++
-L0BC0               sta       <TmpNum
-                    lda       <u002B
-                    anda      #Label
-                    ora       #Operand+Command+PrintPC
-                    sta       <u002B
-                    lda       <TmpNum
-                    tst       <u005A
-                    beq       L0BD3
-                    std       <u0040
-                    rts
+HandleRMB           bsr       EvalOrZero      ; work out how many bytes to reserve
+                    pshs      d               ; save the size
+                    addd      <databytes      ; add it to the data bytes allocated
+                    std       <databytes      ; save the new total
+                    bsr       TestLabelFlag   ; is there a label on this line
+                    beq       GetRMBAddress   ; branch if not
+                    lda       #$04            ; symbol type for a data label
+                    bsr       SetSymbolType   ; mark the label as data
+GetRMBAddress       bsr       GetLocation     ; get the address the space starts at
+                    bsr       TestLabelFlag   ; is there a label on this line
+                    beq       AddRMBSize      ; branch if not
+                    bsr       SetSymbolValue  ; give the label that address
+AddRMBSize          addd      ,s++            ; move past the reserved space
+SetLocation         sta       <TmpNum         ; save the high byte of the new address
+                    lda       <printflags     ; get the print flags
+                    anda      #Label          ; keep only the label flag
+                    ora       #Operand+Command+PrintPC ; show the operand and mnemonic and address
+                    sta       <printflags     ; save the print flags
+                    lda       <TmpNum         ; recover the high byte of the address
+                    tst       <motorolaopt    ; is this Motorola format
+                    beq       SetDataAddress  ; branch if not as OS-9 keeps data apart
+                    std       <codeaddress    ; move the code address
+                    rts                       ; return to the caller
 
-L0BD3               std       <u0042
-                    inc       <u002C
-                    rts
+SetDataAddress      std       <dataaddress    ; move the data address
+                    inc       <dataops        ; mark the line as working on data
+                    rts                       ; return to the caller
 
-L0BD8               tst       <u005A
-                    beq       L0BDF
-                    ldd       <u0040
-                    rts
+GetLocation         tst       <motorolaopt    ; is this Motorola format
+                    beq       GetDataAddress  ; branch if not
+                    ldd       <codeaddress    ; there is only the code address to use
+                    rts                       ; return it
 
-L0BDF               ldd       <u0042
-                    std       <u0044
-                    rts
+GetDataAddress      ldd       <dataaddress    ; get the data address
+                    std       <listaddress    ; show it in the listing
+                    rts                       ; return it
 
-* Calc size of RMB, etc.
-L0BE4               lbsr      L11C2
-                    bcc       L0BEE
-                    lbsr      L02FA
-                    clra
-                    clrb
-L0BEE               rts
+* evaluate the operand of RMB, EQU, SET and ORG
+EvalOrZero          lbsr      EvalExpression  ; evaluate the expression
+                    bcc       EvalOrZeroDone  ; return its value if it is good
+                    lbsr      ReportError     ; report the error the evaluator gave
+                    clra                      ; use zero for the value instead
+                    clrb                      ; clear the low byte too
+EvalOrZeroDone      rts                       ; return the value
 
-* Check if Label flag set in listing print control flags
-* Exit:
-L0BEF               pshs      a
-                    lda       <u002B              Get Listing Print Control bit flags
-                    bita      #Label              Label flag set?
-                    puls      pc,a
+* check whether this line has a label
+* exit: zero flag clear if there is one, A and B preserved
+TestLabelFlag       pshs      a               ; save A
+                    lda       <printflags     ; get the print flags
+                    bita      #Label          ; is there a label on this line
+                    puls      pc,a            ; recover A and return with the answer in the zero flag
 
-L0BF7               ldu       <u002D              Get temp ptr to last symbol found/added
-                    ldb       8,u                 Get symbol type
-                    bmi       L0C09
-                    cmpb      #$02
-                    bne       L0C07
-                    cmpa      #$02
-                    beq       L0C07
-                    ora       #$80
-L0C07               sta       $08,u
-L0C09               rts
+SetSymbolType       ldu       <lastsym        ; point at the symbol for this label
+                    ldb       8,u             ; get its present type
+                    bmi       SymbolTypeDone  ; leave it alone if it is already marked redefined
+                    cmpb      #$02            ; is it a SET symbol
+                    bne       StoreSymbolType ; store the new type if not
+                    cmpa      #$02            ; is the new type SET as well
+                    beq       StoreSymbolType ; branch if so as SET may be repeated
+                    ora       #$80            ; mark the symbol as redefined
+StoreSymbolType     sta       $08,u           ; save the symbol type
+SymbolTypeDone      rts                       ; return to the caller
 
-L0C0A               tst       <u003E
-                    ble       L0C24
-                    cmpd      $09,u
-                    beq       L0C26
-                    pshs      d
-                    lda       $08,u
-                    bmi       L0C22
-                    cmpa      #$02
-                    beq       L0C22
-                    ldb       #10                 'phasing' error
-                    lbsr      L02FA
-L0C22               puls      d
-L0C24               std       9,u
-L0C26               rts
+SetSymbolValue      tst       <passnumber     ; which pass is this
+                    ble       StoreSymbolValue ; just store the value unless it is the second
+                    cmpd      $09,u           ; is the value the same as before
+                    beq       SymbolValueDone ; return if so
+                    pshs      d               ; save the new value
+                    lda       $08,u           ; get the symbol type
+                    bmi       KeepNewValue    ; branch if it is already marked redefined
+                    cmpa      #$02            ; is it a SET symbol
+                    beq       KeepNewValue    ; branch if so as its value may change
+                    ldb       #10             ; the phasing error
+                    lbsr      ReportError     ; report that the value moved between passes
+KeepNewValue        puls      d               ; recover the new value
+StoreSymbolValue    std       9,u             ; save the value in the symbol table
+SymbolValueDone     rts                       ; return to the caller
 
-** EQU pseudo op
-L0C27               lda       #$03
-                    bra       L0C2D
+* EQU pseudo op
+HandleEQU           lda       #$03            ; symbol type for EQU
+                    bra       AssignSymbol    ; join the code for SET
 
-** SET pseudo op
-L0C2B               lda       #$02
-L0C2D               bsr       L0BEF
-                    bne       L0C38
-                    ldb       #21                 'needs label' error
-                    lbsr      L02FA
-                    bra       L0C46
+* SET pseudo op
+HandleSET           lda       #$02            ; symbol type for SET
+AssignSymbol        bsr       TestLabelFlag   ; is there a label on this line
+                    bne       AssignValue     ; branch if so
+                    ldb       #21             ; the needs label error
+                    lbsr      ReportError     ; report it
+                    bra       AssignDone      ; and finish
 
-L0C38               bsr       L0BF7
-                    bsr       L0BE4
-                    ldu       <u002D
-                    bsr       L0C0A
-                    std       <u0044
-                    ldb       #Operand+Command+Label+PrintPC
-                    stb       <u002B
-L0C46               rts
+AssignValue         bsr       SetSymbolType   ; set the type of the symbol
+                    bsr       EvalOrZero      ; evaluate the operand
+                    ldu       <lastsym        ; point at the symbol again
+                    bsr       SetSymbolValue  ; give it the value
+                    std       <listaddress    ; show the value in the listing
+                    ldb       #Operand+Command+Label+PrintPC ; show all the fields but no object code
+                    stb       <printflags     ; save the print flags
+AssignDone          rts                       ; return to the caller
 
-** FCC pseudo op
-L0C47               lda       ,x+
-                    pshs      a
-                    cmpa      #C$CR
-                    beq       L0C64
-                    cmpa      #'/
-                    bhi       L0C64
-                    bsr       L0C8D
-L0C55               lda       ,x+
-                    cmpa      ,s
-                    beq       L0C69
-                    cmpa      #C$CR
-                    beq       L0C64
-                    lbsr      L0CEC
-                    bra       L0C55
+* FCC pseudo op
+HandleFCC           lda       ,x+             ; get the opening delimiter
+                    pshs      a               ; save it to look for the closing one
+                    cmpa      #C$CR           ; is there no string at all
+                    beq       ConstDefErr     ; report it if so
+                    cmpa      #'/             ; delimiters go no higher than a slash
+                    bhi       ConstDefErr     ; report it if this one does
+                    bsr       SplitAfterString ; end the operand after the string
+CopyFCCLoop         lda       ,x+             ; get the next character of the string
+                    cmpa      ,s              ; is it the closing delimiter
+                    beq       DropDelimiter   ; finish if so
+                    cmpa      #C$CR           ; did the line end first
+                    beq       ConstDefErr     ; report it if so
+                    lbsr      AddCodeByte     ; add the character to the object code
+                    bra       CopyFCCLoop     ; do the next one
 
-L0C64               ldb       #23                 'const def' error
-                    lbsr      L02FA
-L0C69               puls      pc,a
+ConstDefErr         ldb       #23             ; the const def error
+                    lbsr      ReportError     ; report it
+DropDelimiter       puls      pc,a            ; drop the delimiter and return
 
-** FCS pseudo op
-L0C6B               lda       ,x+
-                    pshs      a
-                    cmpa      #C$CR
-                    beq       L0C64
-                    cmpa      #'/
-                    bhi       L0C64
-                    bsr       L0C8D
-L0C79               ldd       ,x+
-                    cmpa      #C$CR
-                    beq       L0C64
-                    cmpa      ,s
-                    beq       L0C69
-                    cmpb      ,s
-                    bne       L0C89
-                    ora       #$80
-L0C89               bsr       L0CEC
-                    bra       L0C79
+* FCS pseudo op
+HandleFCS           lda       ,x+             ; get the opening delimiter
+                    pshs      a               ; save it to look for the closing one
+                    cmpa      #C$CR           ; is there no string at all
+                    beq       ConstDefErr     ; report it if so
+                    cmpa      #'/             ; delimiters go no higher than a slash
+                    bhi       ConstDefErr     ; report it if this one does
+                    bsr       SplitAfterString ; end the operand after the string
+CopyFCSLoop         ldd       ,x+             ; get the next character and the one after
+                    cmpa      #C$CR           ; did the line end first
+                    beq       ConstDefErr     ; report it if so
+                    cmpa      ,s              ; is it the closing delimiter
+                    beq       DropDelimiter   ; finish if so
+                    cmpb      ,s              ; does the closing delimiter come next
+                    bne       AddFCSByte      ; branch if not
+                    ora       #$80            ; set the high bit of the last character
+AddFCSByte          bsr       AddCodeByte     ; add the character to the object code
+                    bra       CopyFCSLoop     ; do the next one
 
-L0C8D               pshs      x,a
-                    leax      -1,x
-L0C91               leax      1,x
-                    lda       ,x
-                    cmpa      #C$CR
-                    beq       L0CA1
-                    cmpa      ,s
-                    bne       L0C91
-                    leax      1,x
-                    lda       ,x
-L0CA1               clr       ,x+
-                    stx       <u0033
-                    cmpa      #C$CR
-                    bne       L0CAB
-                    sta       ,x
-L0CAB               puls      pc,x,a
+SplitAfterString    pshs      x,a             ; save the string start and keep the delimiter to compare
+                    leax      -1,x            ; step back to suit the loop
+FindDelimiterLoop   leax      1,x             ; step to the next character
+                    lda       ,x              ; get it
+                    cmpa      #C$CR           ; did the line end without a delimiter
+                    beq       CutAfterString  ; branch if so
+                    cmpa      ,s              ; is it the closing delimiter
+                    bne       FindDelimiterLoop ; keep looking if not
+                    leax      1,x             ; step past the delimiter
+                    lda       ,x              ; get the character after it
+CutAfterString      clr       ,x+             ; put a zero there to end the operand
+                    stx       <afterfield     ; save where the rest of the line starts
+                    cmpa      #C$CR           ; was it the end of the line
+                    bne       SplitStringDone ; branch if not
+                    sta       ,x              ; put the carriage return back after the zero
+SplitStringDone     puls      pc,x,a          ; recover the string start and return
 
-** FCB pseudo op
-L0CAD               bsr       L0CD5
-L0CAF               lbsr      L12F7
-                    tfr       b,a
-                    bsr       L0CEC
-                    lda       ,x+
-                    cmpa      #',                 comma?
-                    beq       L0CAF
-                    leax      -1,x
-                    rts
+* FCB pseudo op
+HandleFCB           bsr       SplitAfterList  ; end the operand after the list
+FCBValueLoop        lbsr      ParseByteOperand ; evaluate the next value as a byte
+                    tfr       b,a             ; pass it in A
+                    bsr       AddCodeByte     ; add it to the object code
+                    lda       ,x+             ; get the character after the value
+                    cmpa      #',             ; is there another value
+                    beq       FCBValueLoop    ; do it if so
+                    leax      -1,x            ; step back to the end of the list
+                    rts                       ; return to the caller
 
-** FDB pseudo op
-L0CBF               bsr       L0CD5
-L0CC1               lbsr      L12F1
-                    pshs      b
-                    bsr       L0CEC
-                    puls      a
-                    bsr       L0CEC
-                    lda       ,x+
-                    cmpa      #',                 comma?
-                    beq       L0CC1
-                    leax      -1,x
-                    rts
+* FDB pseudo op
+HandleFDB           bsr       SplitAfterList  ; end the operand after the list
+FDBValueLoop        lbsr      ParseWordOperand ; evaluate the next value as a word
+                    pshs      b               ; save the low byte
+                    bsr       AddCodeByte     ; add the high byte to the object code
+                    puls      a               ; recover the low byte
+                    bsr       AddCodeByte     ; add that as well
+                    lda       ,x+             ; get the character after the value
+                    cmpa      #',             ; is there another value
+                    beq       FDBValueLoop    ; do it if so
+                    leax      -1,x            ; step back to the end of the list
+                    rts                       ; return to the caller
 
-L0CD5               pshs      x
-L0CD7               lbsr      L12F1
-                    lda       ,x+
-                    cmpa      #',                 comma?
-                    beq       L0CD7
-                    clr       -1,x
-                    stx       <u0033
-                    cmpa      #C$CR
-                    bne       L0CEA
-                    sta       ,x
-L0CEA               puls      pc,x
+SplitAfterList      pshs      x               ; save the start of the list
+ScanListLoop        lbsr      ParseWordOperand ; evaluate a value only to step past it
+                    lda       ,x+             ; get the character after the value
+                    cmpa      #',             ; is there another value
+                    beq       ScanListLoop    ; step past that too if so
+                    clr       -1,x            ; put a zero there to end the operand
+                    stx       <afterfield     ; save where the rest of the line starts
+                    cmpa      #C$CR           ; was it the end of the line
+                    bne       SplitListDone   ; branch if not
+                    sta       ,x              ; put the carriage return back after the zero
+SplitListDone       puls      pc,x            ; recover the start of the list and return
 
-* Add byte to output stream
-L0CEC               ldb       <u0046              Get # bytes in current instruction
-                    cmpb      #4                  0-3?
-                    blo       L0CF4               Yes, Add to output stream
-                    bsr       L0D03               >=4, call sub first
-L0CF4               std       <TmpNum             Save regs
-                    tfr       dp,a
-                    ldb       #u0062              Point U to Current instruction's opcode
-                    tfr       d,u
-                    ldd       <TmpNum             Get byte value to add, and offset into output stream back
-                    sta       b,u
-                    inc       <u0046              Inc # bytes in current instruction
-                    rts
+* add the byte in A to the object code of this line
+AddCodeByte         ldb       <instrsize      ; get the number of bytes held so far
+                    cmpb      #4              ; is there room for another
+                    blo       StoreInstrByte  ; branch if so
+                    bsr       FlushCodeBlock  ; send out the four bytes and start again at zero
+StoreInstrByte      std       <TmpNum         ; save the byte and its offset
+                    tfr       dp,a            ; get the direct page
+                    ldb       #opcode         ; point at the opcode where the bytes are held
+                    tfr       d,u             ; make that a full address
+                    ldd       <TmpNum         ; recover the byte and its offset
+                    sta       b,u             ; store the byte
+                    inc       <instrsize      ; count it
+                    rts                       ; return to the caller
 
-* Called if # bytes in current instruction is >=4 and we are adding byte to output stream
-* (I am assuming this is used to split FCB's, etc. onto multiple lines especially with G option
-L0D03               pshs      x,d                 Save regs
-                    ldb       <u002A              Get ??? (may be 4 byte block # we are working on for current source line?)
-                    bne       L0D14               If <>0, skip ahead
-                    ldx       <u0033              Get ??? ptr (part of source line being processed)
-                    lbsr      L01C4               Find next field, etc.
-                    tst       <u005B              All constant lines to be generated ('G' option flag)?
-                    beq       L0D27               No, just set No object code tor print flag
-                    bra       L0D30               Yes, set NoObject & PrintPC flags
+* send out the four bytes held when a fifth is added. This splits long FCB,
+* FDB, FCC and FCS lines into blocks, which the G option lists one by one
+FlushCodeBlock      pshs      x,d             ; save the byte and the offset and the source pointer
+                    ldb       <blocknumber    ; is this the first block of the line
+                    bne       FlushLaterBlock ; branch if not
+                    ldx       <afterfield     ; point past the constants of this line
+                    lbsr      CheckLineComment ; list the line with its comment and write the bytes
+                    tst       <allcodeopt     ; should every block be listed
+                    beq       HideNextBlock   ; branch if not
+                    bra       ShowNextBlock   ; list the next block with its address
 
-L0D14               tst       <u005B              Is G option flag (all constant lines to be generated) set?
-                    bne       L0D2D               Yes, skip ahead
-                    lda       <u0056              No, get 'L'ist option flag
-                    pshs      a                   Save on stack
-* 6809/6309 note: B is immediately reloaded in L01D3, so a ldb #$FF / stb <u0056 should work here,and faster
-                    clr       <u0056              Temporarily set L flag to -1
-                    com       <u0056
-                    lbsr      L01D3               check for errors, build output line for listing
-                    puls      a                   Get original 'L' option flag
-                    sta       <u0056              Save it back
-L0D27               ldb       #NoObjct            Flag no object code to print
-                    stb       <u002B
-                    bra       L0D34
+FlushLaterBlock     tst       <allcodeopt     ; should every block be listed
+                    bne       ListLaterBlock  ; branch if so
+                    lda       <listopt        ; get the listing option
+                    pshs      a               ; save it
+* B is reloaded in FinishLine so ldb #$FF and stb <listopt would be faster
+                    clr       <listopt        ; clear the listing option
+                    com       <listopt        ; make it $FF to turn the listing off
+                    lbsr      FinishLine      ; write the bytes without listing them
+                    puls      a               ; recover the listing option
+                    sta       <listopt        ; put it back
+HideNextBlock       ldb       #NoObjct        ; only write the object code of the next block
+                    stb       <printflags     ; save the print flags
+                    bra       StartNextBlock  ; start the next block
 
-L0D2D               lbsr      L01D3
-L0D30               ldb       #NoObjct+PrintPC    Set NoObject Code & Print PC flags in flags byte
-                    stb       <u002B
-L0D34               ldd       <u0040              Get current code address ('*')
-                    std       <u0044              Save copy
-                    clr       <u0046              # bytes in current instruction=0
-                    inc       <u002A
-                    clr       1,s
-                    puls      pc,x,d
+ListLaterBlock      lbsr      FinishLine      ; write the bytes and list them
+ShowNextBlock       ldb       #NoObjct+PrintPC ; list only the address and object code of the next block
+                    stb       <printflags     ; save the print flags
+StartNextBlock      ldd       <codeaddress    ; get the code address which is now past this block
+                    std       <listaddress    ; show it for the next block
+                    clr       <instrsize      ; no bytes are held now
+                    inc       <blocknumber    ; count the block
+                    clr       1,s             ; return zero in B as the new offset
+                    puls      pc,x,d          ; recover the byte and source pointer and return
 
-** EMOD pseudo op
-L0D40               lbsr      L1322               First, update CRC (& write out) current output buffer
-                    ldd       <u000E              Get ptr to object code buffer
-                    std       <u001B              and reset current buffer ptr to start
-                    ldd       <u0051              load CRC value
-                    coma                          complement it
-                    comb
-                    std       <u0062              copy to instruction buffer
-                    ldb       <u0051+2            third byte too
-                    comb
-* 6309 - unless A needed later, AIM #^Operand,<u002B replaces 3 lines
-                    IFNE      H6309
-                    aim       #^Operand,<u002B    clear "Operand field" bit
+* EMOD pseudo op
+HandleEMOD          lbsr      FlushCodeWithCRC ; bring the CRC up to date and write the buffer out
+                    ldd       <codebuf        ; get the start of the object code buffer
+                    std       <codeptr        ; empty the buffer
+                    ldd       <crcvalue       ; get the high two bytes of the CRC
+                    coma                      ; complement the first byte
+                    comb                      ; complement the second
+                    std       <opcode         ; make them the first two bytes to output
+                    ldb       <crcvalue+2     ; get the last byte of the CRC
+                    comb                      ; complement it too
+* the 6309 can do this in one instruction, as A is not needed later
+                    IFNE      H6309           ; if building for the 6309
+                    aim       #^Operand,<printflags ; there is no operand to show
                     ELSE
-                    lda       <u002B              clear "Operand field" bit
-                    anda      #^Operand
-                    sta       <u002B
+                    lda       <printflags     ; get the print flags
+                    anda      #^Operand       ; there is no operand to show
+                    sta       <printflags     ; save the print flags
                     ENDC
-                    bra       L0D59
-
-** OS9 pseudo op
-L0D51               ldd       #$103F              opcode for SWI2
-                    std       <u0062              Save as current instruction opcode
-                    lbsr      L12F7               process byte operand
-L0D59               stb       <u0064              Save system call # (or last byte of CRC if from EMOD)
-                    ldb       #3                  Size of current instruction=3
-                    stb       <u0046
-                    rts
-
-** MOD pseudo op - slight mod 08/25/2020 LCB
-L0D60               ldd       <u001B              Get current write buffer position
-                    cmpd      <u000E              Same as start?
-                    beq       NoAdjst             Yes, proceed normally
-                    std       <StartCRC           No, save where we actually will start CRC calcs
-NoAdjst             clra
-                    clrb
-                    stb       <u0050              Init header parity byte
-                    std       <u0040              Init current code address
-                    std       <u0044
-                    std       <u0042              Init current data address
-                    lbsr      L1360               Init CRC value to $FFFFFF
-                    lbsr      L0CD5               Call expression evaluator
-                    ldd       #$87CD              Module ID bytes
-                    bsr       L0D93               Update with 2 bytes (including header parity)
-                    bsr       L0D90               Add other header bytes
-                    bsr       L0D8E               This builds the output line list buffer @ u029F (calls L02FA)
-                    bsr       L0DA9
-                    bsr       L0DA4
-                    bsr       L0DA9
-                    bsr       L0DA4
-                    lda       <u0050              Get header parity byte
-                    coma                          Flip the bits (to create final header parity)
-                    bsr       L0DA1
-                    lda       ,x
-                    cmpa      #',                 comma?
-                    bne       L0DB8               No, return
-                    bsr       L0D8E
-L0D8E               bsr       L0DA9
-L0D90               lbsr      L12F1
-L0D93               pshs      b
-                    tfr       a,b
-                    bsr       L0D9B
-                    puls      b
-L0D9B               tfr       b,a                 Copy byte to A
-                    eorb      <u0050              Update header parity byte
-                    stb       <u0050
-L0DA1               lbra      L0CEC
-
-L0DA4               lbsr      L12F7
-                    bra       L0D9B
-
-L0DA9               lda       ,x+
-                    cmpa      #',                 comma?
-                    beq       L0DB8
-                    leax      -1,x
-                    ldb       #23                 'const def' error
-                    lbsr      L02FA
-                    leas      2,s
-L0DB8               rts
-
-** ORG pseudo op
-L0DB9               lbsr      L0BE4
-                    std       <u0044
-                    lbra      L0BC0
-
-** END pseudo op
-L0DC1               ldb       <u002B
-                    andb      #Label              $08
-                    orb       #Command            $10
-                    stb       <u002B
-                    lbsr      L01F2               Build output line for listing
-                    lbsr      L156C               Close current source file & remove it's path from open file path stack
-                    bcc       L0DD3
-                    leas      4,s
-L0DD3               rts
-
-** NAM pseudo op
-L0DD4               ldb       #39                 max name length
-                    ldu       <u000A              name buffer
-L0DD8               lbsr      L1164
-                    lda       <u003E
-                    bne       L0DE3
-                    lda       ,u
-                    bne       L0DFC
-L0DE3               lda       ,x+                 copy text to buffer
-                    cmpa      #C$CR
-                    beq       L0DF4               until end of line
-                    sta       ,u+
-                    decb
-                    bne       L0DE3               or max length
-                    lda       #C$CR
-L0DF0               cmpa      ,x+                 eat rest of line
-                    bne       L0DF0
-L0DF4               clr       ,u                  null terminate buffer
-                    leax      -1,x
-                    ldb       #Operand+Command
-                    stb       <u002B
-L0DFC               rts
-
-** TTL pseudo op
-L0DFD               ldb       #79                 max title length
-                    ldu       <u0008              title buffer
-                    bra       L0DD8
-
-** PAG pseudo op
-L0E03               lbsr      L1408
-L0E06               leas      2,s
-                    rts
-
-** SPC pseudo op
-L0E09               bsr       L0E21
-                    bcc       L0E12
-                    ldb       #Operand+Command
-                    stb       <u002B
-                    rts
-
-L0E12               stb       ,-s
-                    beq       L0E1D
-L0E16               lbsr      L149A
-                    dec       ,s
-                    bne       L0E16
-L0E1D               leas      1,s
-                    bra       L0E06
-
-** OPT arg processing (I think also command line options)
-L0E2C               ldb       #Operand+Command    Set 2 flags in Listing Print Control flags byte
-                    stb       <u002B
-                    lbsr      L1164               Find next text field
-L0E33               clr       ,-s                 Default Flag to "Set" ($00)
-                    lda       ,x+                 Get 1st text field char
-                    cmpa      #'-                 Dash?
-                    bne       L0E3F               No, leave flag set
-                    com       ,s                  Yes, flag "Clear" ($FF)
-                    lda       ,x+                 Get next char
-L0E3F               leau      <L0EA3,pc           Point to table
-                    ldb       #8                  # of entries
-                    cmpa      #'a                 Is char lowercase?
-                    blo       L0E4A               No, no conversion needed
-                    suba      #'a-'A              Bump down to uppercase
-L0E4A               cmpa      ,u++                Same as first 1/2 of table entry?
-                    beq       L0E68               Yes, skip ahead
-                    decb                          No, decrement # entries left
-                    bne       L0E4A               Keep checking all 8
-                    puls      b
-                    cmpa      #'D
-                    beq       L0E88
-                    cmpa      #'W
-                    beq       L0E80
-                    cmpa      #'L
-                    beq       L0E90
-                    cmpa      #'N
-                    beq       L0E9B
-                    IFNE      DOCASE
-* NEW! Symbol case control flag "U"
-                    cmpa      #'U
-                    bne       L0E63
-                    lda       #$5F                uppercase-only mask
-                    tstb
-                    beq       u.opt               "U" flag, force uppercase
-                    lda       #$7F                "-U" flag, upper+lower OK
-u.opt               sta       <u000D              store new symbol case mask
-                    bra       L0E73
-                    ENDC      DOCASE
-
-* unknown command line flag
-L0E63               ldb       #22                 'opt list' error
-                    lbra      L02FA
-
-L0E21               lbsr      L10B4
-                    bcc       L0E2B
-                    lbsr      L02FA
-                    orcc      #$01
-L0E2B               rts
-
-* option flag is one of the 8 in the L0EA3 table comes here
-* We need to '-' check for O as a 3rd state (overwrite)
-* Entry: ,s=flag setting (0=no dash (regular_, $FF='-' (dash) on option)
-*        A=Uppercase char of option found
-* New code to set flag different for -O (for overwrite file) LCB 04/08/2019
-L0E68               cmpa      #'O                 Object file option?
-                    bne       NotO                No, no special processing
-                    lda       ,s                  Get current flag for -O ($FF means we had a '-')
-                    beq       NotO                No '-', so leave alone
-                    dec       ,s                  Change to -1 (so COMA below will change to 1)
-NotO                ldb       -1,u                Get DP address this option flag is stored at
-                    tfr       dp,a                Move that address to U
-                    tfr       d,u
-                    puls      a                   Get flag byte (set/not set)
-                    coma                          invert it
-                    sta       ,u                  Save it to proper mem location
-L0E73               lda       ,x+                 Get next char from text field
-                    cmpa      #',                 Comma?
-                    beq       L0E33               Yes, go process another text field
-                    cmpa      #C$SPAC             Space?
-                    beq       L0E2C               Yes, go find next text field
-                    leax      -1,x                Otherwise, back ptr up and return
-                    rts
-
-* Option Flag Table: byte1=flag char, byte2=DP storage loc
-L0EA3               fcb       'C,u005F            Conditionals flag
-                    fcb       'F,u0059            Form Feed flag
-                    fcb       'M,u005A            Motorola format flag
-                    fcb       'G,u005B            Generate all constant lines flag
-                    fcb       'E,u005C            Error Messages flag
-                    fcb       'S,u005E            generate Symbol table flag
-                    fcb       'I,u005D            Interactive mode flag
-                    fcb       'O,u0058            Object (output) file flag
-
-* 'W' (line width) option
-L0E80               bsr       L0E21               process linewidth arg
-                    bcs       L0E63               'opt list' error if bad arg
-                    cmpb      #132                bugfix: to avoid a
-                    bls       L0E84               :printbuf overrun, set
-                    ldb       #132                :max line width to 132
-L0E84               stb       <u0037              set new line width (chars/line)
-                    bra       L0E73
-
-* 'D' (page depth) option
-L0E88               bsr       L0E21               process pagedepth arg
-                    bcs       L0E63               'opt list' error if bad arg
-                    stb       <u0036              set new page depth (lines/page)
-                    bra       L0E73
-
-* 'L' (listing) option
-L0E90               tstb                          '-L' ?
-                    beq       L0E97               no, just 'L'
-                    dec       <u0056              yes, unset(?) List flag
-                    bra       L0E73
-
-L0E97               inc       <u0056              set List flag
-                    bra       L0E73
-
-* 'N' (narrow) option
-L0E9B               inc       <u0060              set Narrow flag
-                    lda       #31
-                    sta       <u0037              set page width to 31
-                    bra       L0E97               also set List flag
-
-
-** SETDP pseudo op
-L0EB3               lbsr      L12F7
-                    bcs       L0EBA
-                    stb       <u003F
-L0EBA               clra
-                    std       <u0044
-                    ldb       #Operand+Command+PrintPC
-                    stb       <u002B
-                    inc       <u002C
-                    rts
-
-** USE pseudo op
-L0EC4               lbsr      L1164               Point X to next field (filename)
-                    lbsr      L15FB               Open filename pointed to by X
-                    fcb       $8c                 CMPX opcode (same speed, 1 byte smaller to skip 2 bytes)
-L0ECC               leax      -1,x
-L0ECE               ldb       -1,x                Get char
-                    cmpb      #C$SPAC             If space, backup up 1 char
-                    beq       L0ECC
-                    ldu       <u001F              Get ptr to open file path stack
-                    ldb       <u0018              Get path # of current source file
-                    pshu      b                   Save on open file path stack
-                    stu       <u001F              Save updated open file path stack ptr
-                    sta       <u0018
-                    ldb       #Operand+Command
-                    stb       <u002B
-                    rts
-
-L0EE3               bsr       L0F0F               IFEQ
-                    bne       L0F0C
-                    rts
-
-L0EE8               bsr       L0F0F               IFNE
-                    beq       L0F0C
-                    rts
-
-L0EED               bsr       L0F0F               IFLT
-                    bge       L0F0C
-                    rts
-
-L0EF2               bsr       L0F0F               IFLE
-                    bgt       L0F0C
-                    rts
-
-L0EF7               bsr       L0F0F               IFGE
-                    blt       L0F0C
-                    rts
-
-L0EFC               bsr       L0F0F               IFGT
-                    ble       L0F0C
-                    rts
-
-L0F01               inc       <u0055              IFP1
-                    ldb       #Command
-                    bsr       L0F21               update listing flags
-                    lda       <u003E
-                    bne       L0F0C
-                    rts
-
-L0F0C               inc       <u0054
-                    rts
-
-L0F0F               inc       <u0055
-                    ldb       #Operand+Command
-                    bsr       L0F21               update listing flags
-                    lbsr      L12F1
-                    bcc       L0F1C
-                    puls      pc,d
-
-L0F1C               cmpd      #$0000
-                    rts
-
-L0F21               tst       <u005F              'C'onditional flag on?
-                    bne       L0F26               Yes, update flags
-                    clrb                          DoNothng (all flags off)
-L0F26               stb       <u002B              Update list control flags
-                    rts
-
-                    IFNE      NEWDEF
-Lidef               bsr       chkdef              IFDEF (ifdef label)
-                    bls       L0F0C               label NOT defined, set FALSE
-                    rts
-
-Lndef               bsr       chkdef              IFNDF (ifndef label)
-                    bhi       L0F0C               label IS defined, set FALSE
-                    rts
-
-chkdef              inc       <u0055              update IF count
-                    lbsr      L0368               parse label name
-                    bcs       bad.sym             not a valid label
-                    ldb       #Operand+Command
-                    bsr       L0F21               update listing flags
-                    pshs      u,y,x
-                    lbsr      L0FC3               search symbol table
-* returns carry set if not found, zero set if undefined
-                    puls      x,y,u,pc            return (C OR Z) set if not found or undefined
-
-bad.sym             ldb       #01                 'bad label' error
-                    lbra      L1304               report error and return carry set
-                    ENDC      NEWDEF
-
-** ENDC/ELSE pseudo ops
-L0F29               ldb       #Command
-                    bsr       L0F21
-                    lda       <u0055
-                    beq       L0F42
-                    lda       <u0062              ELSE op?
-                    bne       L0F3B               yes, skip ahead
-                    dec       <u0055              ENDC, decrement actuve IF count
-                    lda       <u0054              Get inactive nested IF depth
-                    beq       L0F41               If 0, return
-L0F3B               lda       <u0054              Get inactive nested IF depth
-                    beq       L0F0C               If 0, bump up to 1 and return
-                    dec       <u0054
-L0F41               rts
-
-L0F42               ldb       #26                 'cond nesting' error
-                    lbsr      L02FA
-                    clr       <u0054
-                    rts
-
-* add label to symbol table
-L0F4A               pshs      u,y,x
-                    bsr       L0FC3
-                    stx       <u002D              Save ptr to last symbol found/added
-                    ldb       <u003E              Get pass counter
-                    bgt       L0F7D
-                    bcc       L0F63
-                    lda       #$01
-                    ldu       <u0040              Get current code address ('*')
-                    lbsr      L100B
-                    stx       <u002D
-                    bcc       L0F9E
-                    bra       L0F9A
-
-L0F63               tsta
-                    bne       L0F71               If A<>0, check next
-                    inca                          Set A=1
-                    ldu       <u0040              Get current code address ('*')
-                    sta       $08,x               ? Save symbol type?
-                    stu       $09,x               ? Save current code address as 16 bit value
-                    bra       L0F9E
-
-L0F71               cmpa      #$02                "set" symbol?
-                    beq       L0F9E
-                    ora       #$80
-                    sta       $08,x
-L0F79               ldb       #08                 "redefined name" error
-                    bra       L0F9A
-
-L0F7D               bcc       L0F83
-L0F7F               ldb       #09                 "undefined name" error
-                    bra       L0F9A
-
-L0F83               tsta
-                    beq       L0F7F
-                    bita      #$80
-                    bne       L0F79
-                    cmpa      #$01
-                    bne       L0F9E
-                    ldd       <u0040              Get current code address ('*')
-                    cmpd      $09,x               Same as 16 bit value in symbol table?
-                    beq       L0F9E               Yes, exit with carry clear
-                    std       $09,x               Save current code address into symbol table instead
-                    ldb       #10                 "phasing" error
-L0F9A               orcc      #$01                Set carry & return
-                    puls      pc,u,y,x
-
-L0F9E               andcc     #$FE
-                    puls      pc,u,y,x
-
-L0FA2               pshs      u,y,x
-                    bsr       L0FC3               search symbol table for label
-                    ldb       <u003E              pass 1?
-                    bne       L0FB7               no, check for undefined symbol
-                    bhs       L0FBB               symbol found, return value
-                    clra                          not found, set type to "undefined"
-                    ldu       #$0000              and default value to 0
-                    bsr       L100B               add to symbol table
-                    bcs       L0F9A               no room, report symbol table full error
-                    bra       L0F9E
-
-L0FB7               lda       8,x                 check symbol type
-                    beq       L0F7F               type=0, report undefined sym
-L0FBB               ldd       9,x                 get symbol's value
-                    bra       L0F9E               and return
-
-* scan symbol table for a match. set carry if no match
-L0FC3               bsr       L0FFA               point to 1st letter's list vector
-                    ldx       ,x                  do any symbols start with this letter?
-                    bne       L0FCD               yes, search the list for a match
-                    leay      ,x                  no, clear Y reg (2 bytes, 4 cyc)
-                    bra       L0FF7               and report symbol not in list
-
-L0FCD               pshs      x
-                    ldy       <u0016              point to "new" symbol name buffer
-                    ldb       #8                  max symbol length
-L0FD4               lda       ,y+                 fetch char from "new" symbol
-                    beq       L0FE5               end found if null
-                    cmpa      ,x+                 compare with list symbol char
-                    bne       L0FE9               not same, no match
-                    decb                          done all 8 yet?
-                    bne       L0FD4
-L0FDF               puls      x                   yes, found matching symbol name
-                    clrb                          clear carry (symbol is in list)
-                    lda       $08,x               and return symbol type in A
-                    rts
-
-L0FE5               cmpa      ,x+                 is list symbol same length?
-                    beq       L0FDF               yes, a match!
-L0FE9               puls      y                   symbol names didn't match
-                    bhi       L0FF3               "greater" alphabetically?
-                    ldx       11,y                no, try "lesser" symbol
-                    bne       L0FCD
-                    bra       L0FF7               none lesser, not in list
-
-L0FF3               ldx       13,y                yes, try "greater" symbol
-                    bne       L0FCD
-L0FF7               orcc      #$01                symbol not in list (carry set)
-                    rts
-
-* use 1st char of symbol as index into array of linked list vectors
-* returns X=address of list vector for this symbol
-L0FFA               ldx       <u0016              Get ptr to symbol name that we are adding
-                    ldb       ,x                  Get first char
-                    ldx       <u0010              address of linked list vector table
-                    subb      #'A                 map A-Z to 0-25
-* support code for lowercase symbols
-                    cmpb      #'a-'A              lowercase symbol?
-                    blo       L1008
-                    subb      #'a-'Z-1            map a-z to 26-51
-L1008               lslb                          2 bytes per entry
-                    abx                           point x to list vector for 1st letter of symbol
-                    rts
-
-* add new symbol to table if there's room
-L100B               ldx       <u001D              get addr of next empty slot
-                    pshs      x,a                 Save ptr to next empty slot, and symbol type
-                    leax      $0F,x               is there room for one more?
-                    cmpx      <u0012
-                    blo       L1023               yes!
-                    ldb       #11                 "symbol table full" error
-L1017               clr       <u0056
-                    lda       #$01                Set pass counter to 1
-                    sta       <u003E
-                    lbsr      L02FA
-                    lbra      L15E9               Close I/O paths and exit.
-
-L1023               stx       <u001D              Save ptr to next empty symbol tbl slot
-                    sty       ,--s                Save ptr
-                    bne       L1032               Not empty, add to existing linked list
-* start new linked list, add first symbol
-                    leas      2,s                 First symbol in linked list; eat temp stack
-                    bsr       L0FFA               Get ptr to 1st entry for start letter linked list into X
-                    leay      -$0B,x              Point 11 bytes back (will go into next lower linked list entry)
-                    bra       L1040
-
-* append new symbol to existing linked list
-L1032               ldx       <u0016              Get ptr to symbol name we are adding
-L1034               lda       ,x+                 Get char from symbol name
-                    cmpa      ,y+                 check if lower or higher than linked list entry
-                    beq       L1034               Same, check next char
-                    puls      y                   Get linked list entry ptr back
-                    blo       L1040               If new symbol name is lower, save ptr as next lower in linked list
-                    leay      2,y                 Higher, offset so ptr saved as next higher in linked list
-L1040               ldx       1,s                 Get original ptr to next empty slot
-                    stx       $0B,y               Save as linked list ptr to next lower entry
-                    ldy       <u0016              Get ptr to symbol name we are adding
-                    lda       ,y+                 Get char from symbol name
-L1049               sta       ,x+                 Save in name part of linked list entry
-                    lda       ,y+                 Get next char from symbol name
-                    bne       L1049               Not NUL, keep copying
-                    puls      x,a                 Done copying name, get ptr to new entry, and symbol type back
-                    sta       8,x                 Save symbol type into linked list entry
-                    stu       9,x                 Save value into linked list entry
-                    clrb
-                    rts
-
-* OUT4HS - Append hex version of D (4 digit) & space to ,x
-L1057               bsr       L1065               Append hex version of D to output buffer @ ,X
-L105D               sta       <TmpNum             (4)
-                    lda       #C$SPAC
-                    sta       ,x+
-                    lda       <TmpNum             (4)
-                    rts                           (5)
-
-* write D reg to X buffer as 4 hex digits
-L1065               exg       a,b
-                    bsr       L106B               Do high byte first
-                    tfr       a,b                 Do low byte, return
-* write B reg to X buffer as 2 hex digits
-L106B               stb       <TmpNum             Save copy
-                    andb      #$F0                Do high nibble char first
-                    lsrb
-                    lsrb
-                    lsrb
-                    lsrb
-                    bsr       L1079
-                    ldb       <TmpNum             Get original copy back
-                    andb      #$0F                Low nibble
-L1079               cmpb      #$09
-                    bls       L107F
-                    addb      #$07
-L107F               addb      #'0
-                    stb       ,x+
-                    rts
-
-* numeric string evaluator
-L10B4               clra                          Set up and clear 4 byte workspace on stack (2 bytes smaller, 2 cyc faster)
-                    clrb                          (2/1)
-                    pshs      d                   (7/2)
-                    pshs      d                   (7/2)  6 bytes, 18 cycles
-                    bsr       L1164               Find start of next text field (A is first char)
-                    leax      1,x                 Point to 2nd char
-                    cmpa      #'%                 binary?
-                    beq       L1121               Yes, do binary conversion
-                    cmpa      #'$                 hex?
-                    bne       L10F7               no flag, do decimal conversion
-* hex string conversion
-L10C9               bsr       L113B               Get next digit
-                    bcc       L10DD               Was 0 to 9, already converted, so process
-                    cmpb      #'a                 lowercase?
-                    blo       L10D3               No, presume already uppercase
-                    subb      #'a-'A              yes, make uppercase
-L10D3               cmpb      #'A                 valid ASCII hex?
-                    blo       L114D               No, deal with that
-                    cmpb      #'F                 valid ASCII hex?
-                    bhi       L114D               No, deal with that
-                    subb      #'A-10              yes, de-ASCIIfy A-F
-L10DD               stb       ,s                  Save value of digit
-                    ldd       2,s                 Get current value of calculated result
-                    bita      #$F0                Anything set in the high nibble?
-                    bne       L1160               Yes, skip ahead
-                    lslb                          No, shift one nibble to left
-                    rola
-                    lslb
-                    rola
-                    lslb
-                    rola
-                    lslb
-                    rola
-                    addb      ,s                  Add our original binary version of digit to shifted version
-                    adca      #$00
-                    std       2,s                 Save it back
-                    inc       1,s                 Bump up # of digits counter
-                    bra       L10C9
-
-* decimal string conversion
-L10F7               leax      -1,x                no type flag, point to 1st digit
-L10FB               bsr       L113B               Get digit
-                    bcs       L114D               If not 0 to 9, skip ahead
-                    stb       ,s                  Save converted value
-                    ldd       2,s                 Get running final number
-                    lslb                          *2
-                    rola
-                    std       2,s                 Save shifted version
-                    lslb                          *4
-                    rola
-                    lslb
-                    rola
-                    bcs       L1160               If carry rotated out, then # too big, exit with error
-                    addd      2,s                 No carry, add to previous (so now *10)
-                    bcs       L1160               If overflowed, # too big, exit with error
-                    addb      ,s                  Add converted digit as well
-                    adca      #$00
-                    bcs       L1160               If overflowed, exit with error
-                    std       2,s                 Save result
-                    inc       1,s                 Bump up # of digits generated
-                    bra       L10FB               Next digit
-
-* binary string conversion
-L1121               ldb       ,x+                 Get char
-                    subb      #'0                 Convert ASCII 0 or 1 to raw value
-                    blo       L114D               If wrapped 0, illegal char
-                    lsrb                          Shift out bit
-                    bne       L114D               If still more set bits left, illegal char
-                    rol       3,s                 Rotate in the bit
-                    rol       2,s
-                    bcs       L1160               If 16 bits overflows, illegal
-                    inc       1,s                 Inc # of digits generated
-                    bra       L1121               Do next char
-
-* Get digit from buffer at X.
-* Entry: X=Ptr to current ASCII digit
-* Exit:  B=0 to 9 if ASCII was '0' to '9', carry clear   OR
-*        B=char if NOT '0' to '9', with carry set
-L113B               ldb       ,x+                 Get digit
-                    cmpb      #'0                 If <'0', exit with carry set
-                    blo       L1145
-                    cmpb      #'9                 If '0' to '9', convert to value
-                    bls       L1148
-L1145               orcc      #$01                If anything else, exit with carry set
-                    rts
-
-* Find next text field. Eats spaces until next non-space char found
-* Entry: X=Ptr to current location in source line
-* Exit:  X=Ptr to start of next field in source line
-*        A=First char in new field
-L1164               lda       ,x+                 Get char.
-                    cmpa      #C$SPAC             Space?
-                    beq       L1164               Yes, eat it
-                    leax      -1,x                Found next field; point to it & return
-                    rts
-
-L1148               subb      #'0                 De-ASCIIfy digit
-                    andcc     #$FE                No error & return
-                    rts
-
-L114D               leax      -1,x                Bump back ptr in source line
-                    tst       1,s                 Did we convert any digits?
-                    beq       L115B               NO, not a number - exit with Z & C set
-                    ldd       2,s                 Get final 16 bit value we made
-                    andcc     #^$01               good conversion, clear carry
-                    bra       L115D               and exit
-
-L1160               andcc     #^$04               overflow, clear zero flag
-L115B               orcc      #$01                conversion error, set carry
-L115D               leas      4,s                 release work area and exit
-                    rts
-
-* Binary 16-bit multiply:  returns D=D*X, X=0
-* Need to figure out if signed or unsigned. If signed, can use MULD on 6309
-L116D               pshs      x,d
-                    lda       3,s                 Get high byte of original X
-                    mul                           Multiply by low byte of D
-                    pshs      d                   Save 16 bit result
-                    lda       2,s
-                    ldb       5,s
-                    mul
-                    addb      ,s
-                    stb       ,s
-                    ldd       3,s
-                    mul
-                    addb      ,s
-                    stb       ,s
-                    ldd       ,s
-                    ldx       #$0000
-                    leas      6,s
-                    rts
-
-* 16/16 divide - appears to be unsigned only. DIVQ will work only if D on entry
-* does not have the hit bit set
-* range of dividend first) for 6309
-* Binary 16-bit Divide:  returns X/D (D=quotient, X=remainder)
-L118E               pshs      y,x,d               Save X/D and reserve 2 extra bytes on stack
-* 6309 - tstd
-                    IFNE      H6309
-                    tstd                          Get dividend
+                    bra       SetThreeByteCode ; store the last byte and set the size
+
+* OS9 pseudo op
+HandleOS9           ldd       #$103F          ; the two bytes of a SWI2 instruction
+                    std       <opcode         ; make them the opcode
+                    lbsr      ParseByteOperand ; evaluate the system call number as a byte
+SetThreeByteCode    stb       <operandbytes   ; save the call number or the last CRC byte
+                    ldb       #3              ; three bytes in all
+                    stb       <instrsize      ; save the size
+                    rts                       ; return to the caller
+
+* MOD pseudo op, slightly modified 08/25/2020 LCB
+HandleMOD           ldd       <codeptr        ; get the next free place in the object code buffer
+                    cmpd      <codebuf        ; is the buffer empty
+                    beq       NoAdjst         ; branch if so
+                    std       <StartCRC       ; start the CRC here to leave out the code before the module
+NoAdjst             clra                      ; get a zero word
+                    clrb                      ; clear the low byte too
+                    stb       <headerparity   ; clear the header parity
+                    std       <codeaddress    ; start the code addresses from zero
+                    std       <listaddress    ; show zero in the listing
+                    std       <dataaddress    ; start the data addresses from zero
+                    lbsr      InitCRC         ; start a new CRC
+                    lbsr      SplitAfterList  ; end the operand after the list
+                    ldd       #M$ID12         ; the two sync bytes of a module
+                    bsr       AddParityWord   ; add them to the header
+                    bsr       AddHeaderWord   ; add the module size
+                    bsr       AddCommaHeaderWord ; add the offset of the module name
+                    bsr       ExpectComma     ; step past the comma
+                    bsr       WriteHeaderByte ; add the type and language byte
+                    bsr       ExpectComma     ; step past the comma
+                    bsr       WriteHeaderByte ; add the attributes and revision byte
+                    lda       <headerparity   ; get the parity of the header so far
+                    coma                      ; complement it to make the check byte
+                    bsr       AddHeaderByte   ; add that without changing the parity
+                    lda       ,x              ; get the next character
+                    cmpa      #',             ; are there more values
+                    bne       ExpectCommaDone ; return if not
+                    bsr       AddCommaHeaderWord ; add the execution offset then fall in for the data size
+AddCommaHeaderWord  bsr       ExpectComma     ; step past the comma
+AddHeaderWord       lbsr      ParseWordOperand ; evaluate the next value as a word
+AddParityWord       pshs      b               ; save the low byte
+                    tfr       a,b             ; take the high byte first
+                    bsr       AddParityByte   ; add it to the header
+                    puls      b               ; recover the low byte
+AddParityByte       tfr       b,a             ; pass the byte in A
+                    eorb      <headerparity   ; work it into the header parity
+                    stb       <headerparity   ; save the header parity
+AddHeaderByte       lbra      AddCodeByte     ; add the byte to the object code and return
+
+WriteHeaderByte     lbsr      ParseByteOperand ; get the byte value of the next header field
+                    bra       AddParityByte   ; write it and add it to the header parity
+
+ExpectComma         lda       ,x+             ; take the character after the last field
+                    cmpa      #',             ; is it the comma before the next field
+                    beq       ExpectCommaDone ; branch if so
+                    leax      -1,x            ; step back to the character that is wrong
+                    ldb       #23             ; the const def message
+                    lbsr      ReportError     ; report the error
+                    leas      2,s             ; drop the return into the caller
+ExpectCommaDone     rts                       ; return to whoever is left on the stack
+
+* ORG pseudo op
+HandleOrg           lbsr      EvalOrZero      ; work out the new address
+                    std       <listaddress    ; show it in the listing
+                    lbra      SetLocation     ; make it the code or data address
+
+* END pseudo op
+HandleEnd           ldb       <printflags     ; get the flags for this line
+                    andb      #Label          ; keep only the label flag
+                    orb       #Command        ; there is a mnemonic but no operand
+                    stb       <printflags     ; save the flags
+                    lbsr      BuildListLine   ; list the line now
+                    lbsr      CloseSourceFile ; close this file and go back to the previous one
+                    bcc       HandleEndDone   ; branch if there was one to go back to
+                    leas      4,s             ; drop two return addresses to end the pass
+HandleEndDone       rts                       ; return to the line handler or end the pass
+
+* NAM pseudo op
+HandleNam           ldb       #39             ; the most characters in a name
+                    ldu       <namebuf        ; point at the name buffer
+StoreHeading        lbsr      FindNextField   ; find the start of the text
+                    lda       <passnumber     ; which pass is this
+                    bne       CopyHeadingLoop ; always store the text on the second pass
+                    lda       ,u              ; is there a heading from an earlier line
+                    bne       StoreHeadingDone ; keep the first one for the first page
+CopyHeadingLoop     lda       ,x+             ; get the next character of the text
+                    cmpa      #C$CR           ; is it the end of the line
+                    beq       EndHeading      ; branch if so
+                    sta       ,u+             ; put it in the heading
+                    decb                      ; count it against the limit
+                    bne       CopyHeadingLoop ; loop until the heading is full
+                    lda       #C$CR           ; look for the end of the line
+SkipHeadingLoop     cmpa      ,x+             ; is this the end of the line
+                    bne       SkipHeadingLoop ; loop until it is
+EndHeading          clr       ,u              ; end the heading with a zero
+                    leax      -1,x            ; step back to the carriage return
+                    ldb       #Operand+Command ; list the mnemonic and the operand only
+                    stb       <printflags     ; save the flags
+StoreHeadingDone    rts                       ; return to the line handler
+
+* TTL pseudo op
+HandleTtl           ldb       #79             ; the most characters in a title
+                    ldu       <titlebuf       ; point at the title buffer
+                    bra       StoreHeading    ; store it the same way as a name
+
+* PAG pseudo op
+HandlePag           lbsr      StartNewPage    ; start a new page
+DropLineListing     leas      2,s             ; drop the return so this line is not listed
+                    rts                       ; go on to the next source line
+
+* SPC pseudo op
+HandleSpc           bsr       GetOptionNumber ; get the number of blank lines
+                    bcc       SpaceLines      ; branch if it is a good number
+                    ldb       #Operand+Command ; list the mnemonic and the operand only
+                    stb       <printflags     ; save the flags
+                    rts                       ; return so the bad line is listed
+
+SpaceLines          stb       ,-s             ; keep the number of blank lines on the stack
+                    beq       SpaceLinesDone  ; branch if there are none
+SpaceLinesLoop      lbsr      PrintBlankLine  ; write a blank line
+                    dec       ,s              ; count it
+                    bne       SpaceLinesLoop  ; loop until all are written
+SpaceLinesDone      leas      1,s             ; drop the count
+                    bra       DropLineListing ; leave without listing this line
+
+* OPT pseudo op; the command line options enter at ParseOption
+HandleOpt           ldb       #Operand+Command ; list the mnemonic and the operand only
+                    stb       <printflags     ; save the flags
+                    lbsr      FindNextField   ; find the next option
+ParseOption         clr       ,-s             ; assume there is no dash
+                    lda       ,x+             ; get the first character of the option
+                    cmpa      #'-             ; is it a dash
+                    bne       FindOption      ; branch if not
+                    com       ,s              ; remember the dash as $FF
+                    lda       ,x+             ; get the option letter
+FindOption          leau      <OptionTable,pc ; point at the table of on and off options
+                    ldb       #8              ; the number of options in the table
+                    cmpa      #'a             ; is the letter lowercase
+                    blo       FindOptionLoop  ; branch if not
+                    suba      #'a-'A          ; make it uppercase
+FindOptionLoop      cmpa      ,u++            ; does the letter match this entry
+                    beq       SetOptionFlag   ; branch if so
+                    decb                      ; count the entry
+                    bne       FindOptionLoop  ; loop until the table runs out
+                    puls      b               ; take back the dash flag
+                    cmpa      #'D             ; is it the page depth
+                    beq       SetPageDepth    ; branch if so
+                    cmpa      #'W             ; is it the page width
+                    beq       SetPageWidth    ; branch if so
+                    cmpa      #'L             ; is it the listing option
+                    beq       SetListOption   ; branch if so
+                    cmpa      #'N             ; is it the narrow listing
+                    beq       SetNarrowOption ; branch if so
+                    IFNE      DOCASE          ; when symbols can be case sensitive
+* the U option controls the case of symbols
+                    cmpa      #'U             ; is it the uppercase option
+                    bne       OptionListErr   ; branch if not as nothing else is left
+                    lda       #$5F            ; the mask that makes symbols uppercase
+                    tstb                      ; was there a dash
+                    beq       u.opt           ; branch if not
+                    lda       #$7F            ; the mask that keeps both cases
+u.opt               sta       <casemask       ; use this mask for symbols from now on
+                    bra       NextOption      ; look for another option
+                    ENDC                      ; DOCASE
+
+* an unknown option letter or a bad number
+OptionListErr       ldb       #22             ; the opt list message
+                    lbra      ReportError     ; report the error and return
+
+GetOptionNumber     lbsr      ParseNumber     ; convert the number after the letter
+                    bcc       GetOptionNumDone ; branch if it is good
+                    lbsr      ReportError     ; report whatever number is in B
+                    orcc      #Carry          ; tell the caller it failed
+GetOptionNumDone    rts                       ; return with the number in D
+
+* an option in the OptionTable table comes here
+* a dash on O gives a third state, which means overwrite the object file
+* entry: ,s = 0 for no dash or $FF for a dash
+*        A = the option letter in uppercase, U = just past its table entry
+* the different flag for -O was added by LCB 04/08/2019
+SetOptionFlag       cmpa      #'O             ; is it the object file option
+                    bne       NotO            ; branch if not
+                    lda       ,s              ; was there a dash
+                    beq       NotO            ; branch if not
+                    dec       ,s              ; make the stored flag 1 instead of 0
+NotO                ldb       -1,u            ; get the direct page offset of the flag
+                    tfr       dp,a            ; get the direct page for the high byte
+                    tfr       d,u             ; point at the flag
+                    puls      a               ; take back the dash flag
+                    coma                      ; turn no dash into $FF and a dash into 0
+                    sta       ,u              ; store the option flag
+NextOption          lda       ,x+             ; get the character after the option
+                    cmpa      #',             ; is it a comma
+                    beq       ParseOption     ; take the next option straight away if so
+                    cmpa      #C$SPAC         ; is it a space
+                    beq       HandleOpt       ; skip the spaces and take the next option if so
+                    leax      -1,x            ; step back to the character that ended the list
+                    rts                       ; return to the caller
+
+* option table: the option letter, then the direct page offset of its flag
+OptionTable         fcb       'C,condopt      ; list conditionals
+                    fcb       'F,formfeedopt  ; use form feeds
+                    fcb       'M,motorolaopt  ; use the Motorola format
+                    fcb       'G,allcodeopt   ; list every line of a long constant
+                    fcb       'E,erroropt     ; print error messages
+                    fcb       'S,symtabopt    ; print the symbol table
+                    fcb       'I,interactiveopt ; interactive mode
+                    fcb       'O,objopt       ; write an object file
+
+* W (page width) option
+SetPageWidth        bsr       GetOptionNumber ; get the number of characters in a line
+                    bcs       OptionListErr   ; report a bad option if there is no number
+                    cmpb      #132            ; is it wider than the listing buffer
+                    bls       StorePageWidth  ; branch if it fits
+                    ldb       #132            ; use the widest line there is room for
+StorePageWidth      stb       <pagewidth      ; save the page width
+                    bra       NextOption      ; look for another option
+
+* D (page depth) option
+SetPageDepth        bsr       GetOptionNumber ; get the number of lines on a page
+                    bcs       OptionListErr   ; report a bad option if there is no number
+                    stb       <pageheight     ; save the page height
+                    bra       NextOption      ; look for another option
+
+* L (listing) option
+SetListOption       tstb                      ; was there a dash
+                    beq       TurnListingOn   ; branch if not
+                    dec       <listopt        ; turn the listing down one level
+                    bra       NextOption      ; look for another option
+
+TurnListingOn       inc       <listopt        ; turn the listing up one level
+                    bra       NextOption      ; look for another option
+
+* N (narrow listing) option
+SetNarrowOption     inc       <narrowopt      ; ask for the narrow layout
+                    lda       #31             ; the width of a narrow listing
+                    sta       <pagewidth      ; make it the page width
+                    bra       TurnListingOn   ; a narrow listing is still a listing
+
+
+* SETDP pseudo op
+HandleSetdp         lbsr      ParseByteOperand ; get the new direct page number
+                    bcs       ShowSetdpValue  ; keep the old one if it is bad
+                    stb       <setdpvalue     ; save the new direct page
+ShowSetdpValue      clra                      ; make the value 16 bits
+                    std       <listaddress    ; show it in the address column
+                    ldb       #Operand+Command+PrintPC ; list the address and mnemonic and operand
+                    stb       <printflags     ; save the flags
+                    inc       <dataops        ; mark the line with a D in the listing
+                    rts                       ; return to the line handler
+
+* USE pseudo op
+HandleUse           lbsr      FindNextField   ; find the pathname
+                    lbsr      OpenSourceFile  ; open the file or give up if it fails
+                    fcb       $8c             ; skip the next instruction
+BackOverSpace       leax      -1,x            ; step back over one space
+                    ldb       -1,x            ; look at the character before this one
+                    cmpb      #C$SPAC         ; is it a space
+                    beq       BackOverSpace   ; loop back to the end of the pathname
+                    ldu       <pathstackptr   ; get the stack of open source paths
+                    ldb       <srcpath        ; get the path of the file being read
+                    pshu      b               ; save it to go back to later
+                    stu       <pathstackptr   ; update the stack pointer
+                    sta       <srcpath        ; read from the new file from now on
+                    ldb       #Operand+Command ; list the mnemonic and the operand only
+                    stb       <printflags     ; save the flags
+                    rts                       ; return to the line handler
+
+HandleIfeq          bsr       EvalCondition   ; test the expression for IFEQ
+                    bne       SkipCondLines   ; skip the lines unless it is zero
+                    rts                       ; return and assemble the lines
+
+HandleIfne          bsr       EvalCondition   ; test the expression for IFNE
+                    beq       SkipCondLines   ; skip the lines if it is zero
+                    rts                       ; return and assemble the lines
+
+HandleIflt          bsr       EvalCondition   ; test the expression for IFLT
+                    bge       SkipCondLines   ; skip the lines unless it is negative
+                    rts                       ; return and assemble the lines
+
+HandleIfle          bsr       EvalCondition   ; test the expression for IFLE
+                    bgt       SkipCondLines   ; skip the lines if it is above zero
+                    rts                       ; return and assemble the lines
+
+HandleIfge          bsr       EvalCondition   ; test the expression for IFGE
+                    blt       SkipCondLines   ; skip the lines if it is negative
+                    rts                       ; return and assemble the lines
+
+HandleIfgt          bsr       EvalCondition   ; test the expression for IFGT
+                    ble       SkipCondLines   ; skip the lines unless it is above zero
+                    rts                       ; return and assemble the lines
+
+HandleIfp1          inc       <activeifs      ; count this conditional
+                    ldb       #Command        ; there is no operand to list
+                    bsr       SetCondListFlags ; set the flags if conditionals are listed
+                    lda       <passnumber     ; which pass is this
+                    bne       SkipCondLines   ; skip the lines unless it is the first
+                    rts                       ; return and assemble the lines
+
+SkipCondLines       inc       <skippedifs     ; start skipping lines
+                    rts                       ; return to the line handler
+
+EvalCondition       inc       <activeifs      ; count this conditional
+                    ldb       #Operand+Command ; list the mnemonic and the operand only
+                    bsr       SetCondListFlags ; set the flags if conditionals are listed
+                    lbsr      ParseWordOperand ; work out the expression
+                    bcc       CompareWithZero ; branch if it is good
+                    puls      pc,d            ; drop the caller and assemble the lines
+
+CompareWithZero     cmpd      #$0000          ; set the condition codes from the value
+                    rts                       ; return for the caller to branch on them
+
+SetCondListFlags    tst       <condopt        ; are conditionals to be listed
+                    bne       StoreCondFlags  ; branch if so
+                    clrb                      ; list nothing for this line
+StoreCondFlags      stb       <printflags     ; save the flags
+                    rts                       ; return to the caller
+
+                    IFNE      NEWDEF          ; when there are symbol conditionals
+Lidef               bsr       chkdef          ; look up the symbol for IFDEF
+                    bls       SkipCondLines   ; skip the lines if it is not defined
+                    rts                       ; return and assemble the lines
+
+Lndef               bsr       chkdef          ; look up the symbol for IFNDF
+                    bhi       SkipCondLines   ; skip the lines if it is defined
+                    rts                       ; return and assemble the lines
+
+chkdef              inc       <activeifs      ; count this conditional
+                    lbsr      CopySymbolName  ; copy the symbol to the name buffer
+                    bcs       bad.sym         ; branch if it is not a valid name
+                    ldb       #Operand+Command ; list the mnemonic and the operand only
+                    bsr       SetCondListFlags ; set the flags if conditionals are listed
+                    pshs      u,y,x           ; save the registers that the search changes
+                    lbsr      FindSymbol      ; look for it in the symbol table
+* carry is set if it was not found, and zero is set if it is undefined
+                    puls      x,y,u,pc        ; return with the condition codes intact
+
+bad.sym             ldb       #01             ; the bad label message
+                    lbra      ReportValueError ; report it and return with carry set
+                    ENDC                      ; NEWDEF
+
+* ENDC and ELSE pseudo ops
+HandleElseEndc      ldb       #Command        ; there is no operand to list
+                    bsr       SetCondListFlags ; set the flags if conditionals are listed
+                    lda       <activeifs      ; is any conditional open
+                    beq       CondNestingErr  ; branch if not
+                    lda       <opcode         ; is it ELSE
+                    bne       FlipCondition   ; branch if so
+                    dec       <activeifs      ; close this conditional for ENDC
+                    lda       <skippedifs     ; were its lines being skipped
+                    beq       ElseEndcDone    ; branch if not
+FlipCondition       lda       <skippedifs     ; are lines being skipped
+                    beq       SkipCondLines   ; start skipping at ELSE if not
+                    dec       <skippedifs     ; stop skipping
+ElseEndcDone        rts                       ; return to the line handler
+
+CondNestingErr      ldb       #26             ; the cond nesting message
+                    lbsr      ReportError     ; report the error
+                    clr       <skippedifs     ; make sure no lines are being skipped
+                    rts                       ; return to the line handler
+
+* add a label to the symbol table, or check it on the second pass
+DefineLabel         pshs      u,y,x           ; save the registers
+                    bsr       FindSymbol      ; look for the label in the symbol table
+                    stx       <lastsym        ; remember the entry if it was found
+                    ldb       <passnumber     ; which pass is this and keep the carry
+                    bgt       CheckLabelPass2 ; branch if it is the second pass
+                    bcc       LabelInTable    ; branch if the label is already there
+                    lda       #$01            ; the symbol type for a label
+                    ldu       <codeaddress    ; its value is the current code address
+                    lbsr      AddSymbol       ; add it to the symbol table
+                    stx       <lastsym        ; remember the new entry
+                    bcc       SymbolOkReturn  ; return if it was added
+                    bra       SymbolErrReturn ; return the error if not
+
+LabelInTable        tsta                      ; has the symbol been defined
+                    bne       CheckRedefined  ; branch if so
+                    inca                      ; make it a label now
+                    ldu       <codeaddress    ; its value is the current code address
+                    sta       $08,x           ; store the symbol type
+                    stu       $09,x           ; store the symbol value
+                    bra       SymbolOkReturn  ; return with no error
+
+CheckRedefined      cmpa      #$02            ; was it defined by SET
+                    beq       SymbolOkReturn  ; allow it to be defined again if so
+                    ora       #$80            ; mark the symbol as defined twice
+                    sta       $08,x           ; store the marked type
+RedefinedNameErr    ldb       #08             ; the redefined name message
+                    bra       SymbolErrReturn ; return the error
+
+CheckLabelPass2     bcc       CheckPhasing    ; branch if the label was found
+UndefinedNameErr    ldb       #09             ; the undefined name message
+                    bra       SymbolErrReturn ; return the error
+
+CheckPhasing        tsta                      ; was the symbol ever defined
+                    beq       UndefinedNameErr ; branch if not
+                    bita      #$80            ; was it defined twice on the first pass
+                    bne       RedefinedNameErr ; report it again if so
+                    cmpa      #$01            ; is it an ordinary label
+                    bne       SymbolOkReturn  ; leave other types to their pseudo ops
+                    ldd       <codeaddress    ; get the current code address
+                    cmpd      $09,x           ; is it the same as on the first pass
+                    beq       SymbolOkReturn  ; return with no error if so
+                    std       $09,x           ; use the new address from now on
+                    ldb       #10             ; the phasing message
+SymbolErrReturn     orcc      #Carry          ; flag the error
+                    puls      pc,u,y,x        ; return with the message number in B
+
+SymbolOkReturn      andcc     #^Carry         ; flag success
+                    puls      pc,u,y,x        ; restore the registers and return
+
+GetSymbolValue      pshs      u,y,x           ; save the registers
+                    bsr       FindSymbol      ; look for the symbol in the table
+                    ldb       <passnumber     ; which pass is this and keep the carry
+                    bne       CheckSymDefined ; branch if it is not the first
+                    bhs       LoadSymbolValue ; return the value if it was found
+                    clra                      ; the type for an undefined symbol
+                    ldu       #$0000          ; give it a value of zero for now
+                    bsr       AddSymbol       ; add it to the symbol table
+                    bcs       SymbolErrReturn ; return the error if that failed
+                    bra       SymbolOkReturn  ; return the zero value
+
+CheckSymDefined     lda       8,x             ; get the symbol type
+                    beq       UndefinedNameErr ; report it if it was never defined
+LoadSymbolValue     ldd       9,x             ; get the value of the symbol
+                    bra       SymbolOkReturn  ; return with no error
+
+* search the symbol table for a name; the carry is set if there is no match
+FindSymbol          bsr       FindLetterList  ; find the list for its first letter
+                    ldx       ,x              ; get the first entry in that list
+                    bne       CompareSymbol   ; branch if there is one
+                    leay      ,x              ; show that there is no parent entry
+                    bra       SymbolNotFound  ; report that it was not found
+
+CompareSymbol       pshs      x               ; save the address of this entry
+                    ldy       <symname        ; point at the name being looked for
+                    ldb       #8              ; the most characters in a name
+CompareSymbolLoop   lda       ,y+             ; get the next character of the name
+                    beq       CheckSymbolEnd  ; branch if the name ends here
+                    cmpa      ,x+             ; does the entry have the same character
+                    bne       SymbolDiffers   ; branch if not
+                    decb                      ; count the character
+                    bne       CompareSymbolLoop ; loop until all have been compared
+SymbolMatched       puls      x               ; take back the address of the entry
+                    clrb                      ; clear the carry to say it was found
+                    lda       $08,x           ; return the symbol type
+                    rts                       ; return to the caller
+
+CheckSymbolEnd      cmpa      ,x+             ; does the name in the entry end here too
+                    beq       SymbolMatched   ; branch if so as they match
+SymbolDiffers       puls      y               ; take back the entry and keep the flags
+                    bhi       TryGreaterSymbol ; branch if the name comes after this entry
+                    ldx       11,y            ; follow the link to the lesser names
+                    bne       CompareSymbol   ; loop if there is an entry
+                    bra       SymbolNotFound  ; report that it was not found
+
+TryGreaterSymbol    ldx       13,y            ; follow the link to the greater names
+                    bne       CompareSymbol   ; loop if there is an entry
+SymbolNotFound      orcc      #Carry          ; set the carry to say it was not found
+                    rts                       ; return with the last entry in Y
+
+* use the first letter of a symbol to index the table of linked lists
+* exit: X = address of the list pointer for this symbol
+FindLetterList      ldx       <symname        ; point at the symbol name
+                    ldb       ,x              ; get its first letter
+                    ldx       <symindex       ; point at the table of first letters
+                    subb      #'A             ; count from zero for A
+* lowercase symbols have their own lists
+                    cmpb      #'a-'A          ; is it a lowercase letter
+                    blo       IndexLetterList ; branch if not
+                    subb      #'a-'Z-1        ; lowercase follows uppercase in the table
+IndexLetterList     lslb                      ; each entry is two bytes
+                    abx                       ; point at the entry for this letter
+                    rts                       ; return to the caller
+
+* add a new symbol to the table if there is room
+AddSymbol           ldx       <nextsym        ; get the next free entry
+                    pshs      x,a             ; save its address and the symbol type
+                    leax      $0F,x           ; find the end of the new entry
+                    cmpx      <symtabend      ; is it inside the symbol table
+                    blo       LinkNewSymbol   ; branch if so
+                    ldb       #11             ; the symbol table full message
+FatalErr            clr       <listopt        ; turn the listing on so the message shows
+                    lda       #$01            ; the number of the second pass
+                    sta       <passnumber     ; nothing is printed on the first pass
+                    lbsr      ReportError     ; report the error
+                    lbra      ClosePathsAndExit ; close the source files and exit
+
+LinkNewSymbol       stx       <nextsym        ; the free space now starts after this entry
+                    sty       ,--s            ; save the parent entry and test it
+                    bne       CompareNewName  ; branch if there is one
+* start a new linked list with this symbol
+                    leas      2,s             ; drop the empty parent
+                    bsr       FindLetterList  ; find the entry for the first letter
+                    leay      -$0B,x          ; allow for the offset of the lesser link
+                    bra       FillNewSymbol   ; store the link and fill in the entry
+
+* place the new symbol below or above the entry the search stopped at
+CompareNewName      ldx       <symname        ; point at the new symbol name
+CompareNewLoop      lda       ,x+             ; get the next character of the new name
+                    cmpa      ,y+             ; compare it with the entry already there
+                    beq       CompareNewLoop  ; keep going while they match
+                    puls      y               ; get the entry pointer back
+                    blo       FillNewSymbol   ; branch if the new name sorts lower to use the lower link
+                    leay      2,y             ; otherwise step on to use the higher link
+FillNewSymbol       ldx       1,s             ; get the address of the new entry
+                    stx       $0B,y           ; link it from the entry found or the first letter table
+                    ldy       <symname        ; point at the new symbol name
+                    lda       ,y+             ; get its first character
+CopySymbolLoop      sta       ,x+             ; store the character in the entry
+                    lda       ,y+             ; get the next character of the name
+                    bne       CopySymbolLoop  ; copy until the zero at the end
+                    puls      x,a             ; get back the symbol type and the new entry
+                    sta       8,x             ; store the symbol type
+                    stu       9,x             ; store the symbol value
+                    clrb                      ; clear the carry for no error
+                    rts                       ; return with X at the new entry
+
+* write D to the buffer at X as 4 hex digits and a space
+PutHexWordSpace     bsr       PutHexWord      ; add the four digits
+                    sta       <TmpNum         ; keep A for the caller
+                    lda       #C$SPAC         ; get a space
+                    sta       ,x+             ; add it to the output
+                    lda       <TmpNum         ; get A back
+                    rts                       ; return to the caller
+
+* write D to the buffer at X as 4 hex digits
+PutHexWord          exg       a,b             ; put the high byte in B
+                    bsr       PutHexByte      ; write the high byte first
+                    tfr       a,b             ; then fall through with the low byte
+* write B to the buffer at X as 2 hex digits
+PutHexByte          stb       <TmpNum         ; keep the whole byte
+                    andb      #$F0            ; take the high digit first
+                    lsrb                      ; move it down to the low four bits
+                    lsrb                      ; second bit of four
+                    lsrb                      ; third bit of four
+                    lsrb                      ; last bit of four
+                    bsr       PutHexDigit     ; write the high digit
+                    ldb       <TmpNum         ; get the whole byte back
+                    andb      #$0F            ; take the low digit and fall through
+PutHexDigit         cmpb      #$09            ; is it a decimal digit
+                    bls       StoreHexDigit   ; branch if so
+                    addb      #$07            ; skip the characters between 9 and A
+StoreHexDigit       addb      #'0             ; make it an ASCII digit or letter
+                    stb       ,x+             ; add it to the output
+                    rts                       ; return with X past the digit
+
+* convert a number: % starts binary, $ starts hex, anything else is decimal
+ParseNumber         clra                      ; clear D to make the work area
+                    clrb                      ; both bytes of it
+                    pshs      d               ; two bytes for the number so far
+                    pshs      d               ; then the digit count and the digit itself
+                    bsr       FindNextField   ; get the first character of the number
+                    leax      1,x             ; move past it
+                    cmpa      #'%             ; is it a binary number
+                    beq       BinaryDigitLoop ; branch if so
+                    cmpa      #'$             ; is it a hex number
+                    bne       ParseDecimal    ; branch if not as it must be decimal
+* hex number
+HexDigitLoop        bsr       GetDecimalDigit ; get the next digit
+                    bcc       AddHexDigit     ; branch if it is 0 to 9 and already converted
+                    cmpb      #'a             ; is it lowercase
+                    blo       CheckHexLetter  ; branch if not
+                    subb      #'a-'A          ; make it uppercase
+CheckHexLetter      cmpb      #'A             ; is it below the letter A
+                    blo       EndOfNumber     ; branch if so as the number has ended
+                    cmpb      #'F             ; is it above the letter F
+                    bhi       EndOfNumber     ; branch if so as the number has ended
+                    subb      #'A-10          ; turn A to F into 10 to 15
+AddHexDigit         stb       ,s              ; save the digit
+                    ldd       2,s             ; get the number so far
+                    bita      #$F0            ; is the top digit already in use
+                    bne       NumberTooBigErr ; branch if so as there is no room for another
+                    lslb                      ; multiply by 2
+                    rola                      ; through both bytes
+                    lslb                      ; multiply by 4
+                    rola                      ; through both bytes
+                    lslb                      ; multiply by 8
+                    rola                      ; through both bytes
+                    lslb                      ; multiply by 16
+                    rola                      ; through both bytes
+                    addb      ,s              ; put the new digit in the space made
+                    adca      #$00            ; bring in any carry from the low byte
+                    std       2,s             ; save the new number
+                    inc       1,s             ; count the digit
+                    bra       HexDigitLoop    ; go back for the next one
+
+* decimal number
+ParseDecimal        leax      -1,x            ; go back to the first digit
+DecimalDigitLoop    bsr       GetDecimalDigit ; get the next digit
+                    bcs       EndOfNumber     ; branch if the number has ended
+                    stb       ,s              ; save the digit
+                    ldd       2,s             ; get the number so far
+                    lslb                      ; multiply by 2
+                    rola                      ; through both bytes
+                    std       2,s             ; save twice the number
+                    lslb                      ; multiply by 4
+                    rola                      ; through both bytes
+                    lslb                      ; multiply by 8
+                    rola                      ; through both bytes
+                    bcs       NumberTooBigErr ; branch if that overflowed
+                    addd      2,s             ; add twice the number to make ten times
+                    bcs       NumberTooBigErr ; branch if that overflowed
+                    addb      ,s              ; add the new digit
+                    adca      #$00            ; bring in any carry from the low byte
+                    bcs       NumberTooBigErr ; branch if that overflowed
+                    std       2,s             ; save the new number
+                    inc       1,s             ; count the digit
+                    bra       DecimalDigitLoop ; go back for the next one
+
+* binary number
+BinaryDigitLoop     ldb       ,x+             ; get the next digit
+                    subb      #'0             ; convert it from ASCII
+                    blo       EndOfNumber     ; branch if below 0 as the number has ended
+                    lsrb                      ; move the bit into the carry
+                    bne       EndOfNumber     ; branch if it was not 0 or 1 as the number has ended
+                    rol       3,s             ; shift the bit into the number
+                    rol       2,s             ; through the high byte as well
+                    bcs       NumberTooBigErr ; branch if a set bit fell off the top
+                    inc       1,s             ; count the digit
+                    bra       BinaryDigitLoop ; go back for the next one
+
+* get a decimal digit from the buffer at X
+* entry: X=address of the current ASCII digit
+* exit:  B=0 to 9 if it was a digit, carry clear, or
+*        B=the character if it was not a digit, carry set
+GetDecimalDigit     ldb       ,x+             ; get the next character
+                    cmpb      #'0             ; is it below the digit 0
+                    blo       NotDecimalDigit ; branch if so
+                    cmpb      #'9             ; is it a digit
+                    bls       GotDecimalDigit ; branch if so to convert it
+NotDecimalDigit     orcc      #Carry          ; flag that it is not a digit
+                    rts                       ; return with the character in B
+
+* find the next text field by skipping spaces
+* entry: X=address of the current place in the source line
+* exit:  X=address of the start of the next field
+*        A=first character of that field
+FindNextField       lda       ,x+             ; get the next character
+                    cmpa      #C$SPAC         ; is it a space
+                    beq       FindNextField   ; skip it if so
+                    leax      -1,x            ; go back to the character found
+                    rts                       ; return with the character in A
+
+GotDecimalDigit     subb      #'0             ; convert the digit from ASCII
+                    andcc     #^Carry         ; flag that it is a digit
+                    rts                       ; return with the value in B
+
+EndOfNumber         leax      -1,x            ; go back to the character that ended the number
+                    tst       1,s             ; were there any digits
+                    beq       NumberErr       ; branch if not with Z set for not a number
+                    ldd       2,s             ; get the finished number
+                    andcc     #^Carry         ; flag a good number
+                    bra       DropNumberWork  ; return it
+
+NumberTooBigErr     andcc     #^Zero          ; clear Z to show the number was too big
+NumberErr           orcc      #Carry          ; flag the error
+DropNumberWork      leas      4,s             ; drop the work area
+                    rts                       ; return with the number in D
+
+* 16 bit multiply: returns the low 16 bits of D*X in D, X=0
+* the low 16 bits are the same signed or unsigned, so MULD would do on a 6309
+Multiply16          pshs      x,d             ; save both numbers
+                    lda       3,s             ; get the low byte of X
+                    mul                       ; multiply it by the low byte of D
+                    pshs      d               ; save it as the product so far
+                    lda       2,s             ; get the high byte of D
+                    ldb       5,s             ; get the low byte of X
+                    mul                       ; multiply them for the high byte of the product
+                    addb      ,s              ; add the high byte so far
+                    stb       ,s              ; save the new high byte
+                    ldd       3,s             ; get the low byte of D and the high byte of X
+                    mul                       ; multiply them for the high byte of the product
+                    addb      ,s              ; add the high byte so far
+                    stb       ,s              ; save the finished high byte
+                    ldd       ,s              ; get the finished product
+                    ldx       #$0000          ; return zero in X
+                    leas      6,s             ; drop the work area
+                    rts                       ; return with the product in D
+
+* 16 bit by 16 bit unsigned divide
+* DIVQ on a 6309 would work only if D on entry does not have the high bit set,
+* and the range of the dividend would have to be checked first
+* returns X/D (D=quotient, X=remainder), or carry set if D is zero
+Divide16            pshs      y,x,d           ; save the numbers and two bytes for the bit count
+* a 6309 can test D directly
+                    IFNE      H6309           ; test for the 6309
+                    tstd                      ; is the divisor zero
                     ELSE
-                    ldd       ,s                  Get dividend
+                    ldd       ,s              ; is the divisor zero
                     ENDC
-                    bne       L1198               <>0, do the divide
-                    orcc      #$01                /0 error, so exit with carry set
-                    bra       L11B8
+                    bne       StartDivide     ; branch if not
+                    orcc      #Carry          ; flag division by zero
+                    bra       DropDivideWork  ; return the error
 
-L1198               ldd       #$0010              Init A to 0, B=counter for # of powers of 2 subtracts
-                    stb       4,s                 Save ctr
-                    clrb                          Clear carry for shift/rotate
-L119E               lsl       3,s                 Shift out hi bit from original X
-                    rol       2,s
-                    rolb                          Rotate into our new 16 bit word (D)
-                    rola
-                    subd      ,s                  Subtract dividend from it
-                    bmi       L11AC               If wrapped, skip ahead
-                    inc       3,s                 Bump up low byte of answer
-                    bra       L11AE               Go shift to next power of 2, continue
+StartDivide         ldd       #16             ; start with no remainder and 16 bits to do
+                    stb       4,s             ; save the bit count
+                    clrb                      ; clear the rest of the remainder
+DivideBitLoop       lsl       3,s             ; move the next bit out of the dividend
+                    rol       2,s             ; through the high byte as well
+                    rolb                      ; move it into the remainder
+                    rola                      ; through the high byte as well
+                    subd      ,s              ; try taking the divisor away
+                    bmi       RestoreRemainder ; branch if it did not go
+                    inc       3,s             ; set this bit of the quotient
+                    bra       NextDivideBit   ; go on to the next bit
 
-L11AC               addd      ,s                  We wrapped negative, add current power of 2 back
-L11AE               dec       4,s                 Dec number of powers of 2 to go through
-                    bne       L119E               Still more, continue
-                    tfr       d,x                 X=Remainder
-                    ldd       2,s                 D=answer
-                    andcc     #$FE                No error
-L11B8               leas      6,s                 Eat temp stack & return
-                    rts
+RestoreRemainder    addd      ,s              ; put the divisor back
+NextDivideBit       dec       4,s             ; count the bit
+                    bne       DivideBitLoop   ; go back until all 16 are done
+                    tfr       d,x             ; return the remainder in X
+                    ldd       2,s             ; get the quotient
+                    andcc     #^Carry         ; flag no error
+DropDivideWork      leas      6,s             ; drop the work area
+                    rts                       ; return with the quotient and remainder
 
-* expression evaluator
-L11C2               pshs      u,y                 Preserve regs
-                    leau      ,s                  Point U to copy of Y on stack
-                    bsr       L1164               Parse for next field
-                    bsr       L11D0               Check for special chars
-                    andcc     #$FE                Error flag off
-                    puls      pc,u,y              Restore regs & return
+* expression evaluator: returns the value in D, or carry set and the error in B
+EvalExpression      pshs      u,y             ; save the registers
+                    leau      ,s              ; remember the stack level for the error exit
+                    bsr       FindNextField   ; skip any leading spaces
+                    bsr       EvalSum         ; work out the whole expression
+                    andcc     #^Carry         ; flag no error
+                    puls      pc,u,y          ; return with the value in D
 
-L11CE               leax      1,x                 Bump up source ptr
-L11D0               bsr       L1211
-                    pshs      d
-L11D4               lda       ,x                  Get char from source
-                    cmpa      #'-                 Minus?
-                    bne       L11E2               No, check text
-                    bsr       L120F
-* 6309 - NEGD replaces next 3 lines
-                    IFNE      H6309
-                    negd
+EvalInParens        leax      1,x             ; skip the opening parenthesis
+EvalSum             bsr       EvalProduct     ; work out the first term
+                    pshs      d               ; keep it as the running total
+SumLoop             lda       ,x              ; get the character after the term
+                    cmpa      #'-             ; is it a minus sign
+                    bne       CheckPlus       ; branch if not
+                    bsr       EvalNextProduct ; work out the next term
+* on a 6309 NEGD replaces the 3 lines after the ELSE
+                    IFNE      H6309           ; test for the 6309
+                    negd                      ; negate the term
                     ELSE
-                    nega
-                    negb
-                    sbca      #$00
+                    nega                      ; negate the term high byte first
+                    negb                      ; then the low byte
+                    sbca      #$00            ; take the borrow from the high byte
                     ENDC
-                    bra       L11E8
+                    bra       AddTerm         ; add it to the running total
 
-L11E2               cmpa      #'+                 Plus?
-                    bne       L11EE               No, check next
-                    bsr       L120F
-L11E8               addd      ,s
-                    std       ,s
-                    bra       L11D4
+CheckPlus           cmpa      #'+             ; is it a plus sign
+                    bne       CheckExprEnd    ; branch if not
+                    bsr       EvalNextProduct ; work out the next term
+AddTerm             addd      ,s              ; add it to the running total
+                    std       ,s              ; save the new total
+                    bra       SumLoop         ; look for another term
 
-L11EE               tsta                          Null?
-                    beq       L120D
-                    cmpa      #C$CR               CR?
-                    beq       L120D
-                    cmpa      #C$SPAC             Space?
-                    beq       L120D
-                    cmpa      #',                 Comma?
-                    beq       L120D
-                    cmpa      #')                 Rt paren?
-                    beq       L120D
-                    cmpa      #']                 Rt bracket?
-                    beq       L120D
-L1205               ldb       #06                 'expr syntax' error
-L1207               leas      ,u
-                    orcc      #$01
-                    puls      pc,u,y
+CheckExprEnd        tsta                      ; is it the end of the text
+                    beq       ReturnExprValue ; branch if so
+                    cmpa      #C$CR           ; is it the end of the line
+                    beq       ReturnExprValue ; branch if so
+                    cmpa      #C$SPAC         ; is it a space
+                    beq       ReturnExprValue ; branch if so
+                    cmpa      #',             ; is it a comma
+                    beq       ReturnExprValue ; branch if so
+                    cmpa      #')             ; is it a closing parenthesis
+                    beq       ReturnExprValue ; branch if so
+                    cmpa      #']             ; is it a closing bracket
+                    beq       ReturnExprValue ; branch if so
+ExprSyntaxErr       ldb       #06             ; error 6 is expr syntax
+AbandonExpr         leas      ,u              ; drop everything stacked by the evaluator
+                    orcc      #Carry          ; flag the error
+                    puls      pc,u,y          ; return with the error number in B
 
-L120D               puls      pc,d
+ReturnExprValue     puls      pc,d            ; return with the running value in D
 
-L120F               leax      1,x
-L1211               bsr       L123F
-                    pshs      d
-L1215               lda       ,x                  Get char from buffer
-                    cmpa      #'/                 Divide?
-                    bne       L122A               No, check next
-                    bsr       L123D
-                    pshs      x
-                    ldx       2,s
-                    lbsr      L118E
-                    bcc       L1237
-                    ldb       #04                 'div by 0' error
-                    bra       L1207
+EvalNextProduct     leax      1,x             ; skip the plus or minus sign
+EvalProduct         bsr       EvalBitwise     ; work out the first factor
+                    pshs      d               ; keep it as the running product
+ProductLoop         lda       ,x              ; get the character after the factor
+                    cmpa      #'/             ; is it a divide sign
+                    bne       CheckMultiply   ; branch if not
+                    bsr       EvalNextBitwise ; work out the divisor
+                    pshs      x               ; save the source pointer
+                    ldx       2,s             ; get the running product as the dividend
+                    lbsr      Divide16        ; divide it
+                    bcc       SaveProduct     ; branch if that worked
+                    ldb       #04             ; error 4 is div by 0
+                    bra       AbandonExpr     ; give up on the expression
 
-L122A               cmpa      #'*                 Multiply?
-                    bne       L120D               No, return
-                    bsr       L123D
-                    pshs      x
-                    ldx       2,s
-                    lbsr      L116D
-L1237               puls      x
-                    std       ,s
-                    bra       L1215
+CheckMultiply       cmpa      #'*             ; is it a multiply sign
+                    bne       ReturnExprValue ; branch if not to return the product
+                    bsr       EvalNextBitwise ; work out the next factor
+                    pshs      x               ; save the source pointer
+                    ldx       2,s             ; get the running product
+                    lbsr      Multiply16      ; multiply them
+SaveProduct         puls      x               ; get the source pointer back
+                    std       ,s              ; save the new product
+                    bra       ProductLoop     ; look for another factor
 
-L123D               leax      1,x                 Bump up source ptr
-L123F               bsr       L126D
-                    pshs      d
-L1243               lda       ,x
-                    cmpa      #'&                 Logical AND?
-                    bne       L1251               No, check next
-                    bsr       L126B
-* 6309 - ANDD
-                    IFNE      H6309
-                    andd      ,s
+EvalNextBitwise     leax      1,x             ; skip the multiply or divide sign
+EvalBitwise         bsr       EvalUnary       ; work out the first value
+                    pshs      d               ; keep it as the running value
+BitwiseLoop         lda       ,x              ; get the character after the value
+                    cmpa      #'&             ; is it a bitwise AND
+                    bne       CheckBitwiseOr  ; branch if not
+                    bsr       EvalNextUnary   ; work out the next value
+* a 6309 has ANDD
+                    IFNE      H6309           ; test for the 6309
+                    andd      ,s              ; AND it with the running value
                     ELSE
-                    andb      $01,s
-                    anda      ,s
+                    andb      $01,s           ; AND the low bytes
+                    anda      ,s              ; then the high bytes
                     ENDC
-                    bra       L1267
+                    bra       SaveBitwise     ; save the result
 
-L1251               cmpa      #'!                 Logical OR?
-                    bne       L125D               No, check next
-                    bsr       L126B
-* 6309 - ORD
-                    IFNE      H6309
-                    ord       ,s
+CheckBitwiseOr      cmpa      #'!             ; is it a bitwise OR
+                    bne       CheckBitwiseXor ; branch if not
+                    bsr       EvalNextUnary   ; work out the next value
+* a 6309 has ORD
+                    IFNE      H6309           ; test for the 6309
+                    ord       ,s              ; OR it with the running value
                     ELSE
-                    orb       $01,s
-                    ora       ,s
+                    orb       $01,s           ; OR the low bytes
+                    ora       ,s              ; then the high bytes
                     ENDC
-                    bra       L1267
+                    bra       SaveBitwise     ; save the result
 
-L125D               cmpa      #'?                 Logical EOR?
-                    bne       L120D               No, return
-                    bsr       L126B
-* 6309 - EORD
-                    IFNE      H6309
-                    eord      ,s
+CheckBitwiseXor     cmpa      #'?             ; is it a bitwise exclusive OR
+                    bne       ReturnExprValue ; branch if not to return the value
+                    bsr       EvalNextUnary   ; work out the next value
+* a 6309 has EORD
+                    IFNE      H6309           ; test for the 6309
+                    eord      ,s              ; exclusive OR it with the running value
                     ELSE
-                    eorb      $01,s
-                    eora      ,s
+                    eorb      $01,s           ; exclusive OR the low bytes
+                    eora      ,s              ; then the high bytes
                     ENDC
-L1267               std       ,s
-                    bra       L1243
+SaveBitwise         std       ,s              ; save the new running value
+                    bra       BitwiseLoop     ; look for another value
 
-L126B               leax      1,x                 Bump src code ptr up by 1
-L126D               lda       ,x                  Get char from source code
-                    cmpa      #'^                 Is it a NOT?
-                    bne       L1279               No, check next
-                    bsr       L1284               check if next char is some special symbols
-* 6309 - COMD
-                    IFNE      H6309
-                    comd
+EvalNextUnary       leax      1,x             ; skip the bitwise operator
+EvalUnary           lda       ,x              ; get the first character of the value
+                    cmpa      #'^             ; is it a bitwise NOT
+                    bne       CheckNegate     ; branch if not
+                    bsr       EvalAfterUnary  ; work out the operand after it
+* a 6309 has COMD
+                    IFNE      H6309           ; test for the 6309
+                    comd                      ; invert every bit
                     ELSE
-                    comb
-                    coma
+                    comb                      ; invert the low byte
+                    coma                      ; then the high byte
                     ENDC
-                    bra       L1283
+                    bra       ReturnUnary     ; return the result
 
-L1279               cmpa      #'-                 Is it negative?
-                    bne       L1288               No, check next
-                    bsr       L1284
-* 6309 - NEGD
-                    IFNE      H6309
-                    negd
+CheckNegate         cmpa      #'-             ; is it a minus sign
+                    bne       CheckOpenParen  ; branch if not
+                    bsr       EvalAfterUnary  ; work out the operand after it
+* a 6309 has NEGD
+                    IFNE      H6309           ; test for the 6309
+                    negd                      ; negate the value
                     ELSE
-                    nega
-                    negb
-                    sbca      #$00
+                    nega                      ; negate the value high byte first
+                    negb                      ; then the low byte
+                    sbca      #$00            ; take the borrow from the high byte
                     ENDC
-L1283               rts
+ReturnUnary         rts                       ; return with the value in D
 
-L1284               leax      1,x
-L1286               lda       ,x                  Get character from source code
-L1288               cmpa      #'(                 Math grouping start symbol?
-                    bne       L12A2               No, check next
-                    lbsr      L11CE
-                    pshs      a                   (Was D, should save two cycles)
-                    lda       ,x
-                    cmpa      #')                 Math grouping end symbol?
-                    puls      a
-                    beq       L12B6
-                    ldb       #07                 'parens' error
-L129D               leas      2,s                 Eat temp stack
-L129F               lbra      L1207
+EvalAfterUnary      leax      1,x             ; skip the NOT or minus sign
+                    lda       ,x              ; get the first character of the operand
+CheckOpenParen      cmpa      #'(             ; is it an opening parenthesis
+                    bne       CheckCodeAddress ; branch if not
+                    lbsr      EvalInParens    ; work out the expression inside
+                    pshs      a               ; keep the high byte of its value
+                    lda       ,x              ; get the character that ended it
+                    cmpa      #')             ; is it a closing parenthesis
+                    puls      a               ; get the high byte back
+                    beq       SkipOperandChar ; branch if so to move past it
+                    ldb       #07             ; error 7 is parens
+                    leas      2,s             ; drop two bytes though the error exit resets the stack
+RaiseExprErr        lbra      AbandonExpr     ; give up on the expression
 
-L12A2               cmpa      #'*                 Asterisk? (current code address)
-                    bne       L12AA               No, check next
-                    ldd       <u0040              Get current code address (*)
-                    bra       L12B6               Bump up source ptr & return
+CheckCodeAddress    cmpa      #'*             ; is it an asterisk for the current code address
+                    bne       CheckDataAddress ; branch if not
+                    ldd       <codeaddress    ; get the current code address
+                    bra       SkipOperandChar ; move past the asterisk
 
-L12AA               tst       <u005A              If MOTOROLA flag is set, check next
-                    bne       L12B9
-                    cmpa      #'.                 Period? (current data address)
-                    bne       L12B9               No, check next
-                    ldd       <u0042              Get current data address (.)
-                    inc       <u002C              Inc data space ops in current line
-L12B6               leax      1,x                 Bump src code ptr up & return
-                    rts
+CheckDataAddress    tst       <motorolaopt    ; is this the Motorola format
+                    bne       CheckOneChar    ; branch if so as a period means nothing there
+                    cmpa      #'.             ; is it a period for the current data address
+                    bne       CheckOneChar    ; branch if not
+                    ldd       <dataaddress    ; get the current data address
+                    inc       <dataops        ; note that this line works on the data area
+SkipOperandChar     leax      1,x             ; move past the character
+                    rts                       ; return with the value in D
 
-L12B9               cmpa      #''                 Single Quote? (1-character literal)
-                    bne       L12C5               No, check next
-                    ldd       ,x++                load quote+following char
-                    clra                          eat the quote
-                    bra       L12D1               test for CR
+CheckOneChar        cmpa      #''             ; is it a single quote for a one character literal
+                    bne       CheckTwoChars   ; branch if not
+                    ldd       ,x++            ; get the quote and the character after it
+                    clra                      ; lose the quote to leave the character
+                    bra       CheckLiteralCR  ; check the character
 
-L12C5               cmpa      #'"                 Double Quote? (2-character literal)
-                    bne       L12D9               No, must be number or label
-                    leax      1,x                 skip the quote
-                    ldd       ,x++                and load the next 2 chars
-                    cmpa      #C$CR               first = CR?
-                    beq       L12D6
-L12D1               cmpb      #C$CR               second = CR?
-                    beq       L12D6
-                    rts
+CheckTwoChars       cmpa      #'"             ; is it a double quote for a two character literal
+                    bne       EvalNumberOrLabel ; branch if not
+                    leax      1,x             ; skip the quote
+                    ldd       ,x++            ; get both characters
+                    cmpa      #C$CR           ; did the line end at the first one
+                    beq       BadOperandErr   ; branch if so
+CheckLiteralCR      cmpb      #C$CR           ; did the line end at the last one
+                    beq       BadOperandErr   ; branch if so
+                    rts                       ; return with the characters in D
 
-L12D6               lbra      L1205               'expr syntax'
+BadOperandErr       lbra      ExprSyntaxErr   ; report expr syntax
 
 * labels and numbers come here
-L12D9               lbsr      L10B4               process as numeric string
-                    bcc       L12F0               It is a legit numeric, return with no error
-                    beq       L12E4               not a number, try label
-                    ldb       #03                 'in number' error
-                    bra       L129F
+EvalNumberOrLabel   lbsr      ParseNumber     ; try it as a number
+                    bcc       ReturnOperand   ; branch if it was a good one
+                    beq       EvalLabel       ; branch if there were no digits to try it as a label
+                    ldb       #03             ; error 3 is in number
+                    bra       RaiseExprErr    ; give up on the expression
 
-L12E4               bsr       L0368               process label type operand
-                    bcs       L12D6               invalid label, syntax error
-                    lbsr      L0FA2               good label, search in symbol table
-                    bcs       L129F
-L12EE               andcc     #$FE
-L12F0               rts
+EvalLabel           bsr       CopySymbolName  ; copy the name into the symbol buffer
+                    bcs       BadOperandErr   ; branch if it is not a name
+                    lbsr      GetSymbolValue  ; look it up and get its value
+                    bcs       RaiseExprErr    ; branch if that failed with the error number in B
+                    andcc     #^Carry         ; flag no error
+ReturnOperand       rts                       ; return with the value in D
 
-* Copy label field into symbol name buffer
-* First 8 characters of label MUST be unique
-L0368               lbsr      L1164               Find next text field
-                    bsr       L03A0               first char MUST be alphabetic
-                    bcs       L03B7               Nope, exit with error flag set
-                    pshs      u,y
-                    ldu       <u0016              symbol name buffer
-                    ldb       #8                  Max # chars in label
-                    leax      1,x                 advance to 2nd char
-* A=letter, number, period, dollar sign or underscore
-L0393               decb                          Copy the first 8 chars
-                    bmi       L0379               But check them all
-                    sta       ,u+                 Store character in label buffer
-* Copy rest of label into buffer
-L0379               lda       ,x+                 Get char
-                    bsr       L03A0               Check text chars
-                    bcc       L0393               Found one, skip special parsing
-                    cmpa      #'_                 Is it an underscore?
-                    beq       L0393               Yes, go process
-                    cmpa      #'@                 Is it an at sign?
-                    beq       L0393               Yes, go process
-                    cmpa      #'9                 Higher than a 9?
-                    bhi       L039A               Yes, skip ahead
-                    cmpa      #'0                 Is it a number?
-                    bhs       L0393               Yes, go process
-                    cmpa      #'.                 Is it a period?
-                    beq       L0393               Yes, go process
-                    cmpa      #'$                 Is it a dollar sign?
-                    beq       L0393               Yes, go process
-L039A               leax      -1,x                No, rewind to non-label char
-                    clr       ,u+                 Append a NUL to symbol buf
-                    puls      pc,u,y              Restore regs & return
+* copy a symbol name from the source into the symbol name buffer.
+* the name can be any length but its first 8 characters must be unique.
+CopySymbolName      lbsr      FindNextField   ; find the start of the name
+                    bsr       TestAlphabetic  ; the first character must be a letter
+                    bcs       AlphaTestDone   ; return with carry set if it is not
+                    pshs      u,y             ; save the registers the copy uses
+                    ldu       <symname        ; point at the symbol name buffer
+                    ldb       #8              ; only the first 8 characters are kept
+                    leax      1,x             ; step over the first character
+* a name can hold letters, digits, period, dollar, underscore and at sign
+CopyLabelLoop       decb                      ; count this character
+                    bmi       NextSymbolChar  ; branch if 8 are already stored
+                    sta       ,u+             ; add it to the symbol name
+* characters after the eighth are checked but not stored
+NextSymbolChar      lda       ,x+             ; get the next character of the name
+                    bsr       TestAlphabetic  ; see if it is a letter
+                    bcc       CopyLabelLoop   ; branch if so to keep it
+                    cmpa      #'_             ; is it an underscore
+                    beq       CopyLabelLoop   ; branch if so to keep it
+                    cmpa      #'@             ; is it an at sign
+                    beq       CopyLabelLoop   ; branch if so to keep it
+                    cmpa      #'9             ; is it above the digits
+                    bhi       SymbolNameEnds  ; branch if so as the name has ended
+                    cmpa      #'0             ; is it a digit
+                    bhs       CopyLabelLoop   ; branch if so to keep it
+                    cmpa      #'.             ; is it a period
+                    beq       CopyLabelLoop   ; branch if so to keep it
+                    cmpa      #'$             ; is it a dollar sign
+                    beq       CopyLabelLoop   ; branch if so to keep it
+SymbolNameEnds      leax      -1,x            ; step back to the character that ended the name
+                    clr       ,u+             ; end the symbol name with a zero
+                    puls      pc,u,y          ; restore the registers and return with carry clear
 
-* Test for alphabetic [A-Za-z] set carry if not (shorter & faster RVH)
-L03A0               cmpa      #'Z                 Uppercase or less?
-                    bhi       L03A7               No, check for lowercase
-                    cmpa      #'A                 Uppercase letter?
-                    rts                           return carry set if not A-Z
+* test for a letter (A-Z or a-z), and set carry if it is not one. (RVH)
+TestAlphabetic      cmpa      #'Z             ; is it above the uppercase letters
+                    bhi       TestLowercase   ; branch if so to try lowercase
+                    cmpa      #'A             ; set carry if it is below the uppercase letters
+                    rts                       ; return with carry clear for an uppercase letter
 
-L03A7               cmpa      #'z                 Lowercase or less?
-                    bhi       L03B5               No, above 'z'
-                    cmpa      #'a                 lowercase letter?
-                    blo       L03B7               No, between 'Z' & 'a'
-                    IFNE      DOCASE
-                    anda      <u000D              Apply case mask
+TestLowercase       cmpa      #'z             ; is it above the lowercase letters
+                    bhi       NotAlphabetic   ; branch if so as it is not a letter
+                    cmpa      #'a             ; is it a lowercase letter
+                    blo       AlphaTestDone   ; return with carry set if it is between the two cases
+                    IFNE      DOCASE          ; if symbols can be case sensitive
+                    anda      <casemask       ; fold it to uppercase if the mask says so
                     ELSE
-                    anda      #$5F                Force to uppercase
-                    ENDC      DOCASE
-                    rts
+                    anda      #$5F            ; fold it to uppercase
+                    ENDC                      ; DOCASE
+                    rts                       ; return with carry clear for a letter
 
-L03B5               orcc      #$01                Non-alphabetic, set carry & return
-L03B7               rts
+NotAlphabetic       orcc      #Carry          ; set carry to say it is not a letter
+AlphaTestDone       rts                       ; return with the answer in carry
 
-* write a byte to code buffer
-* Entry: A=byte to add
-* update running CRC value - NOTE ONLY CALLED FROM L130D, SO INLINE
-L130D               pshs      x,d                 Update CRC with byte in A:Save regs that we need again below
-                    ldx       <u001B              current loc
-                    sta       ,x+                 write new byte
-                    stx       <u001B              update ptr
-                    cmpx      <u0010              buffer full?
-                    blo       L1321               no, return
-                    bsr       L1322               yes, write it out
-                    ldx       <u000E              Get ptr to object code buffer
-                    stx       <u001B              and reset current buffer ptr to start
-L1321               puls      pc,x,d
+* add a byte to the object code buffer, and write the buffer out when full.
+* entry: A=byte to add
+* the CRC is brought up to date when the buffer is written.
+BufferCodeByte      pshs      x,d             ; save the registers used here
+                    ldx       <codeptr        ; point at the next free place in the code buffer
+                    sta       ,x+             ; store the byte there
+                    stx       <codeptr        ; remember the new free place
+                    cmpx      <symindex       ; is the buffer full
+                    blo       CodeByteStored  ; branch if not
+                    bsr       FlushCodeWithCRC ; write it out and update the CRC
+                    ldx       <codebuf        ; point at the start of the code buffer
+                    stx       <codeptr        ; start filling it again from there
+CodeByteStored      puls      pc,x,d          ; restore the registers and return
 
-* Flush code buffer, update CRC block
-L1322               clr       <SkipCRC            Flag that we are updating CRC
-* flush code buffer contents, and update CRC as a block if flag clear
-L1323               pshs      u,y,x,d             Save regs
-* Move F$CRC from above to here (before O flag check, since we need to calc
-* it irregardless so it shows up in a listing with no object file), and do
-* whole buffer size in one call
+* write out the object code buffer and update the CRC for the whole block
+FlushCodeWithCRC    clr       <SkipCRC        ; ask for the CRC to be updated
+* write out the object code buffer, updating the CRC only if SkipCRC is 0
+FlushCodeBuffer     pshs      u,y,x,d         ; save the registers
+* the CRC is updated here, before the test for an object file, because it
+* must show in a listing even with no object file. One F$CRC call does the
+* whole buffer.
 * --- start of new code
-                    ldd       <u001B              Get current object file buffer position
-                    subd      <u000E              still at start of buffer? (ie 0 bytes to write?)
-                    beq       L1340               Nothing to write, so no CRC update either
-* Edition 11, Rev 2: hopefully fixes bug with code generated BEFORE 'mod' encountered (like REL) LCB 08/25/20
-* D is now the size of the buffer to Write, so save it (in case CRC is different size)
-                    pshs      d                   Save size to write
-                    ldx       <StartCRC           Have something to write, see if we have an alt start position for CRC calc ('mod')
-                    beq       NoAltCRC            No alternate, use current settings
-                    ldd       <u001B              Get current position in buffer
-                    subd      <StartCRC           Subtract position to start CRC calc (size of CRC calc)
-                    ldx       <StartCRC           Get ptr to start CRC part of buffer
-                    clr       <StartCRC           Zero out Alt start (only 1 MOD statement per file)
-                    clr       <StartCRC+1
-                    bra       AltCRC              Do CRC skipping bytes before MOD
+                    ldd       <codeptr        ; get the end of the code in the buffer
+                    subd      <codebuf        ; work out how many bytes are waiting
+                    beq       FlushCodeDone   ; branch if there are none
+* Edition 11, revision 2: fixes the CRC when code comes before MOD, as in REL.
+* D is the number of bytes to write; the CRC may cover fewer. (LCB 08/25/20)
+                    pshs      d               ; save the number of bytes to write
+                    ldx       <StartCRC       ; did a module start partway through the buffer
+                    beq       NoAltCRC        ; branch if not to use the whole buffer
+                    ldd       <codeptr        ; get the end of the code in the buffer
+                    subd      <StartCRC       ; work out how many bytes the module has here
+                    ldx       <StartCRC       ; start the CRC at the module header
+                    clr       <StartCRC       ; forget the module start now that it is used
+                    clr       <StartCRC+1     ; and its low byte
+                    bra       AltCRC          ; go and update the CRC without the bytes before the module
 
-NoAltCRC            ldx       <u000E              Get ptr to start of buffer for update/write
-AltCRC              tfr       d,y                 Save # of bytes to CRC update/write into Y
-                    lda       <SkipCRC            Are we updating CRC?
-                    bne       WritOnly            No, skip that (we are on final block)
-StCRCGd             tfr       dp,a                MSB of CRC buffer ptr
-                    ldb       #u0051              LSB of CRC buffer ptr
-                    tfr       d,u                 Put in proper register for F$CRC
-                    os9       F$CRC               Update CRC for whole object file buffer in 1 shot
+NoAltCRC            ldx       <codebuf        ; start the CRC at the start of the buffer
+AltCRC              tfr       d,y             ; put the number of bytes where F$CRC wants it
+                    lda       <SkipCRC        ; is the CRC to be left alone
+                    bne       WritOnly        ; branch if so as this is the final write
+StCRCGd             tfr       dp,a            ; get the high byte of the address of the CRC
+                    ldb       #crcvalue       ; and the low byte
+                    tfr       d,u             ; point at the CRC so far
+                    os9       F$CRC           ; add the whole block to the CRC in one call
 * --- end of new code
-WritOnly            puls      y                   Get write size back, this time into Y for I$Write call
-                    lda       <u0058              O flag?
-                    beq       L1340               no, exit (no outfile)
-                    lda       <u003E              code generation (second) pass?
-                    beq       L1340               no, exit
-                    ldx       <u000E              Get start of write buffer
-                    lda       <u0019              A=outfile path #
-                    beq       L1340               if path=0, no outfile, exit
-                    os9       I$Write             write the buffer
-                    bcs       L1341               If Write had error, restore U, print summary, exit
-L1340               puls      d,x,y,u,pc          Restore regs & return
+WritOnly            puls      y               ; get back the number of bytes to write
+                    lda       <objopt         ; was an object file asked for
+                    beq       FlushCodeDone   ; branch if not
+                    lda       <passnumber     ; is this the first pass
+                    beq       FlushCodeDone   ; branch if so as only the second pass writes code
+                    ldx       <codebuf        ; point at the start of the code buffer
+                    lda       <objpath        ; get the path to the object file
+                    beq       FlushCodeDone   ; branch if it is not open
+                    os9       I$Write         ; write the code to the object file
+                    bcs       ObjectWriteErr  ; branch if that failed
+FlushCodeDone       puls      d,x,y,u,pc      ; restore the registers and return
 
-L1341               ldu       6,s                 Get U back (in case needed for summary stuff)
-L1342               os9       F$PErr              yes, print OS9 error message
-                    ldb       #18                 'object path' error
-                    lbsr      L02FA               then print ASM error message
-                    lbra      L15A2               Print summary and exit (since doing F$Exit, don't care about fixing up stack)
+ObjectWriteErr      ldu       6,s             ; get back the U of the caller from the stack
+                    os9       F$PErr          ; print the system error message
+                    ldb       #18             ; the object path message
+                    lbsr      ReportError     ; print it as an assembler error
+                    lbra      PrintSummary    ; print the summary and exit without tidying the stack
 
-*
-L1368               lda       <u0057
-                    beq       L139A
-                    lda       <u0056              Get 'L'ist option flag
-                    bmi       L139A               -1 means NO listing, so skip listing line
-L1370               lda       <u0035              Get # of lines until end of current page
-                    bne       L137B               Still some, skip ahead
-                    pshs      x
-                    lbsr      L1408               Start next page (form feed or series of CR's)
-                    puls      x
-L137B               bsr       L138A
-                    lda       <u003E              Get pass counter
-                    beq       L1387               1st pass, skip ahead
-                    lda       <u0056              2nd pass, Get L option flag
-                    bmi       L1387               If -1, no listing wanted, reset listing output buffer ptr & return
-                    dec       <u0035              Dec # lines left to end of page
-L1387               ldx       <u0004              X=ptr to start of listing output buffer & return
-                    rts
+* print an error message or summary line, with paging if a listing is on
+PrintMessageLine    lda       <listwanted     ; did the command line ask for a listing
+                    beq       WriteListLine   ; branch if not to write the line without paging
+                    lda       <listopt        ; is the listing turned on at this point
+                    bmi       WriteListLine   ; branch if not to write the line without paging
+PrintListingLine    lda       <linesleft      ; are there lines left on this page
+                    bne       WriteCountedLine ; branch if so
+                    pshs      x               ; save the end of the line
+                    lbsr      StartNewPage    ; start a new page with its header
+                    puls      x               ; get back the end of the line
+WriteCountedLine    bsr       WriteLineIfWanted ; write the line if it is wanted
+                    lda       <passnumber     ; is this the first pass
+                    beq       ResetListPointer ; branch if so as nothing was written
+                    lda       <listopt        ; is the listing turned on
+                    bmi       ResetListPointer ; branch if not as the page is not being counted
+                    dec       <linesleft      ; one line less on this page
+ResetListPointer    ldx       <listbuf        ; point back at the start of the listing line
+                    rts                       ; return ready to build the next line
 
-L138A               lda       <u0057
-                    beq       L1392
-                    lda       <u0056              Get L opt flag
-                    bpl       L139A
-L1392               lda       <u005C              Get E opt flag
-                    beq       L1387               Reset output line buffer to start & return
-                    lda       <u0021              Get error count for current line
-                    beq       L1387               No errors, reset listing output buffer ptr & return
-L139A               lda       <u003E              Get pass counter
-                    beq       L1387               If 0, reset X to start of listing output buffer & return
-                    pshs      y,a
-                    bsr       L13B8               Append CR to string @ ,X
-                    ldb       <u0037              Get page width
-                    ldx       <u0004              Get ptr to listing output buffer
-                    abx                           Point to end of line in output buffer
-                    bsr       L13B8               Add CR to end of line in output buffer
-                    ldx       <u0004              Get ptr to start of listing output buffer
-                    ldy       #133                listing buffer width=132 chars+CR (max size to write)
-                    lda       <u001A              Get path # for listing
-                    os9       I$WritLn            Write the line out
-                    puls      pc,y,a
+WriteLineIfWanted   lda       <listwanted     ; did the command line ask for a listing
+                    beq       CheckErrorLine  ; branch if not to show only lines with errors
+                    lda       <listopt        ; is the listing turned on at this point
+                    bpl       WriteListLine   ; branch if so to write the line
+CheckErrorLine      lda       <erroropt       ; are error messages wanted
+                    beq       ResetListPointer ; branch if not to drop the line
+                    lda       <lineerrors     ; were there any errors in this line
+                    beq       ResetListPointer ; branch if not to drop the line
+WriteListLine       lda       <passnumber     ; is this the first pass
+                    beq       ResetListPointer ; branch if so as only the second pass lists
+                    pshs      y,a             ; save the registers used here
+                    bsr       AppendCR        ; end the line with a carriage return
+                    ldb       <pagewidth      ; get the width of the page
+                    ldx       <listbuf        ; point at the start of the line
+                    abx                       ; point at the last column allowed
+                    bsr       AppendCR        ; cut the line off there if it is longer
+                    ldx       <listbuf        ; point back at the start of the line
+                    ldy       #133            ; write up to 132 characters and a carriage return
+                    lda       <listpath       ; get the path for the listing
+                    os9       I$WritLn        ; write the line as far as its first carriage return
+                    puls      pc,y,a          ; restore the registers and return
 
-* append a CR to end of string
-L13B8               lda       #C$CR               CR
-                    sta       ,x+                 Append to end of buffer & return
-                    rts
+* add a carriage return to the end of the line at X
+AppendCR            lda       #C$CR           ; get a carriage return
+                    sta       ,x+             ; add it to the line
+                    rts                       ; return with X just past it
 
-* print Date & Time as MM/DD/YYYY hh:mm:ss
-L13BD               leas      -$06,s              allocate a date buffer on stack
-                    pshs      x
-                    leax      $02,s               X=addr of date buffer
-                    os9       F$Time              get Date/Time packet
-                    puls      x
-                    bcs       L13F0               exit on error
-                    lda       $01,s               get month byte
-                    bsr       L13F7               write 2-digit month
-                    ldb       #'/
-                    stb       ,x+                 and a slash
-                    lda       $02,s               get day byte
-                    bsr       L13F7               write 2-digit day
-                    stb       ,x+                 and another slash
-* shorter 1900-2155 fix
+* add the date and time to the line at X as MM/DD/YYYY hh:mm:ss
+AppendDateTime      leas      -$06,s          ; make room for the 6 byte time packet
+                    pshs      x               ; save the place in the line
+                    leax      $02,s           ; point at the time packet
+                    os9       F$Time          ; get the date and time from the system
+                    puls      x               ; get back the place in the line
+                    bcs       FreeDateBuffer  ; branch if that failed to add only a space
+                    lda       $01,s           ; get the month
+                    bsr       AppendTwoDigits ; add it as two digits
+                    ldb       #'/             ; get a slash to separate the parts of the date
+                    stb       ,x+             ; add it after the month
+                    lda       $02,s           ; get the day
+                    bsr       AppendTwoDigits ; add it as two digits
+                    stb       ,x+             ; add another slash as B is preserved
+* shorter fix for the years 1900 to 2155.
 * ++START++
-                    ldb       ,s                  system years in B (0-255)
-                    lda       #19-1               century in A
-c.loop              inca                          add a century
-                    subb      #100                subtract 100 yrs
-                    bhs       c.loop              until yr<0
-                    addb      #100                restore year to 00-99 range
-                    bsr       L13F7               write 2-digit century
-                    tfr       b,a                 retrieve adjusted year
+                    ldb       ,s              ; get the years since 1900
+                    lda       #19-1           ; start one below the century 19
+c.loop              inca                      ; count one more century
+                    subb      #100            ; take 100 years away
+                    bhs       c.loop          ; repeat until the years go below zero
+                    addb      #100            ; put back the last 100 to get the year of the century
+                    bsr       AppendTwoDigits ; add the century as two digits
+                    tfr       b,a             ; get the year of the century
 * ++END++
-                    bsr       L13F7               write 2-digit year
-                    bsr       L13F2               and a space
-                    lda       $03,s               get hours byte
-                    bsr       L13F7               write 2-digit hours
-                    ldb       #':
-                    stb       ,x+                 and a colon
-                    lda       $04,s               get minutes byte
-                    bsr       L13F7               write 2-digit minutes
-                    stb       ,x+                 and another colon
-                    lda       $05,s               get seconds byte
-                    bsr       L13F7               write 2-digit seconds
-L13F0               leas      $06,s               release date buffer
-L13F2               lda       #C$SPAC
-                    sta       ,x+                 and write another space
-                    rts
+                    bsr       AppendTwoDigits ; add it as two digits
+                    bsr       AppendSpace     ; add a space before the time
+                    lda       $03,s           ; get the hour
+                    bsr       AppendTwoDigits ; add it as two digits
+                    ldb       #':             ; get a colon to separate the parts of the time
+                    stb       ,x+             ; add it after the hour
+                    lda       $04,s           ; get the minutes
+                    bsr       AppendTwoDigits ; add them as two digits
+                    stb       ,x+             ; add another colon as B is preserved
+                    lda       $05,s           ; get the seconds
+                    bsr       AppendTwoDigits ; add them as two digits
+FreeDateBuffer      leas      $06,s           ; give back the room for the time packet
+AppendSpace         lda       #C$SPAC         ; get a space
+                    sta       ,x+             ; add it to the line
+                    rts                       ; return with X just past it
 
-* write Reg.A to buffer as 2-digit decimal ASCII
-L13F7               pshs      b
-                    ldb       #'0-1
-L13FB               incb
-                    suba      #10
-                    bhs       L13FB
-                    stb       ,x+
-                    adda      #'0+10
-                    sta       ,x+
-                    puls      pc,b
+* add the number in A to the line at X as two decimal digits
+AppendTwoDigits     pshs      b               ; save the B of the caller
+                    ldb       #'0-1           ; start one below the digit zero
+CountTensLoop       incb                      ; count one more ten
+                    suba      #10             ; take ten away
+                    bhs       CountTensLoop   ; repeat until the number goes below zero
+                    stb       ,x+             ; add the tens digit to the line
+                    adda      #'0+10          ; put back the last ten and make it a digit
+                    sta       ,x+             ; add the units digit to the line
+                    puls      pc,b            ; restore B and return
 
-* Copy a string from Y-buf (src) to X-buf (listing buffer)
-* until Null or EOL terminator or end of buffer.
-L11BB               cmpx      <u0014              reached end of listbuf?
-                    bhs       L11BD               yes, stop copying
-                    sta       ,x+
-L11BD               lda       ,y+                 Enter here:
-                    beq       L11C1               exit if Null
-                    cmpa      #C$CR               ..or EOL
-                    bne       L11BB               else copy
-L11C1               rts
+* copy a string from Y to the listing line at X. Enter at AppendString.
+* stops at a zero or carriage return; what does not fit is skipped.
+StoreStringChar     cmpx      <listend        ; is the listing buffer full
+                    bhs       AppendString    ; branch if so to skip the character
+                    sta       ,x+             ; add the character to the line
+AppendString        lda       ,y+             ; get the next character of the string
+                    beq       StringAppended  ; branch if a zero ends the string
+                    cmpa      #C$CR           ; is it a carriage return
+                    bne       StoreStringChar ; branch if not to add it to the line
+StringAppended      rts                       ; return with Y just past the end of the string
 
-* Do page break (either form feed or series of CR's)
-L1408               lda       <u0056
-                    bmi       L1476
-                    lda       <u0059              Get F (form feed) option flag
-                    beq       L1414               If 0, print CR's until we have finished page height
-                    bsr       L147D               Form feed flag set, print FF instead
-                    bra       L141A
+* start a new page with a form feed or enough carriage returns
+StartNewPage        lda       <listopt        ; is the listing turned on
+                    bmi       PageBreakDone   ; branch if not as there is no page to break
+                    lda       <formfeedopt    ; are form feeds wanted
+                    beq       FinishPageWithCRs ; branch if not to fill the page with blank lines
+                    bsr       WriteFormFeed   ; write a form feed
+                    bra       PrintPageHeader ; go and print the header of the new page
 
-L1414               ldb       <u0035              Get # lines until end of page
-                    addb      #3                  Add 3 more
-                    bsr       L1471               Write out that many CR's to listing output path
-L141A               ldx       <u0004              Get ptr to current pos in output string buffer
-                    pshs      x                   Save on stack
-                    ldx       <u0002              Get ptr to header output buffer
-                    stx       <u0004              Save as current output string buffer
-                    ldb       <u0036              Get page height
-                    subb      #4                  -4 (header, footer, etc. I presume?)
-                    stb       <u0035              Save # lines left to print on current page
-                    lbsr      L01E5               Prefill list buffer with 132 spaces
-                    leay      <L14A5,pc           Point to 'Microware OS-9 Assembler' etc.
-                    bsr       L11BD               Append string to output buffer
-                    lbsr      L13BD               Append date/time to output buffer
-                    ldx       <u0004              Get current output line ptr
-                    ldb       <u0037              Get page width
-                    subb      #6                  -6
-                    abx                           Point there
-                    ldd       <u003A              Get page #
-                    lbsr      L1084               Convert to ASCII, append to output buffer
-                    inc       <u003A+1            Increase page # lsb
-                    bne       L1447
-                    inc       <u003A              Increase page # msb
-L1447               leax      -$08,x              Point back 8 chars in output buffer
-                    leay      <L149F,pc           Point to 'Page'
-                    bsr       L11BD               Append string to output buffer
-                    leax      3,x                 Skip ahead 3 chars in output buffer
-                    lbsr      L1370
-                    ldy       <u000A              print NAM field
-                    bsr       L11BD               Append to output buffer
-                    bsr       L13F2               print " - "
-                    lda       #'-
-                    sta       ,x+
-                    bsr       L13F2
-                    ldy       <u0008              print TTL field
-                    bsr       L11BD               Append to output buffer
-                    lbsr      L1370
-                    puls      x                   Get back original output buffer ptr
-                    stx       <u0004              Save back as current position in output buffer
-                    ldb       #$01                1 CR to append
-L1471               bsr       L1479               Write it out
-                    decb                          Done all chars to append?
-                    bne       L1471               No, do until done.
-L1476               ldx       <u0004              Get current output listing buffer ptr & return
-                    rts
+FinishPageWithCRs   ldb       <linesleft      ; get the number of lines left on the page
+                    addb      #3              ; add the 3 blank lines at the foot of the page
+                    bsr       WriteCRsLoop    ; write that many carriage returns
+PrintPageHeader     ldx       <listbuf        ; get the start of the listing line
+                    pshs      x               ; save it while the header is built
+                    ldx       <headerbuf      ; point at the page header buffer
+                    stx       <listbuf        ; build lines there for now
+                    ldb       <pageheight     ; get the number of lines on a page
+                    subb      #4              ; leave out 3 lines at the foot and 1 below the header
+                    stb       <linesleft      ; set the number of lines left on this page
+                    lbsr      ClearListBuffer ; fill the header with spaces
+                    leay      <BannerText,pc  ; point at the name of the assembler
+                    bsr       AppendString    ; add it to the header
+                    lbsr      AppendDateTime  ; add the date and time
+                    ldx       <listbuf        ; point at the start of the header
+                    ldb       <pagewidth      ; get the width of the page
+                    subb      #6              ; go back 6 columns from the right edge
+                    abx                       ; point at the place for the page number
+                    ldd       <pagenumber     ; get the page number
+                    lbsr      AppendDecimal   ; add it as 5 digits
+                    inc       <pagenumber+1   ; count this page
+                    bne       AppendPageWord  ; branch if the low byte did not wrap
+                    inc       <pagenumber     ; carry into the high byte
+AppendPageWord      leax      -$08,x          ; go back over the number and room for the word before it
+                    leay      <PageText,pc    ; point at the word Page
+                    bsr       AppendString    ; add it over the first two digits of the number
+                    leax      3,x             ; step past the three digits that remain
+                    lbsr      PrintListingLine ; print the first line of the header
+                    ldy       <namebuf        ; point at the name from NAM
+                    bsr       AppendString    ; start the second line with it
+                    bsr       AppendSpace     ; add a space
+                    lda       #'-             ; get a dash to separate the name and title
+                    sta       ,x+             ; add it to the line
+                    bsr       AppendSpace     ; add another space
+                    ldy       <titlebuf       ; point at the title from TTL
+                    bsr       AppendString    ; add it to the line
+                    lbsr      PrintListingLine ; print the second line of the header
+                    puls      x               ; get back the start of the listing line
+                    stx       <listbuf        ; build lines there again
+                    ldb       #$01            ; leave one blank line below the header
+WriteCRsLoop        bsr       WriteOneCR      ; write a carriage return
+                    decb                      ; one less to write
+                    bne       WriteCRsLoop    ; repeat until all are written
+PageBreakDone       ldx       <listbuf        ; point at the start of the listing line
+                    rts                       ; return ready to build the next line
 
-L1479               lda       #C$CR               Writing out CR('s)
-                    fcb       $8c                 CMPX opcode to skip two bytes (same speed, saves a byte)
-L147D               lda       #C$FORM             Writing out Form Feed
-L147F               pshs      y,x,d
-                    lda       <u003E              Get pass counter
-                    beq       L1498               If pass 0, return
-                    lda       <u0057
-                    beq       L1498
-                    lda       <u0056              Get L (listing) option flag
-                    bmi       L1498               Not set, return
-                    lda       <u001A              Get path # for listing
-                    leax      ,s                  Output line is on stack
-                    ldy       #$0001              Single char to write (Form feed or CR)
-                    os9       I$WritLn            Write it out
-L1498               puls      pc,y,x,d            restore regs & return
+WriteOneCR          lda       #C$CR           ; get a carriage return to write
+                    fcb       $8c             ; skip the next instruction
+WriteFormFeed       lda       #C$FORM         ; the character that ends a page
+                    pshs      y,x,d           ; save the registers with the character on top
+                    lda       <passnumber     ; which pass is this
+                    beq       ListCharDone    ; branch if the first which lists nothing
+                    lda       <listwanted     ; was a listing asked for
+                    beq       ListCharDone    ; branch if not
+                    lda       <listopt        ; is the listing switched on
+                    bmi       ListCharDone    ; branch if not
+                    lda       <listpath       ; the listing path
+                    leax      ,s              ; point at the character on the stack
+                    ldy       #$0001          ; one character to write
+                    os9       I$WritLn        ; write it
+ListCharDone        puls      pc,y,x,d        ; restore the registers and return
 
-L149F               fcc       'Page '
-                    fcb       $00
-L14A5               fcc       'Microware OS-9 Assembler RS Version 01.00.00    '
-                    fcb       $00
-L1533               fcc       'ASM:'
+PageText            fcc       'Page '         ; goes before the page number in the header
+                    fcb       $00             ; end of the text
+BannerText          fcc       'Microware OS-9 Assembler RS Version 01.00.00    ' ; the program name in the page header
+                    fcb       $00             ; end of the text
+PromptText          fcc       'ASM:'          ; the prompt for interactive mode
 
-L1537               pshs      u,y,x,d
-                    lda       <u005D              Interactive mode?
-                    beq       L1549               No, skip user prompt
-                    leax      <L1533,pc           Point to 'ASM:'
-                    ldy       #$0004              Size of text
-                    lda       <u001A              Get output path #
-                    os9       I$Write             Write it out
-L1549               ldx       <u0000              input buffer
-                    ldy       #InBufSiz           read 132 max (may be able to do 212 since overlapping buffers, but too wide for output)
-                    lda       <u0018              input path number
-L1551               os9       I$ReadLn
-                    bcc       TabFix              was->L156A
-                    cmpb      #E$EOF              EOF?
-                    bne       L1560
-                    bsr       L156C               Close current source file & remove it's path from open file path stack
-                    bcc       L1549
-L155E               bra       L156A
+ReadSourceLine      pshs      u,y,x,d         ; save the registers
+                    lda       <interactiveopt ; is this interactive mode
+                    beq       ReadLineLoop    ; branch if not as no prompt is needed
+                    leax      <PromptText,pc  ; point at the prompt
+                    ldy       #$0004          ; the length of the prompt
+                    lda       <listpath       ; prompt on the listing path
+                    os9       I$Write         ; write the prompt
+ReadLineLoop        ldx       <srcline        ; point at the source line buffer
+                    ldy       #InBufSiz       ; the longest line to read
+                    lda       <srcpath        ; the current source file
+                    os9       I$ReadLn        ; read the next source line
+                    bcc       TabFix          ; branch if that worked to replace its tabs
+                    cmpb      #E$EOF          ; was it the end of the file
+                    bne       SourceReadErr   ; branch if it was another error
+                    bsr       CloseSourceFile ; go back to the file that used this one
+                    bcc       ReadLineLoop    ; branch if there was one to read its next line
+                    bra       ReadLineDone    ; return with carry set at the end of the source
 
-L1560               os9       F$PErr
-                    ldb       #17                 'input path' error
-                    lbsr      L02FA               Error printing routine
-                    bsr       L156C               Close current source file & remove it's path from open file path stack
-L156A               puls      pc,u,y,x,d
+SourceReadErr       os9       F$PErr          ; print the system error
+                    ldb       #17             ; the input path error message
+                    lbsr      ReportError     ; report it as an assembler error
+                    bsr       CloseSourceFile ; go back to the file that used this one
+ReadLineDone        puls      pc,u,y,x,d      ; restore the registers and return
 
-* Close current source path, and remove that path # from open file path stack
-L156C               ldu       <u001F              Get ptr to open file path #'s stack
-                    cmpu      <u0006              Any paths on stack?
-                    bne       L1576               Yes, close path & remove path from path # stack
-                    orcc      #$01                No, exit with error
-                    rts
+* go back to the source file that used the current one
+CloseSourceFile     ldu       <pathstackptr   ; get the stack of open source paths
+                    cmpu      <pathstack      ; is any path stacked
+                    bne       PopSourcePath   ; branch if so to go back to it
+                    orcc      #Carry          ; set carry as this was the outermost file
+                    rts                       ; and return
 
-* Close current source path, and remove that path # from open file path stack
-L1576               lda       <u0018              Get path # for current source file
-                    pulu      b                   Get last path # from open file path # stack
-                    stu       <u001F              Save updated open file path # stack ptr
-                    stb       <u0018              Save last path # as current path #
-                    os9       I$Close             Close original current path
-                    bcc       L1586               No error, return
-                    os9       F$PErr              If error, print it & return
-L1586               rts
+* close the current source file and take the last path off the stack
+PopSourcePath       lda       <srcpath        ; the file that has ended
+                    pulu      b               ; get the path of the file that used it
+                    stu       <pathstackptr   ; save the new top of the stack
+                    stb       <srcpath        ; carry on reading from that file
+                    os9       I$Close         ; close the ended file
+                    bcc       CloseSourceDone ; branch if that worked
+                    os9       F$PErr          ; print the system error
+CloseSourceDone     rts                       ; return to the caller
 
-* RVH add-on: accept tabs in source text by
-* converting them to spaces. X=inbuf,Y=count
-TabFix              ldd       #C$RARR*256+C$SPAC  ($0920)  A=tab, B=space
-t.loop              cmpa      ,x+                 is it a tab?
-                    bne       t.next
-                    stb       -1,x                yes, change to space
-t.next              leay      -1,y
-                    bne       t.loop              scan to end of input
-                    andcc     #$FE                error flag off
-                    bra       L156A               and return
+* accept tabs in the source by turning them into spaces, added by RVH
+* entry: X = the source line, Y = the number of characters read
+TabFix              ldd       #C$RARR*256+C$SPAC ; a tab in A and a space in B
+t.loop              cmpa      ,x+             ; is this character a tab
+                    bne       t.next          ; branch if not
+                    stb       -1,x            ; put a space in its place
+t.next              leay      -1,y            ; count the character
+                    bne       t.loop          ; branch if there are more in the line
+                    andcc     #^Carry         ; clear carry for a good read
+                    bra       ReadLineDone    ; restore the registers and return
 
-L14D6               fcc       ' error(s)'
-                    fcb       $00
-L14E0               fcc       ' warning(s)'
-                    fcb       $00
-L14EC               fcc       ' program bytes generated'
-                    fcb       $00
-L1505               fcc       ' data bytes allocated'
-                    fcb       $00
-L151B               fcc       ' bytes used for symbols'
-                    fcb       $00
+ErrorsText          fcc       ' error(s)'     ; goes after the number of errors
+                    fcb       $00             ; end of the text
+WarningsText        fcc       ' warning(s)'   ; goes after the number of warnings
+                    fcb       $00             ; end of the text
+ProgramBytesText    fcc       ' program bytes generated' ; goes after the size of the program
+                    fcb       $00             ; end of the text
+DataBytesText       fcc       ' data bytes allocated' ; goes after the size of the data area
+                    fcb       $00             ; end of the text
+SymbolBytesText     fcc       ' bytes used for symbols' ; goes after the size of the symbol table
+                    fcb       $00             ; end of the text
 
-L1587               pshs      d                   Save 16 bit value we want to convert to hex
-                    lda       #'$                 Append $ to output buffer
-                    sta       ,x+
-                    lda       ,s                  Get high byte of 16 bit value back
-                    lbsr      L1057               Append value to ,x in 4 hex digit ASCII)
-                    puls      d                   Get 16 bit value back
-L1594               lbsr      L1084               Append value to ,x in 5 digit decimal ASCII
-                    leay      ,u                  Move ptr to Y for subroutine
-                    lbsr      L11BD               Copy string from Y to X
-                    lbra      L1368               Something to do with page end
+PrintHexTotal       pshs      d               ; keep the number for the decimal copy
+                    lda       #'$             ; mark the hexadecimal number
+                    sta       ,x+             ; put it in the listing buffer
+                    lda       ,s              ; get the high byte of the number back
+                    lbsr      PutHexWordSpace ; add four hexadecimal digits and a space
+                    puls      d               ; get the number back
+PrintDecimalTotal   lbsr      AppendDecimal   ; add the number as five decimal digits
+                    leay      ,u              ; point at the text that follows it
+                    lbsr      AppendString    ; add the text to the line
+                    lbra      PrintMessageLine ; print the line and return
 
-L159F               lbsr      L1323               Flush out code buffer (to file if [-]o= is specified)
-L15A2               bsr       L149A               Reset some stuff for new line
-                    ldd       <u0028              Get total # of errors
-                    leau      <L14D6,pc           Point to errors string
-                    bsr       L1594               Print summary of errors
-                    ldd       <u0022
-                    leau      <L14E0,pc           Point to warnings string
-                    bsr       L1594               Print summary of warnings
-                    ldd       <u0024              Get # bytes generated
-                    leau      <L14EC,pc           Point to program bytes generated string
-                    bsr       L1587               Print summary of bytes generated (both hex & dec)
-                    ldd       <u0026              Get # data bytes allocated
-                    leau      <L1505,pc           Point to data bytes allocated string
-                    bsr       L1587               Print summary of data bytes generated (both hex & dec)
-                    ldd       <u001D              Get ptr to next empty symbol table slot
-                    subd      <u0010              Calc # bytes used in symbol table
-                    leau      <L151B,pc           Point to bytes used for symbols string
-                    bsr       L1587               Print summary of data bytes generated (both hex & dec)
-                    lda       <u005E              'S' flag? (list symbol table)
-                    beq       L15D5               No, skip ahead
-                    bsr       L1612               Yes, print symbol table
-L15D5               lda       <u005D              'I' flag?
-                    bne       L15E9               Yes, skip ahead
-                    lda       <u0059              'F' flag? (use form feeds?)
-                    beq       L15E2               No, skip ahead
-                    lbsr      L147D               yes, do a formfeed
-                    bra       L15E9               Skip past "manual" form feed (multiple CR's)
+FinishAssembly      lbsr      FlushCodeBuffer ; write out what is left in the code buffer
+PrintSummary        bsr       PrintBlankLine  ; leave a blank line before the summary
+                    ldd       <totalerrors    ; the number of errors
+                    leau      <ErrorsText,pc  ; point at the errors text
+                    bsr       PrintDecimalTotal ; print the errors line
+                    ldd       <totalwarnings  ; the number of warnings
+                    leau      <WarningsText,pc ; point at the warnings text
+                    bsr       PrintDecimalTotal ; print the warnings line
+                    ldd       <programbytes   ; the number of program bytes
+                    leau      <ProgramBytesText,pc ; point at the program bytes text
+                    bsr       PrintHexTotal   ; print it in hexadecimal and decimal
+                    ldd       <databytes      ; the number of data bytes
+                    leau      <DataBytesText,pc ; point at the data bytes text
+                    bsr       PrintHexTotal   ; print it in hexadecimal and decimal
+                    ldd       <nextsym        ; the next free symbol table entry
+                    subd      <symindex       ; less the start of the index gives the size
+                    leau      <SymbolBytesText,pc ; point at the symbol bytes text
+                    bsr       PrintHexTotal   ; print it in hexadecimal and decimal
+                    lda       <symtabopt      ; was a symbol table asked for
+                    beq       EndLastPage     ; branch if not
+                    bsr       PrintSymbolTable ; print the symbol table
+EndLastPage         lda       <interactiveopt ; is this interactive mode
+                    bne       ClosePathsAndExit ; branch if so as there is no page to finish
+                    lda       <formfeedopt    ; are form feeds wanted
+                    beq       PadLastPage     ; branch if not
+                    lbsr      WriteFormFeed   ; end the page with a form feed
+                    bra       ClosePathsAndExit ; go and close the files
 
-L15E2               ldb       <u0035              no, get remaining page length
-                    addb      #$03                Add 3 to that
-                    lbsr      L1471               Write out that many CR's
-L15E9               ldu       <u001F              Get ptr to open file path # stack
-L15EB               cmpu      <u0006              Nothing on stack?
-                    beq       L15F7               Nothing, exit ASM
-                    pulu      a                   Close all still open paths on path # stack, then exit ASM
-                    os9       I$Close
-                    bra       L15EB
+PadLastPage         ldb       <linesleft      ; the lines left on the page
+                    addb      #$03            ; and three more for the bottom margin
+                    lbsr      WriteCRsLoop    ; end the page with carriage returns
+ClosePathsAndExit   ldu       <pathstackptr   ; get the stack of open source paths
+ClosePathsLoop      cmpu      <pathstack      ; is the stack empty
+                    beq       ExitAssembler   ; branch if so
+                    pulu      a               ; get the next open path
+                    os9       I$Close         ; close it
+                    bra       ClosePathsLoop  ; go back for the next path
 
-L15F7               clrb                          Exit ASM w/o error
-                    os9       F$Exit
+ExitAssembler       clrb                      ; report no error to the parent process
+                    os9       F$Exit          ; end the assembler
 
-L149A               ldx       <u0004              Get ptr to output buffer
-                    lbra      L1370
+PrintBlankLine      ldx       <listbuf        ; start at the front of the listing buffer
+                    lbra      PrintListingLine ; print the blank line and return
 
-* Print symbol table
-L1612               ldb       <u0037              Get page width
-                    lsrb                          Divide by 16
-                    lsrb
-                    lsrb
-                    lsrb
-                    stb       <u003D              We know result is only 8 bits, save two copies
-                    stb       <u003C
-                    bsr       L149A
-                    ldu       <u0010              Get ptr to index of "first letter" table
-                    IFNE      DOCASE
-                    ldb       #52                 number of vectors in "first letter" table
+* print the symbol table in order, which takes the lower links apart as it goes
+PrintSymbolTable    ldb       <pagewidth      ; the characters in a line
+                    lsrb                      ; divide it by 16 as each symbol takes 16
+                    lsrb                      ; now divided by 4
+                    lsrb                      ; now divided by 8
+                    lsrb                      ; now the number of columns
+                    stb       <columns        ; save the columns in a row
+                    stb       <columnsleft    ; all of them are free in the first row
+                    bsr       PrintBlankLine  ; leave a blank line before the table
+                    ldu       <symindex       ; point at the index of first letters
+                    IFNE      DOCASE          ; symbols keep their case
+                    ldb       #52             ; one index entry for each letter of either case
                     ELSE
-                    ldb       #26                 number of vectors in "first letter" table
-                    ENDC      DOCASE
-                    pshs      b                   Save ctr
-L1629               ldy       ,u++                fetch link to chain for next letter
-                    beq       L1656               if null, no symbol starts with this letter
-L162E               pshs      u,y                 Have link for current letter, save 1st letter tbl and current letter ptrs
-                    bra       L1644
+                    ldb       #26             ; one index entry for each letter
+                    ENDC                      ; DOCASE
+                    pshs      b               ; keep a count of the letters left
+SymbolLetterLoop    ldy       ,u++            ; get the first symbol for this letter
+                    beq       NextSymbolLetter ; branch if there is none
+WalkLetterTree      pshs      u,y             ; save the index pointer and the top symbol
+                    bra       WalkFromTop     ; go and find the lowest symbol
 
-L1632               leau      ,y                  Point U to current entry
-                    tfr       d,y                 Point Y to next ptr in linked list (current letter)
-L1636               ldd       $0B,y               Get link to next "lower" alphabetical linked list entry
-                    bne       L1632               There is one, point to it & try again
-                    bsr       L165F               Print the entry
-                    ldy       $0D,y               Get link to next "greater" alphabetical linked list entry
-                    sty       $0B,u               Save as next "lower" alphabetical linked list entry
-                    bne       L1636               If it's an active entry, loop back
-L1644               ldu       ,s                  Get ptr to symbol table entry in current letter
-                    ldy       $0B,u               Get link to next "lower" alphabetical linked list entry
-                    bne       L1636               There is an entry, go do something
-                    leay      ,u                  None, point to 1st entry for current letter
-                    bsr       L165F               Print entry
-                    puls      u,y                 Get 1st letter tbl and current letter ptrs
-                    ldy       $0D,y               Get next "greater" alphabetical link in current start letter
-                    bne       L162E               Have one, go back
-L1656               dec       ,s                  if not done, dec ctr of # of table entries
-                    bne       L1629               Do until we have gone through all letters
-                    leas      1,s                 Eat temp ctr
-                    lbra      L1370
+DescendToLower      leau      ,y              ; make this symbol the parent
+                    tfr       d,y             ; move down to the lower symbol
+FindLowestLoop      ldd       $0B,y           ; is there a lower symbol still
+                    bne       DescendToLower  ; branch if so to move down to it
+                    bsr       PrintSymbolEntry ; print the lowest symbol
+                    ldy       $0D,y           ; get the symbols greater than it
+                    sty       $0B,u           ; link them to the parent in its place
+                    bne       FindLowestLoop  ; branch if there are any to print them next
+WalkFromTop         ldu       ,s              ; go back to the top symbol for this letter
+                    ldy       $0B,u           ; get the symbols lower than it
+                    bne       FindLowestLoop  ; branch if any are left to print
+                    leay      ,u              ; the top symbol is now the lowest
+                    bsr       PrintSymbolEntry ; print it
+                    puls      u,y             ; get the index pointer and the top symbol back
+                    ldy       $0D,y           ; get the symbols greater than the top one
+                    bne       WalkLetterTree  ; branch if there are any to print them
+NextSymbolLetter    dec       ,s              ; count this letter as done
+                    bne       SymbolLetterLoop ; branch if there are more letters
+                    leas      1,s             ; drop the letter count
+                    lbra      PrintListingLine ; print the last row and return
 
-* print a symbol table entry
-L165F               pshs      u,y
-                    ldd       9,y                 get symbol value
-                    lbsr      L1057               call OUT4HS
-                    lda       8,y                 get symbol type
-                    leau      <L1691,pc           Point to table of letters to designate symbol types
-                    lda       a,u                 Get letter for our type
-                    ldb       #C$SPAC             2nd char is a space
-                    std       ,x++                Store both of them in output buffer
-                    ldb       #8                  max symbol length
-L1673               lda       ,y+                 Copy symbol name until NUL or 8 chars
-                    bne       L1679
-                    lda       #C$SPAC             space padded
-L1679               sta       ,x+
-                    decb
-                    bne       L1673
-                    dec       <u003C
-                    beq       L1688
-                    lda       #C$SPAC             Add 1 more space
-                    sta       ,x+
-                    puls      pc,u,y
+* add a symbol to the row, entry: X = the listing buffer, Y = the symbol
+PrintSymbolEntry    pshs      u,y             ; save the parent and the symbol
+                    ldd       9,y             ; get the value of the symbol
+                    lbsr      PutHexWordSpace ; add it as four hexadecimal digits and a space
+                    lda       8,y             ; get the type of the symbol
+                    leau      <SymbolTypeLetters,pc ; point at the letters for the types
+                    lda       a,u             ; get the letter for this type
+                    ldb       #C$SPAC         ; with a space after it
+                    std       ,x++            ; add both to the row
+                    ldb       #8              ; the most characters in a name
+ListSymbolLoop      lda       ,y+             ; get the next character of the name
+                    bne       AddSymbolChar   ; branch if the name goes on
+                    lda       #C$SPAC         ; pad a short name with spaces
+AddSymbolChar       sta       ,x+             ; add it to the row
+                    decb                      ; count the character
+                    bne       ListSymbolLoop  ; branch if there are more to do
+                    dec       <columnsleft    ; count this column as used
+                    beq       EndSymbolRow    ; branch if the row is full
+                    lda       #C$SPAC         ; a space between the columns
+                    sta       ,x+             ; add it to the row
+                    puls      pc,u,y          ; restore the registers and return
 
-L1688               lbsr      L1370               ? Something with page breaks
-                    ldb       <u003D
-                    stb       <u003C
-                    puls      pc,u,y
+EndSymbolRow        lbsr      PrintListingLine ; print the row and start another
+                    ldb       <columns        ; the columns in a row
+                    stb       <columnsleft    ; all of them are free again
+                    puls      pc,u,y          ; restore the registers and return
 
-* Symbol types table
-L1691               fcb       'U                  0:Undefined
-                    fcb       'L                  1:Label
-                    fcb       'S                  2:Set
-                    fcb       'E                  3:Equ
-                    fcb       'D                  4:Data
+* the letter to print for each symbol type
+SymbolTypeLetters   fcb       'U              ; type 0 is undefined
+                    fcb       'L              ; type 1 is a label
+                    fcb       'S              ; type 2 is from SET
+                    fcb       'E              ; type 3 is from EQU
+                    fcb       'D              ; type 4 is a data address
 
-* Open source file
-* Entry: X=Ptr to filename to open
-* Exit: A=path # to file (if Carry clear), carry set if error
-L15FB               lda       #READ.              open in READ mode
-                    os9       I$Open
-                    ldb       #24                 'can't open' error
-                    lbcs      L1017               if open fails
-                    rts
+* open a source file
+* entry: X = the file name
+* exit: A = the path to the file, never returns if it cannot be opened
+OpenSourceFile      lda       #READ.          ; open it to read
+                    os9       I$Open          ; open the file
+                    ldb       #24             ; the cannot open error message
+                    lbcs      FatalErr        ; branch if that failed to report it and exit
+                    rts                       ; return with the path in A
 
-* parse command line args
-L1696               pshs      y,x
-                    bsr       L15FB               Open source file for read
-                    sta       <u0018              store source path number
-L169D               lbsr      L1164               find next text field
-                    cmpa      #C$CR               EOL?
-                    beq       L16CF               we're done
-                    lbsr      L0E33               Check for option
-                    lda       <u0058              was there an 'O' flag? (object file create)
-                    beq       L16CF               No, return
-                    lda       -1,x                yes, get char from arg
-                    anda      #$5F                Force case
-                    cmpa      #C$CR
-                    beq       L16C7               no name given, use default (input filename, to default execution directory)
-                    ldb       ,x                  D=parameter bytes
-                    cmpd      #$4F3D              "O=" object filepath option?
-                    bne       L16C7               No, skip ahead to use default settings
-                    ldb       #22                 'opt list' error (default)
-                    lda       <u0019              if object file is already open (we already did o=), exit with that error
-                    bne       L16D1
-                    leax      1,x                 else get pathname
-                    bsr       L16D4               and open it
-                    bra       L169D               resume option processing
+* open the source file and handle the options, entry: X = the command line
+ParseCommandLine    pshs      y,x             ; save Y and the source file name
+                    bsr       OpenSourceFile  ; open the source file
+                    sta       <srcpath        ; make it the current source file
+NextOptionField     lbsr      FindNextField   ; find the next option
+                    cmpa      #C$CR           ; is it the end of the command line
+                    beq       CommandLineDone ; branch if so
+                    lbsr      ParseOption     ; handle a field of options
+                    lda       <objopt         ; is an object file wanted
+                    beq       CommandLineDone ; branch if not
+                    lda       -1,x            ; get the last character read
+                    anda      #$5F            ; make it uppercase
+                    cmpa      #C$CR           ; was it the end of the command line
+                    beq       UseDefaultObject ; branch if so to use the default name
+                    ldb       ,x              ; get the character after the option
+                    cmpd      #'O*256+'=      ; was the option followed by an equals sign
+                    bne       UseDefaultObject ; branch if not to use the default name
+                    ldb       #22             ; the option list error message
+                    lda       <objpath        ; is an object file open already
+                    bne       FatalOptionErr  ; branch if so as only one is allowed
+                    leax      1,x             ; skip the equals sign to the file name
+                    bsr       CreateObjectFile ; create the object file
+                    bra       NextOptionField ; go back for more options
 
-L16C7               lda       <u0019              if object file not yet open,
-                    bne       L16CF
-                    ldx       ,s                  use default name (=source name)
-                    bsr       L16D4
-L16CF               puls      pc,y,x
+UseDefaultObject    lda       <objpath        ; is an object file open already
+                    bne       CommandLineDone ; branch if so
+                    ldx       ,s              ; name it after the source file
+                    bsr       CreateObjectFile ; create it in the execution directory
+CommandLineDone     puls      pc,y,x          ; restore the registers and return
 
-L16D1               lbra      L1017
+FatalOptionErr      lbra      FatalErr        ; report the error and exit
 
-DelFirst            ldx       ,s                  Get filename ptr back
-                    lda       #EXEC.              Execution directory default (if not full path in filename)
-                    os9       I$DeletX            Delete file
-                    bcs       NrmCrErr            If error deleting, exit with internal Can't open error
-                    puls      x                   Successful delete, restore filename ptr for create
-* open object file
-* Entry: X=ptr to filename/path
-L16D4               ldd       #$06*256+$2F        mode=write+exec, permissions=pe pr e w r
-                    pshs      x                   Save filename ptr (in case we have -o)
-                    os9       I$Create
-* LCB - New: if error 218 (File exists), then check if <u0058 is >0 (but not negative). If it is,
-* do I$DelX first, then back to L16D4
-                    bcc       GdCreate            Created fine, save path # & return
-                    cmpb      #E$CEF              File already exists?
-                    bne       NrmCrErr            No, all other errors will exit with 'can't open' internal error
-                    lda       <u0058              Get Object file flag
-                    bgt       DelFirst            If <>0 or $FF, then -o is enabled, so delete old one first
-NrmCrErr            orcc      #Carry              force carry back on after cmpb above
-                    ldb       #24                 'can't open' error
-                    leas      2,s                 Eat filename ptr copy
-                    bra       L16D1               if create fails AND overwrite (-o) not present
+DelFirst            ldx       ,s              ; get the object file name back
+                    lda       #EXEC.          ; look in the execution directory
+                    os9       I$DeletX        ; delete the old object file
+                    bcs       NrmCrErr        ; branch if that failed
+                    puls      x               ; get the object file name to try again
+* create the object file with every permission except public write
+* entry: X = the file name, exit: X = just past the name
+CreateObjectFile    ldd       #(WRITE.+EXEC.)*256+$2F ; write to the execution directory
+                    pshs      x               ; save the name in case the file must be deleted
+                    os9       I$Create        ; create the object file
+* if the file already exists and -O was given then delete it first and try
+* again. objopt is 1 for -O and $FF for O, added by LCB
+                    bcc       GdCreate        ; branch if that worked
+                    cmpb      #E$CEF          ; was it because the file exists
+                    bne       NrmCrErr        ; branch if it was another error
+                    lda       <objopt         ; is overwriting allowed
+                    bgt       DelFirst        ; branch if so to delete the old file
+NrmCrErr            orcc      #Carry          ; set carry again for the error
+                    ldb       #24             ; the cannot open error message
+                    leas      2,s             ; drop the saved name
+                    bra       FatalOptionErr  ; go and report the error
 
-GdCreate            leas      2,s                 Eat copy of X
-                    sta       <u0019              store object path number
-                    rts
+GdCreate            leas      2,s             ; drop the saved name
+                    sta       <objpath        ; save the object file path
+                    rts                       ; return to the caller
 
-* Stack Blast clear routine for speed (both 6809/6309)
-* Entry: B=Value to clear with (single byte). NOTE: If you enter at StkBlCl2, you can
-*          have D=double byte value to clear with (useful for hardware text screens, like in
-*          Level II grfdrv)
-*        X=Size (in bytes) to clear
-*        U=Start address to clear from
-* NOTE: No incoming regs preserved!
-* NOTE: If you have a 2 byte value (hware text), put that in D, and call via StkBlCl2
-* NOTE 2: If you know you are doing an even 4 byte sized clear, you can preload X with the value(s)
-*    to clear with, A:B as the # of 4 byte chunks, and U as the ptr to then end of the clear,
-*    and jump straight to either NormClr. You do have to add 3 bytes to the stack first
-StkBlClr            tfr       b,a                 D=double copy of value to clear memory with
-StkBlCl2            exg       x,d                 D=Size to clear (in bytes), X=2 byte value to clear with
-                    IFNE      H6309
-                    addr      d,u                 Point to end of clear area for stack blast
+* clear memory quickly by pushing it like a stack, for both the 6809 and 6309
+* entry: B = the byte to clear with. enter at StkBlCl2 instead with a two byte
+*          value in D, which is useful for hardware text screens like those
+*          in the Level 2 grfdrv
+*        X = the number of bytes to clear
+*        U = the start of the area to clear
+* no registers are preserved
+* for an area known to be a multiple of four bytes, load X with the value, A
+*    and B with the block counts and U with the end of the area, then go to
+*    NormClr with three bytes on the stack for it to drop, or call FourBClr
+StkBlClr            tfr       b,a             ; use the byte for both halves of the value
+StkBlCl2            exg       x,d             ; put the size in D and the value in X
+                    IFNE      H6309           ; the 6309 can add D to U directly
+                    addr      d,u             ; point just past the end of the area
                     ELSE
-                    leau      d,u                 Point to end of clear area for stack blast
+                    leau      d,u             ; point just past the end of the area
                     ENDC
-                    pshs      b,x                 Save 16 bit value to clear with, & LSB of size (to check for leftover bytes)
-                    lsra                          Divide size by 4 (since we are doing 4 bytes at a time)
-                    rorb
-                    lsra
-                    rorb
-                    pshs      d                   Save mini-stackblast counters
-                    ldd       2,s                 Get A=LSB of # of bytes to clear, B=byte to clear with
-                    anda      #%00000011          Non-even multiple of 4?
-                    beq       NoOdd               Even, skip single byte cleanup copy
-OverLp              lsra                          Odd # of bytes?
-                    bcc       Do2                 No, skip to 2 byte copy (can only be 2 at this point)
-                    stb       ,-u                 Yes, save 1 byte (could be 1 or 3)
-Chk2Byte            lsra                          Double byte as well?
-                    bcc       NoOdd               No, do 4 byte chunks if needed
-Do2                 stx       ,--u                Save double byte value
-NoOdd               ldd       ,s++                Get Mini-stack blast ctrs back
-                    beq       ExitClrB            No 4 byte blocks, done
-NormClr             leay      ,x                  Dupe 16 bit clear value to Y
-ClrLp               pshu      x,y                 Clear 4 bytes
-                    decb                          Dec "leftover" (<256) 4 byte block counter
-                    bne       ClrLp               Keep doing till that chunk is done
-                    deca                          Dec 1Kbyte counter
-                    bpl       ClrLp               Still going (B has been set to 0, so inner loop is 256 now)
-ExitClrB            puls      b,x,pc              Eat temp regs & return
+                    pshs      b,x             ; save the value and the low byte of the size
+                    lsra                      ; divide the size by 4
+                    rorb                      ; carry the remainder into the low byte
+                    lsra                      ; the second halving
+                    rorb                      ; gives the number of four byte blocks
+                    pshs      d               ; save the number of blocks
+                    ldd       2,s             ; get the low byte of the size and the value
+                    anda      #%00000011      ; how many bytes are left over
+                    beq       NoOdd           ; branch if none
+OverLp              lsra                      ; is there an odd byte
+                    bcc       Do2             ; branch if not as two bytes must be left
+                    stb       ,-u             ; clear the odd byte
+Chk2Byte            lsra                      ; are there two more bytes
+                    bcc       NoOdd           ; branch if not
+Do2                 stx       ,--u            ; clear two bytes
+NoOdd               ldd       ,s++            ; get the number of blocks
+                    beq       ExitClrB        ; branch if there are none
+NormClr             leay      ,x              ; copy the value to fill four bytes at a time
+ClrLp               pshu      x,y             ; clear four bytes
+                    decb                      ; count the block
+                    bne       ClrLp           ; branch if there are more in this group
+                    deca                      ; count a group of 256 blocks
+                    bpl       ClrLp           ; branch if there is another
+ExitClrB            puls      b,x,pc          ; drop the saved value and return
 
-* Entry if known 4 byte multiple to clear ONLY
-* Entry if called here: B,X on stack (or leas -3,s if you don't care)
-*   X=16 bit value to clear with
-*   U=ptr to end of clear ptr+1
-*   A=# of 1k blocks to clear
-*   B=# of 4 byte "leftover" blocks to clear
-FourBClr            pshs      b,x                 Preserve regs for sub
-                    bra       NormClr             Do copy
+* clear an area that is known to be a multiple of four bytes
+* entry: the three bytes that NormClr drops are pushed here
+*   X = the two byte value to clear with
+*   U = just past the end of the area to clear
+*   A = the number of extra groups of 256 blocks to clear
+*   B = the number of blocks in the first group, where 0 means 256
+FourBClr            pshs      b,x             ; save registers for the shared exit to drop
+                    bra       NormClr         ; go and clear the blocks
 
-                    emod
-eom                 equ       *
-                    end
+                    emod                      ; module CRC
+eom                 equ       *               ; the end of the module
+                    end                       ; end of the source

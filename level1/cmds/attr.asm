@@ -62,7 +62,7 @@
                     nam       Attr
                     ttl       Modify file attributes
 
-* Disassembled 98/09/11 11:44:51 by Disasm v1.6 (C) 1988 by RML
+* disassembled 98/09/11 11:44:51 by Disasm v1.6 (C) 1988 by RML
 
                     ifp1
                     use       defsfile
@@ -75,242 +75,248 @@ atrv                set       ReEnt+rev
 rev                 set       $00
 edition             set       12
 
-                    mod       eom,name,tylg,atrv,start,size
+                    mod       eom,name,tylg,atrv,start,size ; module header
 
-fpath               rmb       1                   file path
-parmptr             rmb       2                   parameter pointer
-cmdperms            rmb       2                   pointer to options after filename on command line
-onOrOff             rmb       1                   0 = turn ON options, !0 = turn OFF options
-showem              rmb       1                   0 = don't display attributes after setting, !0 = show 'em!
-pathopts            rmb       PD.OPT
-dirent              rmb       DIR.SZ
-                    rmb       DIR.SZ
-fdesc               rmb       FD.SEG
-attrbuf             rmb       260
-stack               rmb       200
-size                equ       .
+fpath               rmb       1               ; the path to the file
+parmptr             rmb       2               ; the start of the command line parameters
+cmdperms            rmb       2               ; the permissions after the file name on the command line
+onOrOff             rmb       1               ; zero to turn options on and nonzero to turn them off
+showem              rmb       1               ; zero to keep quiet after setting and nonzero to show them
+pathopts            rmb       PD.OPT          ; room for the path options though nothing uses it
+dirent              rmb       DIR.SZ          ; one directory entry read while checking for emptiness
+                    rmb       DIR.SZ          ; room for a second entry though nothing uses it
+fdesc               rmb       FD.SEG          ; the file descriptor sector read with SS.FD
+attrbuf             rmb       260             ; the attribute line built for printing
+stack               rmb       200             ; room for the stack
+size                equ       .               ; the size of the data area
 
-name                fcs       /Attr/
-                    fcb       edition
+name                fcs       /Attr/          ; the module name
+                    fcb       edition         ; the edition number
 
-                    ifne      DOHELP
-HelpMsg             fcb       C$LF
-                    fcc       "Use: Attr <pathname> {[-]<opts>}"
-                    fcb       C$LF
-                    fcc       " opts: -d s r w e pr pw pe -a"
-                    fcb       C$CR
+                    ifne      DOHELP          ; the help text is only assembled when wanted
+HelpMsg             fcb       C$LF            ; start the help message on a new line
+                    fcc       "Use: Attr <pathname> {[-]<opts>}" ; the usage line
+                    fcb       C$LF            ; end the usage line
+                    fcc       " opts: -d s r w e pr pw pe -a" ; the list of options
+                    fcb       C$CR            ; end the help message
                     endc
-NotOwner            fcb       C$LF
-                    fcc       "You do not own that file."
-                    fcb       C$CR
-UseMkDir            fcb       C$LF
-                    fcc       "Use Makdir to create a directory"
-                    fcb       C$CR
-DirNtEmt            fcb       C$LF
-                    fcc       "ERROR; the directory is not empty"
-                    fcb       C$CR
-Attrs               fcc       "dsewrewr"
-                    fcb       $FF
+NotOwner            fcb       C$LF            ; start the not owner message on a new line
+                    fcc       "You do not own that file." ; refuse a file the user does not own
+                    fcb       C$CR            ; end the not owner message
+UseMkDir            fcb       C$LF            ; start the directory message on a new line
+                    fcc       "Use Makdir to create a directory" ; the directory bit can only be turned off here
+                    fcb       C$CR            ; end the directory message
+DirNtEmt            fcb       C$LF            ; start the not empty message on a new line
+                    fcc       "ERROR; the directory is not empty" ; refuse to make a directory with entries a file
+                    fcb       C$CR            ; end the not empty message
+Attrs               fcc       "dsewrewr"      ; the attribute letters from the top bit down
+                    fcb       $FF             ; mark the end of the letters
 
-start               stx       <parmptr            save param ptr
-                    clr       <showem             clear show flag
-                    com       <showem             then complent (assume user wants to show)
-* Open file at X as file
-                    clra
-                    lda       #WRITE.             need write to change attrs
-                    os9       I$Open              open file on command line
-                    bcc       L00D9               branch if ok
-* If error, try to open without write permissions
-                    ldx       <parmptr            get saved param ptr
-                    lda       #READ.    ; load A from #READ.
-                    os9       I$Open
-                    bcc       L00D9               branch if ok
-* If error, try to open as directory with read/write permissions
-                    ldx       <parmptr            get saved param ptr
-                    lda       #DIR.+UPDAT.        load perms
-                    os9       I$Open              open as directory
-                    bcc       L00D9               branch if ok
-* One last time, try open as directory only
-                    ldx       <parmptr            get param ptr
-                    lda       #DIR.+READ.         load different perms
-                    os9       I$Open              try one more time
-                    bcs       L0114               branch if error
-L00D9               sta       <fpath              save off path
-                    stx       <cmdperms           save updated parameter ptr
-                    lbsr      RequireRBF ; call helper RequireRBF
-                    lbcs      AttrTypeError ; branch on carry or error AttrTypeError
-                    lda       <fpath              get path in A
-                    ldb       #SS.FD              we want a file descriptor sector
-                    leax      fdesc,u             point to buffer
-                    ldy       #FD.SEG             get the size
-                    os9       I$GetStt            get it!
-L0114               bcs       ShowHelp            branch if error
-                    os9       F$ID                get ID
-                    cmpy      #$0000              super user?
-                    beq       L014B               branch if so
-                    cmpy      <fdesc+FD.OWN,u     is user same as file's owner?
-                    bne       NoPerm              branch if not
-L014B               ldx       <cmdperms           point to perms on cmd line
-                    lbsr      ProcOpt             process an option
-                    bcs       ShowAttrs           just show attributes
-* Loop that processes multiple options on the command line
-ProcOpts            lbsr      ProcOpt
-                    bcc       ProcOpts
-                    clrb
-                    lda       ,x                  get next character on command line
-                    cmpa      #C$CR               carriage return?
-                    bne       ShowHelp            if not, show help.
-                    lda       <fpath              else get file path
-                    ldb       #SS.FD              set my file descriptor
-                    leax      fdesc,u             point to file desc
-                    ldy       #1                  only 1 byte
-                    os9       I$SetStt            write out new attributes
-                    bcs       ShowHelp            branch if error
-                    lda       <fpath              get file path
-                    os9       I$Close             close file
-                    bcs       ShowHelp            branch if error
-                    ldb       <showem
-                    beq       Exit
-ShowAttrs
-                    ldb       <fdesc,u            get attribute byte from file descriptor
-                    leax      >Attrs,pcr          point to attributes
-                    leay      <attrbuf,u          attribute print buffer
-                    lda       ,x+                 get next attribute byte
-L0197               lslb                          move bit 7 into carry
-                    bcs       L019C               branch bit 7 was set
-                    lda       #'-                 print "-" to indicate attribute is off
-L019C               sta       ,y+                 and save off to Y
-                    lda       ,x+                 get next character at X
-                    bpl       L0197               if hi-bit not set, do again
-                    lda       #C$CR               get carriage return
-                    sta       ,y+                 store it in buffer
-                    leax      <attrbuf,u          point to buffer
-                    clrb                          clear B
-                    bra       PrintAndExit        print
-ShowHelp            equ       *
-                    ifne      DOHELP
-                    leax      >HelpMsg,pcr
+start               stx       <parmptr        ; keep the parameter pointer for the retries
+                    clr       <showem         ; start the show flag at zero
+                    com       <showem         ; then flip it so the attributes are shown by default
+* open the file named at X, first as a file for write
+                    clra                      ; no longer needed as A is loaded next
+                    lda       #WRITE.         ; changing the attributes needs write access
+                    os9       I$Open          ; open the file named on the command line
+                    bcc       GotPath         ; branch if it opened
+* if that fails try without write permission
+                    ldx       <parmptr        ; point at the file name again
+                    lda       #READ.          ; try for read access only
+                    os9       I$Open          ; open the file again
+                    bcc       GotPath         ; branch if it opened
+* if that fails try it as a directory for update
+                    ldx       <parmptr        ; point at the file name again
+                    lda       #DIR.+UPDAT.    ; try it as a directory for update
+                    os9       I$Open          ; open it as a directory
+                    bcc       GotPath         ; branch if it opened
+* and last of all as a directory for read only
+                    ldx       <parmptr        ; point at the file name again
+                    lda       #DIR.+READ.     ; try it as a directory for read only
+                    os9       I$Open          ; open it as a directory one last time
+                    bcs       CheckFDRead     ; branch if every attempt failed
+GotPath             sta       <fpath          ; keep the path number
+                    stx       <cmdperms       ; keep the pointer past the file name
+                    lbsr      RequireRBF      ; make sure the file is on an RBF device
+                    lbcs      AttrTypeError   ; close the path and exit if it is not
+                    lda       <fpath          ; read from this path
+                    ldb       #SS.FD          ; ask for the file descriptor sector
+                    leax      fdesc,u         ; point at the file descriptor buffer
+                    ldy       #FD.SEG         ; read the whole sector
+                    os9       I$GetStt        ; read the file descriptor
+CheckFDRead         bcs       ShowHelp        ; give up quietly if the open or read failed
+                    os9       F$ID            ; get the user number of this process
+                    cmpy      #$0000          ; check for the super user
+                    beq       OwnerOK         ; branch if so as it may change any file
+                    cmpy      <fdesc+FD.OWN,u ; check the user owns the file
+                    bne       NoPerm          ; branch if not
+OwnerOK             ldx       <cmdperms       ; point at the permissions on the command line
+                    lbsr      ProcOpt         ; read the first option
+                    bcs       ShowAttrs       ; branch if none to just show the attributes
+* process the rest of the options on the command line
+ProcOpts            lbsr      ProcOpt         ; read the next option
+                    bcc       ProcOpts        ; loop while there are more
+                    clrb                      ; no error so far
+                    lda       ,x              ; look at what stopped the options
+                    cmpa      #C$CR           ; check for the end of the line
+                    bne       ShowHelp        ; branch if something else to show the help
+                    lda       <fpath          ; write to this path
+                    ldb       #SS.FD          ; set the file descriptor
+                    leax      fdesc,u         ; point at the file descriptor buffer
+                    ldy       #1              ; write only the attribute byte
+                    os9       I$SetStt        ; write out the new attributes
+                    bcs       ShowHelp        ; branch if that failed
+                    lda       <fpath          ; close this path
+                    os9       I$Close         ; close the file
+                    bcs       ShowHelp        ; branch if that failed
+                    ldb       <showem         ; check the show flag
+                    beq       Exit            ; branch if the attributes are not wanted
+ShowAttrs                                     ; print the attributes of the file
+                    ldb       <fdesc+FD.ATT,u ; get the attribute byte
+                    leax      >Attrs,pcr      ; point at the attribute letters
+                    leay      <attrbuf,u      ; point at the attribute line buffer
+                    lda       ,x+             ; get the first letter
+LetterLoop          lslb                      ; move the next attribute bit into carry
+                    bcs       StoreLetter     ; branch if it is set to keep the letter
+                    lda       #'-             ; show a dash for an attribute that is off
+StoreLetter         sta       ,y+             ; put the letter or dash in the line
+                    lda       ,x+             ; get the next letter
+                    bpl       LetterLoop      ; loop until the end of the letters
+                    lda       #C$CR           ; end the line
+                    sta       ,y+             ; put it in the buffer
+                    leax      <attrbuf,u      ; point at the attribute line
+                    clrb                      ; exit without an error
+                    bra       PrintAndExit    ; print it and exit
+
+ShowHelp            equ       *               ; the exit taken for any bad usage or error
+                    ifne      DOHELP          ; print the help only when it is assembled
+                    leax      >HelpMsg,pcr    ; point at the help message
                     else
-                    clrb
-                    bra       Exit
+                    clrb                      ; exit without an error and without the help
+                    bra       Exit            ; so exit now
                     endc
 
-* Print what's at X to stderr then bail out
+* print the line X points to on standard error and exit with B
 PrintAndExit
-                    pshs      b                   save error code
-                    lda       #2                  write to stderr
-                    ldy       #256                up to 256 bytes
-                    os9       I$WritLn            write line
-                    comb                          set carry
-                    puls      b                   recover error code
-Exit                os9       F$Exit              and exit
+                    pshs      b               ; save the exit status
+                    lda       #2              ; to the standard error path
+                    ldy       #256            ; at most 256 bytes
+                    os9       I$WritLn        ; print the line
+                    comb                      ; set the carry for the exit
+                    puls      b               ; get the exit status back
+Exit                os9       F$Exit          ; stop the program
 
-NoPerm              clrb
-                    leax      >NotOwner,pcr
-                    bra       PrintAndExit
+NoPerm              clrb                      ; exit without an error
+                    leax      >NotOwner,pcr   ; point at the not owner message
+                    bra       PrintAndExit    ; print it and exit
 
-* Admonish the user to use Makdir to turn directory bit on
-UseMakdir
-                    leax      >UseMkDir,pcr
-                    clrb
-                    bra       PrintAndExit
+* tell the user to use makdir to turn the directory bit on
+UseMakdir                                     ; refuse to turn the directory bit on
+                    leax      >UseMkDir,pcr   ; point at the directory message
+                    clrb                      ; exit without an error
+                    bra       PrintAndExit    ; print it and exit
 
-* Go through a directory and verify that it's empty.
-* If directory isn't empty, this routine eventually calls F$Exit
-* and only returns to the caller IF the directory is empty.
-VerifyDirEmpty
-                    pshs      u,y,x               save off registers
-                    lda       <fpath              get the file path
-                    ldx       #$0000
-                    ldu       #DIR.SZ*2           get size of .. and . entries
-                    os9       I$Seek              seek past them
-                    ldu       $04,s               get U off stack
-                    bcs       Exit                branch if I$Seek caused error
-L01E0               leax      <dirent,u           point to the directory entry buffer
-                    ldy       #DIR.SZ             get the size
-                    os9       I$Read              read the directory entry
-                    bcs       L01F7               branch if error
-                    tst       ,x                  this entry empty?
-                    beq       L01E0               branch if so
-                    leax      >DirNtEmt,pcr       else directory is not empty.
-                    clrb
-                    bra       PrintAndExit
-L01F7               puls      u,y,x               restore registers
-                    cmpb      #E$EOF              are we at end of file?
-                    bne       ShowHelp            branch if not
-                    rts                           else return
+* check that the directory has no entries past dot dot and dot
+* if it has any this prints a message and exits
+* so it only returns when the directory is empty
+VerifyDirEmpty                                ; check the directory being made a file is empty
+                    pshs      u,y,x           ; save the registers
+                    lda       <fpath          ; seek on this path
+                    ldx       #$0000          ; the high word of the position is zero
+                    ldu       #DIR.SZ*2       ; skip the dot dot and dot entries
+                    os9       I$Seek          ; seek past them
+                    ldu       4,s             ; get the data area pointer back
+                    bcs       Exit            ; branch if the seek failed
+ReadEntryLoop       leax      <dirent,u       ; point at the directory entry buffer
+                    ldy       #DIR.SZ         ; read one entry
+                    os9       I$Read          ; read the directory entry
+                    bcs       DirReadDone     ; branch if that failed or at the end
+                    tst       ,x              ; check for a deleted or unused entry
+                    beq       ReadEntryLoop   ; branch if so to read the next one
+                    leax      >DirNtEmt,pcr   ; point at the not empty message
+                    clrb                      ; exit without an error
+                    bra       PrintAndExit    ; print it and exit
 
-* Attribute table
-* Entry: Attribute byte, one or two bytes of ASCII option, and a terminator ($FF or $00)
-AttrTbl             fcb       DIR.|SHARE.|READ.|WRITE.|EXEC.|PREAD.|PWRIT.|PEXEC.,'A,$FF
-                    fcb       DIR.,'D,$FF
-                    fcb       SHARE.,'S,$FF
-                    fcb       READ.,'R,$FF
-                    fcb       WRITE.,'W',$FF
-                    fcb       EXEC.,'E,$FF
-                    fcb       PREAD.,'P,'R,$FF
-                    fcb       PWRIT.,'P,'W,$FF
-                    fcb       PEXEC.,'P,'E,$FF
-                    fcb       $00
+DirReadDone         puls      u,y,x           ; get the registers back
+                    cmpb      #E$EOF          ; check for the end of the directory
+                    bne       ShowHelp        ; branch if another error to exit quietly
+                    rts                       ; return as the directory is empty
 
-* Process an option on the command line
-* X = pointer to next option on commmand line
-ProcOpt             clr       <onOrOff            assume options are turned on
-L021F               lda       ,x+                 get next option character
-                    cmpa      #C$SPAC             space?
-                    beq       L021F               if so, get next character
-                    cmpa      #C$COMA             comma?
-                    beq       L021F               if so, get next character
-                    cmpa      #'-                 dash?
-                    bne       L0231               no, options will be turned on
-                    com       <onOrOff            else complement so options will be turned off
-                    lda       ,x+                 get next option character
-L0231               leax      -1,x                back up one
-                    leay      >AttrTbl,pcr        point to table
-L0237               ldb       ,y+                 get attribute in B
-                    pshs      y,x                 save off parameter and table option pointers
-                    beq       OptErr              branch if at end of table
-OptCmp              lda       ,x+                 get next character on command line
-                    eora      ,y+                 XOR with option byte in table, now Y points to next option character
-                    anda      #$DF                make character in A uppercase
-                    beq       OptCmp              branch if character is same... match!
-                    lda       -1,y                else get character at -1,Y
-                    bmi       L0251               branch if hi-bit set (DIR.)
-                    puls      y,x                 recover option and table pointers
-L024B               lda       ,y+                 get next possible option character
-                    bpl       L024B               branch if hi-bit clear
-                    bra       L0237
-L0251               lda       ,-x                 get previous option character
-                    cmpa      #'0                 compare against printable character 0
-                    bcc       OptErr              branch if higher or same
-                    cmpb      #DIR.|SHARE.|READ.|WRITE.|EXEC.|PREAD.|PWRIT.|PEXEC.
-                    beq       L0278
-                    bitb      #$80                test directory bit set
-                    beq       L0268               branch if not directory
-                    tst       <onOrOff            options turning on or off?
-                    lbeq      UseMakdir           branch if on
-                    lbsr      VerifyDirEmpty      else verify the directory is empty (doesn't return if it isn't!)
-L0268               puls      y,b,a               recover registers
-                    lda       <fdesc,u            get file descriptor byte
-                    eora      <onOrOff            XOR A with on/off flag
-                    ora       -$01,y              OR with previous Y
-                    eora      <onOrOff            XOR with on/off flag again
-                    sta       <fdesc,u            store in file descriptor byte
-                    clrb                          clear carry
-                    rts                           and return
-L0278               eorb      <onOrOff            XOR with onOrOff
-                    stb       <showem             save to showem flag
-                    clrb                          clear carry
-                    puls      pc,y,b,a            restore registers and return
-OptErr              coma                          set carry
-                    puls      pc,y,x              pull registers and return
+* the attribute table
+* each entry holds the attribute bits then the option letters then $FF
+* and $00 ends the table
+AttrTbl             fcb       DIR.|SHARE.|READ.|WRITE.|EXEC.|PREAD.|PWRIT.|PEXEC.,'A,$FF ; a shows the attributes and dash a hides them
+                    fcb       DIR.,'D,$FF     ; the directory bit
+                    fcb       SHARE.,'S,$FF   ; the single user bit
+                    fcb       READ.,'R,$FF    ; the owner read bit
+                    fcb       WRITE.,'W',$FF  ; the owner write bit
+                    fcb       EXEC.,'E,$FF    ; the owner execute bit
+                    fcb       PREAD.,'P,'R,$FF ; the public read bit
+                    fcb       PWRIT.,'P,'W,$FF ; the public write bit
+                    fcb       PEXEC.,'P,'E,$FF ; the public execute bit
+                    fcb       $00             ; mark the end of the table
 
-AttrTypeError       pshs      b,cc      ; preserve b,cc on stack
-                    lda       <fpath    ; load A from <fpath
-                    os9       I$Close   ; invoke OS-9 I$Close service
-                    puls      b,cc      ; restore b,cc from stack
-                    os9       F$Exit    ; invoke OS-9 F$Exit service
-                    use       rbfguard.asm ; include shared definitions or implementation
-                    emod
-eom                 equ       *
-                    end
+* process the next option on the command line
+* Entry: X = pointer to the next option on the command line
+ProcOpt             clr       <onOrOff        ; assume the option turns the attribute on
+SkipSpaceLoop       lda       ,x+             ; get the next character on the command line
+                    cmpa      #C$SPAC         ; check for a space
+                    beq       SkipSpaceLoop   ; branch if so to skip it
+                    cmpa      #C$COMA         ; check for a comma
+                    beq       SkipSpaceLoop   ; branch if so to skip it
+                    cmpa      #'-             ; check for a dash
+                    bne       GotSign         ; branch if not as the option turns it on
+                    com       <onOrOff        ; flip the flag so the option turns it off
+                    lda       ,x+             ; skip past the dash
+GotSign             leax      -1,x            ; back up to the first letter of the option
+                    leay      >AttrTbl,pcr    ; point at the attribute table
+TableLoop           ldb       ,y+             ; get the attribute bits of this entry
+                    pshs      y,x             ; save the option and table pointers
+                    beq       OptErr          ; branch if at the end of the table
+OptCmp              lda       ,x+             ; get the next character of the option
+                    eora      ,y+             ; compare it with the letter in the table
+                    anda      #$DF            ; ignoring the case of the letter
+                    beq       OptCmp          ; loop while the letters match
+                    lda       -1,y            ; get the table byte that did not match
+                    bmi       OptMatched      ; branch if the whole entry matched
+                    puls      y,x             ; get the option and table pointers back
+SkipEntryLoop       lda       ,y+             ; get the next byte of this entry
+                    bpl       SkipEntryLoop   ; loop until past the end of the entry
+                    bra       TableLoop       ; try the next entry
+
+OptMatched          lda       ,-x             ; back up to the character after the option
+                    cmpa      #'0             ; check it ends the option
+                    bcc       OptErr          ; branch if not as the option is unknown
+                    cmpb      #DIR.|SHARE.|READ.|WRITE.|EXEC.|PREAD.|PWRIT.|PEXEC. ; check for the a option
+                    beq       SetShowFlag     ; branch if so to set the show flag
+                    bitb      #DIR.           ; check for the directory bit
+                    beq       ApplyAttr       ; branch if not
+                    tst       <onOrOff        ; check whether it is being turned on or off
+                    lbeq      UseMakdir       ; branch if on as only makdir makes directories
+                    lbsr      VerifyDirEmpty  ; check the directory is empty and exit if it is not
+ApplyAttr           puls      y,b,a           ; drop the option pointer and get the table pointer back
+                    lda       <fdesc+FD.ATT,u ; get the attribute byte
+                    eora      <onOrOff        ; invert it if turning the attribute off
+                    ora       -$01,y          ; set the bit of this option
+                    eora      <onOrOff        ; invert it back so the bit is cleared if turning off
+                    sta       <fdesc+FD.ATT,u ; keep the new attribute byte
+                    clrb                      ; no error
+                    rts                       ; return
+
+SetShowFlag         eorb      <onOrOff        ; a sets the show flag and dash a clears it
+                    stb       <showem         ; keep the show flag
+                    clrb                      ; no error
+                    puls      pc,y,b,a        ; drop the option pointer and return
+
+OptErr              coma                      ; report an unknown option or the end of the options
+                    puls      pc,y,x          ; get the pointers back and return
+
+AttrTypeError       pshs      b,cc            ; save the error code and carry
+                    lda       <fpath          ; close this path
+                    os9       I$Close         ; close the file
+                    puls      b,cc            ; get the error code and carry back
+                    os9       F$Exit          ; exit with the error
+                    use       rbfguard.asm    ; the shared RequireRBF check that the path is on a disk
+                    emod                      ; module CRC
+eom                 equ       *               ; the end of the module
+                    end                       ; end of the source
