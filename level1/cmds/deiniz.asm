@@ -16,56 +16,62 @@
 * Disassembled 98/09/10 22:56:37 by Disasm v1.6 (C) 1988 by RML
 
                     ifp1
-                    use       defsfile
+                    use       defsfile        ; the system definitions
                     endc
 
-linebsiz            equ       80
+linebsiz            equ       80              ; the longest line to read
 
 tylg                set       Prgrm+Objct
 atrv                set       ReEnt+rev
 rev                 set       $00
 edition             set       4
 
-                    mod       eom,name,tylg,atrv,start,size
+                    mod       eom,name,tylg,atrv,start,size ; module header
 
-                    org       0
-rbuffer             rmb       linebsiz+1
-stack               rmb       64
-size                equ       .
+                    org       0               ; the data area
+rbuffer             rmb       linebsiz+1      ; the names read from standard input
+stack               rmb       64              ; room for the stack and the parameters
+size                equ       .               ; the size of the data area
 
-name                fcs       /DeIniz/
-                    fcb       edition
+name                fcs       /DeIniz/        ; the module name
+                    fcb       edition         ; the edition number
 
-start               lda       ,x                  get command line char
-                    cmpa      #C$CR               CR?
-                    beq       ReadnDnz            branch if so
-DenizDev            lda       ,x+
-                    cmpa      #C$CR
-                    beq       ExitOk
-                    cmpa      #C$SPAC
-                    beq       DenizDev
-                    cmpa      #PDELIM             pathlist?
-                    beq       DetachIt
-                    leax      -1,x                else back up X
-DetachIt            clra
-                    os9       I$Attach            attach to the device at X
-                    bcs       Exit                branch if error
-                    os9       I$Detach            now detatch from the device at U
-                    bcs       Exit                branch if error
-                    os9       I$Detach            and detatch again from the device at U
-                    bcs       Exit                branch if error
-                    bra       DenizDev
+* take the device names from the parameter line, or from one line of
+* standard input if there are none
+start               lda       ,x              ; get the first parameter character
+                    cmpa      #C$CR           ; is the parameter line empty
+                    beq       ReadnDnz        ; branch if so to read the names instead
 
-ReadnDnz            clra                          from stdin
-                    leax      rbuffer,u           point to read buffer
-                    ldy       #linebsiz           get linebsiz bytes
-                    os9       I$ReadLn            read it!
-                    bcc       DenizDev            branch if error
-                    cmpb      #E$EOF              end of file?
-                    bne       Exit                branch if not
-ExitOk              clrb
-Exit                os9       F$Exit
+* detach every device named in the line at X. each is attached first,
+* as I$Detach needs the device table entry that I$Attach returns, and
+* that is why it is detached twice
+DenizDev            lda       ,x+             ; get the next character of the list
+                    cmpa      #C$CR           ; is this the end of the line
+                    beq       ExitOk          ; branch if so as all the devices are done
+                    cmpa      #C$SPAC         ; is it a space between names
+                    beq       DenizDev        ; branch if so to skip it
+                    cmpa      #PDELIM         ; does the name start with a slash
+                    beq       DetachIt        ; branch if so as X is already past it
+                    leax      -1,x            ; step back to the first character of the name
+DetachIt            clra                      ; any access mode will do
+                    os9       I$Attach        ; attach the device to get its table entry in U
+                    bcs       Exit            ; exit with the error if that failed
+                    os9       I$Detach        ; undo the attach made here
+                    bcs       Exit            ; exit with the error if that failed
+                    os9       I$Detach        ; then undo the one that initialized the device
+                    bcs       Exit            ; exit with the error if that failed
+                    bra       DenizDev        ; go on to the next name
 
-                    emod
-eom                 equ       *
-                    end
+ReadnDnz            clra                      ; read from standard input
+                    leax      rbuffer,u       ; point at the read buffer
+                    ldy       #linebsiz       ; the longest line to read
+                    os9       I$ReadLn        ; read one line of names
+                    bcc       DenizDev        ; branch if a line was read to work through it
+                    cmpb      #E$EOF          ; was it the end of the file
+                    bne       Exit            ; exit with the error if not
+ExitOk              clrb                      ; no error
+Exit                os9       F$Exit          ; end the program
+
+                    emod                      ; module CRC
+eom                 equ       *               ; the end of the module
+                    end                       ; end of the source
