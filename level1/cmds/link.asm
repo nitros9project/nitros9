@@ -10,42 +10,45 @@
 *   5      ????/??/??
 * From Tandy OS-9 Level One VR 02.00.00.
 
- nam Link
- ttl Link to a module
+                    nam       Link
+                    ttl       Link to a module
 
- ifp1
- use defsfile
- endc
+                    ifp1
+                    use       defsfile        ; the system definitions
+                    endc
 
-tylg set Prgrm+Objct
-atrv set ReEnt+rev
-rev set $00
-edition set 5
+tylg                set       Prgrm+Objct
+atrv                set       ReEnt+rev
+rev                 set       $00
+edition             set       5
 
- mod eom,name,tylg,atrv,start,size
+                    mod       eom,name,tylg,atrv,start,size ; module header
 
- org 0
- rmb 250 stack space
- rmb 200 parameter space
-size equ .
+                    org       0               ; the data area
+                    rmb       250             ; room for the stack
+                    rmb       200             ; room for the parameters
+size                equ       .               ; the size of the data area
 
-name fcs /Link/
- fcb edition
+* the module name and edition
+name                fcs       /Link/          ; the module name
+                    fcb       edition         ; the edition number
 
-start clra ANY type,revision
- clrb
- os9 F$Link link requested module
- bcs LINK10 ..exit if error
- lda ,x+
- cmpa #C$COMA another?
- beq start ..yes; unlink it
- lda ,-x
- cmpa #C$CR ..end of parameter list?
- bne start ..no; unlink next
- clrb
-LINK10 os9 F$Exit
+* the program entry. X points at the parameters. Link to each module
+* named there and never unlink it, so that it stays in memory. F$Link
+* leaves X just past the name
+start               clra                      ; any module type will do
+                    clrb                      ; not used by the call
+                    os9       F$Link          ; link to the module
+                    bcs       LINK10          ; exit with the error if that failed
+                    lda       ,x+             ; get the character after the name
+                    cmpa      #C$COMA         ; is it a comma between names
+                    beq       start           ; branch if so to do the next name
+                    lda       ,-x             ; step back to that character
+                    cmpa      #C$CR           ; is it the end of the line
+                    bne       start           ; branch if not to do the next name
+                    clrb                      ; no error
+LINK10              os9       F$Exit          ; end the program
 
- emod
-eom equ *
- end
-
+                    emod                      ; module CRC
+eom                 equ       *               ; the end of the module
+                    end                       ; end of the source
