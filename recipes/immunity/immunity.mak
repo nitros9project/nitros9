@@ -162,7 +162,12 @@ RBF ?= rbf.mn ddisk.dr ddd0_dg$(TRACKS).dd d0_dg$(TRACKS).dd \
 ifeq ($(TRACKS),40)
 OS9FORMAT_CMD ?= $(OS9FORMAT_DS40) -dr
 else ifeq ($(TRACKS),80)
-OS9FORMAT_CMD ?= $(OS9FORMAT_DS80) -dr
+# DragonDOS's boot area occupies track 0 sectors 3-18 (LSN 2-17), leaving
+# only LSN 1 for the allocation bitmap.  The 80-track double-sided format
+# used here has 2880 sectors; at one-sector clusters its 360-byte bitmap
+# spans two sectors and overwrites the stage-0 loader.  Two-sector clusters
+# keep it to 180 bytes, in LSN 1 only.
+OS9FORMAT_CMD ?= $(OS9FORMAT_DS80) -c2 -dr
 else
 $(error Unsupported TRACKS "$(TRACKS)"; use TRACKS=40 or TRACKS=80)
 endif
