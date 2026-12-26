@@ -24,357 +24,432 @@
                     ttl       Directory sorting utility
 
                     ifp1
-                    use       defsfile
+                    use       defsfile        ; the system definitions
                     endc
 
 * If you want built-in help change the next line.
-HELP                set       FALSE
+HELP                set       FALSE           ; leave the built in help out
 
-TyLg                set       Prgrm+Objct         program object code
+TyLg                set       Prgrm+Objct
 * Re-entrant means multiple users possible
-AtRev               set       ReEnt+Rev           re-entrant, revision 1
+AtRev               set       ReEnt+Rev
 Rev                 set       1
 
 * Create module header, needed by all OS-9 modules
-                    mod       Eom,Name,TyLg,AtRev,Start,Size
-* Data area
-DPptr               rmb       2                   pointer to our direct page
-dirsize             rmb       2                   size of the directory less 64 bytes
-count               rmb       2                   number of directory entries
-entryI              rmb       2                   pointer to nameI
-entryJ              rmb       2                   pointer to nameJ
-entryID             rmb       2                   pointer to name(I+D)
-Tx                  rmb       32                  buffer for transfer
-i                   rmb       2                   index
-j                   rmb       2                   index
-NminusD             rmb       2                   holds last value of FOR I/NEXT loop
-path                rmb       1                   value for path to the directory
-D                   rmb       2                   shellsort constant
-                    rmb       40
-stack               equ       .
-Size                equ       .                   This initial data space will be increased as OS-9
-* assigns space in pages of 256 bytes. Initially the stack will
-* not be here.
-buffer              equ       .                   This will be the start of the data array in memory
-* to be requested from OS-9 as needed.
+                    mod       Eom,Name,TyLg,AtRev,Start,Size ; module header
 
-Name                equ       *
-                    fcs       /dirsort/
-                    fcb       1                   edition number
-* Ego stroking :) identifier
-                    fcc       /Written by Robert Gault, 2005/
+* data area. The sort works on entry numbers counted from 1 and turns
+* them into addresses in the buffer as needed
+DPptr               rmb       2               ; pointer to our direct page and data area
+dirsize             rmb       2               ; directory size in bytes less the first two entries
+count               rmb       2               ; number of entries to sort
+entryI              rmb       2               ; pointer to entry i
+entryJ              rmb       2               ; pointer to entry j
+entryID             rmb       2               ; pointer to entry i plus the gap
+Tx                  rmb       DIR.SZ          ; holds one entry while others are moved
+i                   rmb       2               ; index of the entry being placed
+j                   rmb       2               ; index used to move back through the entries
+NminusD             rmb       2               ; last value of i in a pass
+path                rmb       1               ; path number of the directory
+D                   rmb       2               ; shellsort gap between compared entries
+                    rmb       40              ; room for the stack
 
-* Default directory name, dot, or current directory
-default             fcb       C$PERD,C$CR
+* the first memory request is small and the system rounds it up to
+* whole pages of 256 bytes. At entry the stack is not here, so the
+* program moves it below the buffer
+stack               equ       .               ; top of our stack
+Size                equ       .               ; initial data size without the directory buffer
 
-* Solutions for N,2^INT(LN(N)) -1
-* We don't need general logs just specifc values so
-* they were pre-calculated
-Dtable              fdb       2,0
-                    fdb       7,1
-                    fdb       20,3
-                    fdb       54,7
-                    fdb       148,15
-* If your directory has more entries than several hundred, you
-* need to learn how to organize your disk/drive.
-                    fdb       403,31
-                    fdb       1096,63
-* This next will exceed normal memory limits but is needed
-* for values up to about 2000. We could just put $FFFF/32=
-* 2047 but there are size checks in the code.
-                    fdb       2980,127
-DTEnd               equ       *
+* start of the directory buffer. The memory for it is requested once
+* the size of the directory is known
+buffer              equ       .               ; directory entries are read in from here
 
-Start               equ       *
-                    stu       <DPptr              save the direct page pointer
-                    leas      stack,u             put the stack where we want it or it will be
-* inside the directory buffer and crash the program.
-                    cmpd      #0                  are there any parameters?
-                    beq       noprm
-l1                  lda       ,x+                 skip over spaces, if any
-                    cmpa      #C$SPAC
-                    beq       l1
-                    cmpa      #C$CR               if only spaces, same as noprm
-                    bne       a1
-noprm               leax      default,pcr         point to default directory, dot
-                    bra       a9
-                    ifne      HELP
-a1                  cmpa      #'?                 if "?" then show syntax
-                    lbeq      syntax
-                    cmpa      #'-                 if attempt at options, syntax
-                    lbeq      syntax
-                    leax      -1,x
+* module name, edition number and author credit
+Name                equ       *               ; module name follows
+                    fcs       /dirsort/       ; the module name
+                    fcb       1               ; edition number
+                    fcc       /Written by Robert Gault, 2005/ ; author credit kept in the module
+
+* default directory name, used when no name is given
+default             fcb       C$PERD,C$CR     ; name of the current directory
+
+* starting gaps for the shellsort. Each row holds the largest number
+* of entries it serves and the gap 2^INT(LN(N))-1, worked out in
+* advance so that no logarithm is needed. The last row is beyond what
+* memory allows but covers every count up to about 2000
+Dtable              fdb       2,0             ; up to 2 entries start with a gap of 0
+                    fdb       7,1             ; up to 7 entries start with a gap of 1
+                    fdb       20,3            ; up to 20 entries start with a gap of 3
+                    fdb       54,7            ; up to 54 entries start with a gap of 7
+                    fdb       148,15          ; up to 148 entries start with a gap of 15
+                    fdb       403,31          ; up to 403 entries start with a gap of 31
+                    fdb       1096,63         ; up to 1096 entries start with a gap of 63
+                    fdb       2980,127        ; up to 2980 entries start with a gap of 127
+DTEnd               equ       *               ; end of the gap table
+
+* program entry. X points at the parameters, D holds their length and
+* U points at the data area. Sort the named directory, or the current
+* one if no name is given
+Start               equ       *               ; program entry point
+                    stu       <DPptr          ; save the data area pointer
+                    leas      stack,u         ; move the stack below the directory buffer
+                    cmpd      #0              ; were any parameters given
+                    beq       UseCurrentDir   ; branch if not to use the current directory
+SkipSpaceLoop       lda       ,x+             ; get the next parameter character
+                    cmpa      #C$SPAC         ; is it a space
+                    beq       SkipSpaceLoop   ; skip it if so
+                    cmpa      #C$CR           ; is it the end of the line
+                    bne       GotName         ; branch if not as a name was given
+UseCurrentDir       leax      default,pcr     ; use the current directory
+                    bra       OpenDirectory   ; go and open it
+
+                    ifne      HELP            ; when the built in help is wanted
+GotName             cmpa      #'?             ; is it a question mark
+                    lbeq      syntax          ; show the syntax if so
+                    cmpa      #'-             ; is it an attempt at an option
+                    lbeq      syntax          ; show the syntax if so
+                    leax      -1,x            ; step back to the start of the name
                     else
-a1                  leax      -1,x                backstep to first character of directory
+GotName             leax      -1,x            ; step back to the start of the name
                     endc
-a9                  lda       #%11000011          directory, single user access, update
-                    os9       I$Open              attempt to open a path to the directory
-                    lbcs      error
-                    sta       <path               save the path #
-                    ldb       #SS.Size            get the size of the directory
-                    os9       I$GetStt            size reported in regs X&U
-                    cmpx      #0                  MSB of size
-                    lbne      Tlarge              too big to sort
-                    tfr       u,d                 evaluate the size
-                    cmpd      #128                two entries other than .. and .
-                    lblo      getreal             can't sort 1 item or less
-                    subd      #64                 reduce size by 64 bytes for .. and .
-                    std       <dirsize            save size in bytes
-                    addd      #Size               we need current data + directory buffer
-                    os9       F$Mem               request space for the buffer
-                    lbcs      Tlarge              can't get enough memory
-                    lda       <path               recover path to the directory
-                    ldx       #0                  MSB position
-                    ldu       #64                 LSB, past the entries .. and .
-                    os9       I$Seek              skip over the entries
-                    ldu       <DPptr              recover DP pointer
-                    ldy       <dirsize            data size in bytes
-                    leax      buffer,u            point to our buffer
-                    os9       I$Read              transfer the directory information to buffer
-* Calculate the number of directory entries
-* Divide size by 32 bytes per entry. INT(size/32)must=size/32 or
-* the directory is corrupted. So, ignore remainder.
-                    ldx       #0                  initialize counter
-                    ldd       <dirsize            this does not include . and ..
-                    ifne      H6309
-                    lsrd
-                    lsrd
-                    lsrd
-                    lsrd
-                    lsrd
+
+* open the directory for this program alone and check its size. The
+* first two entries, dot and dot dot, are never moved
+OpenDirectory       lda       #DIR.+SHARE.+UPDAT. ; update a directory with no other users
+                    os9       I$Open          ; open the directory
+                    lbcs      error           ; branch if that failed
+                    sta       <path           ; save the directory path number
+                    ldb       #SS.Size        ; ask for the file size
+                    os9       I$GetStt        ; get the directory size in X and U
+                    cmpx      #0              ; does the size need more than 16 bits
+                    lbne      Tlarge          ; branch if so as it is too big to sort
+                    tfr       u,d             ; get the low word of the size
+                    cmpd      #4*DIR.SZ       ; are there two entries beyond the first two
+                    lblo      getreal         ; branch if not as there is nothing to sort
+                    subd      #2*DIR.SZ       ; leave out the entries for dot and dot dot
+                    std       <dirsize        ; save the number of bytes to sort
+                    addd      #Size           ; add our own data in front of the buffer
+                    os9       F$Mem           ; ask for memory to hold it all
+                    lbcs      Tlarge          ; branch if there is not enough
+
+* read every entry after the first two into the buffer
+                    lda       <path           ; get the directory path number
+                    ldx       #0              ; high word of the file position
+                    ldu       #2*DIR.SZ       ; low word is just past dot and dot dot
+                    os9       I$Seek          ; move to the first entry to sort
+                    ldu       <DPptr          ; recover the data area pointer
+                    ldy       <dirsize        ; number of bytes to sort
+                    leax      buffer,u        ; point at the directory buffer
+                    os9       I$Read          ; read all the entries to sort
+
+* calculate the number of entries. Each takes 32 bytes, so any
+* remainder would mean a corrupt directory and is ignored
+                    ldx       #0              ; clear X although it is reloaded before use
+                    ldd       <dirsize        ; get the number of bytes to sort
+                    ifne      H6309           ; when built for the 6309
+                    lsrd                      ; divide by 2
+                    lsrd                      ; divide by 4
+                    lsrd                      ; divide by 8
+                    lsrd                      ; divide by 16
+                    lsrd                      ; divide by 32 to give the number of entries
                     else
-                    lsra
-                    rorb
-                    lsra
-                    rorb
-                    lsra
-                    rorb
-                    lsra
-                    rorb
-                    lsra
-                    rorb
+                    lsra                      ; divide the high byte by 2
+                    rorb                      ; carry its low bit into the low byte
+                    lsra                      ; divide by 4
+                    rorb                      ; and the low byte with it
+                    lsra                      ; divide by 8
+                    rorb                      ; and the low byte with it
+                    lsra                      ; divide by 16
+                    rorb                      ; and the low byte with it
+                    lsra                      ; divide by 32
+                    rorb                      ; leaving the number of entries in D
                     endc
-                    std       <count
-                    leax      Dtable,pcr          precalculated constants
-                    leay      DTEnd,pcr
-                    pshs      y
-l3                  cmpd      ,x
-                    bls       a4                  if fewer or equal # of entries get D
-                    leax      4,x                 move to next table entry
-                    cmpx      ,s                  have we exhausted the table?
-                    bne       l3
-                    leas      2,s                 restore the stack
-                    lbra      Tlarge              should not be possible to get here in code
-a4                  leas      2,s                 restore the stack
-                    ldd       2,x                 get shellsort D from table
-                    std       <D                  save working value
-* Sort starts here
-* Directory entries can't have duplicate names or the directory
-* is corrupted. That means a<b is as good as a<=b when testing.
-s2                  ldd       #1                  initialize FOR/NEXT loop
-                    std       <i
-                    ldd       <count              same as n in Basic09 program
-                    subd      <D
-                    std       <NminusD            save value
-* calculated pointer for entryID
-s6                  ldd       <i                  FOR i=1 TO n-D STEP 1
-                    addd      <D                  get pointer for entry(i+D)
-                    lbsr      point               get the pointer value
-                    stx       <entryID
-                    tfr       x,y
-* calculate pointer for entryI
-                    ldd       <i
-                    lbsr      point
-                    stx       <entryI
-* Compare the entry pointed to by regX against that for regY
-                    lbsr      compare             is name(i) < name(i+D)
-                    bcs       s20
-                    ldx       <entryID
-                    leay      Tx,u                shellsort swap name holder
-                    lbsr      movexy              name(Tx)=name(i+D)
-                    ldx       <entryI
-                    ldy       <entryID
-                    bsr       movexy              name(i+D)=name(i)
-                    ldd       <i
-                    cmpd      <D
-                    bhi       s4                  this was a Basic09 IF/THEN
-                    ldy       <entryI             inside the IF/THEN
-                    leax      Tx,u
-                    bsr       movexy              name(i)=name(Tx)
-                    bra       s20                 ends the IF/THEN
-s4                  ldd       <i                  initialize FOR/NEXT loop
-                    subd      <D
-                    std       <j
-s5                  bsr       point               FOR j=i-D TO 1 STEP -D
-                    stx       <entryJ
-                    tfr       x,y
-                    leax      Tx,u
-                    lbsr      compare             is entry(Tx) > entry(j)
-                    bcc       s10
-                    ldd       <j
-                    addd      <D                  name(j+D)
-                    bsr       point
-                    tfr       x,y
-                    ldx       <entryJ
-                    bsr       movexy              name(j+D)=name(j)
-                    ldd       <j                  NEXT j
-                    subd      <D                  STEP -D
-                    std       <j
-                    cmpd      #1                  stop if less than 1
-                    bge       s5
-s10                 leay      Tx,u
-                    ldd       <j
-                    addd      <D
-                    bsr       point
-                    exg       x,y
-                    bsr       movexy              name(j+D)=name(Tx)
-s20                 ldd       <i                  NEXT i
-                    addd      #1                  STEP +1
-                    std       <i
-                    cmpd      <NminusD
-                    bls       s6                  stop if i>(n-D)
-                    ldd       <D                  D=D/2
-                    ifne      H6309
-                    lsrd
+                    std       <count          ; save the number of entries
+
+* find the first row of the gap table that covers the number of
+* entries
+                    leax      Dtable,pcr      ; point at the gap table
+                    leay      DTEnd,pcr       ; point past the end of the gap table
+                    pshs      y               ; keep the end for the loop test
+FindGapLoop         cmpd      ,x              ; does this row cover the number of entries
+                    bls       GotGap          ; branch if so to use its gap
+                    leax      4,x             ; move to the next row
+                    cmpx      ,s              ; was that the last row
+                    bne       FindGapLoop     ; loop if not
+                    leas      2,s             ; drop the end of table pointer
+                    lbra      Tlarge          ; report a directory too large to sort
+
+GotGap              leas      2,s             ; drop the end of table pointer
+                    ldd       2,x             ; get the starting gap from the row
+                    std       <D              ; save it as the current gap
+
+* shellsort with a gap that is halved after each pass, ending after
+* the pass with a gap of 1. Names in a directory are unique, so
+* testing for lower is as good as testing for lower or equal
+GapPassLoop         ldd       #1              ; start the pass at the first entry
+                    std       <i              ; save it as i
+                    ldd       <count          ; get the number of entries
+                    subd      <D              ; the last i has a partner one gap further on
+                    std       <NminusD        ; save it as the end of the pass
+
+* compare entry i with its partner one gap further on, for i from 1 to
+* the number of entries less the gap
+NextPairLoop        ldd       <i              ; get i
+                    addd      <D              ; add the gap to index its partner
+                    lbsr      point           ; get the address of the partner
+                    stx       <entryID        ; save the partner address
+                    tfr       x,y             ; compare it as the second entry
+                    ldd       <i              ; get i
+                    lbsr      point           ; get the address of entry i
+                    stx       <entryI         ; save the address of entry i
+                    lbsr      compare         ; is entry i below its partner
+                    bcs       NextPair        ; branch if so as the pair is in order
+
+* the pair is out of order. Hold the partner, move entry i into its
+* slot, and drop the held entry into slot i if nothing lies one gap
+* further back
+                    ldx       <entryID        ; point at the partner
+                    leay      Tx,u            ; point at the holding entry
+                    lbsr      movexy          ; hold the partner while entries move
+                    ldx       <entryI         ; point at entry i
+                    ldy       <entryID        ; point at the partner slot
+                    bsr       movexy          ; move entry i up one gap
+                    ldd       <i              ; get i
+                    cmpd      <D              ; is there an entry one gap further back
+                    bhi       LookBack        ; branch if so to look further back
+                    ldy       <entryI         ; point at the slot entry i has left
+                    leax      Tx,u            ; point at the held entry
+                    bsr       movexy          ; put the held entry there
+                    bra       NextPair        ; go on to the next i
+
+* look back through the entries one gap at a time, moving each one up
+* until the place for the held entry is found
+LookBack            ldd       <i              ; get i
+                    subd      <D              ; step back one gap
+                    std       <j              ; save it as j
+LookBackLoop        bsr       point           ; get the address of entry j
+                    stx       <entryJ         ; save the address of entry j
+                    tfr       x,y             ; compare it as the second entry
+                    leax      Tx,u            ; point at the held entry
+                    lbsr      compare         ; is the held entry below entry j
+                    bcc       PlaceHeld       ; branch if not as its place is found
+                    ldd       <j              ; get j
+                    addd      <D              ; add the gap
+                    bsr       point           ; get the address one gap above entry j
+                    tfr       x,y             ; make it the destination
+                    ldx       <entryJ         ; point at entry j
+                    bsr       movexy          ; move entry j up one gap
+                    ldd       <j              ; get j
+                    subd      <D              ; step back one gap
+                    std       <j              ; save the new j
+                    cmpd      #1              ; is it still a valid index
+                    bge       LookBackLoop    ; loop if so
+
+* the slot one gap above j is free, so the held entry goes there
+PlaceHeld           leay      Tx,u            ; point at the held entry
+                    ldd       <j              ; get j
+                    addd      <D              ; the free slot is one gap above it
+                    bsr       point           ; get the address of the free slot
+                    exg       x,y             ; make the slot the destination
+                    bsr       movexy          ; put the held entry in its place
+
+* step to the next i, and at the end of the pass halve the gap
+NextPair            ldd       <i              ; get i
+                    addd      #1              ; step to the next entry
+                    std       <i              ; save the new i
+                    cmpd      <NminusD        ; is the pass complete
+                    bls       NextPairLoop    ; loop if not
+                    ldd       <D              ; get the current gap
+                    ifne      H6309           ; when built for the 6309
+                    lsrd                      ; halve the gap
                     else
-                    lsra
-                    rorb
+                    lsra                      ; halve the high byte of the gap
+                    rorb                      ; and the low byte with it
                     endc
-                    std       <D
-                    cmpd      #1
-                    lbhs      s2                  WHILE D>0
-                    lda       <path               rewind to just after .. & .
-                    ldx       #0
-                    ldu       #64
-                    os9       I$Seek
-                    lda       <path
-                    ldu       <DPptr
-                    leax      buffer,u            write out sorted directory
-                    ldy       <dirsize
-                    os9       I$Write
-                    clrb
-                    os9       F$Exit              release memory, close paths, and return to OS-9
+                    std       <D              ; save the new gap
+                    cmpd      #1              ; is there still a gap to sort with
+                    lbhs      GapPassLoop     ; make another pass if so
 
-                    ifne      H6309
-movexy              ldw       #32
-                    tfm       x+,y+
-                    rts
+* write the sorted entries back over the old ones, just after dot and
+* dot dot, and exit
+                    lda       <path           ; get the directory path number
+                    ldx       #0              ; high word of the file position
+                    ldu       #2*DIR.SZ       ; low word is just past dot and dot dot
+                    os9       I$Seek          ; move back to the first sorted entry
+                    lda       <path           ; get the directory path number
+                    ldu       <DPptr          ; recover the data area pointer
+                    leax      buffer,u        ; point at the sorted entries
+                    ldy       <dirsize        ; number of bytes sorted
+                    os9       I$Write         ; write the entries back to the directory
+                    clrb                      ; report no error
+                    os9       F$Exit          ; exit and let the system close the path
+
+                    ifne      H6309           ; when built for the 6309
+
+* copy one directory entry. X points at the source and Y at the
+* destination, and both end just past their entries. This version uses
+* the 6309 block move and changes W
+movexy              ldw       #DIR.SZ         ; size of a directory entry
+                    tfm       x+,y+           ; copy the whole entry
+                    rts                       ; return to the caller
                     else
-movexy              ldb       #16                 move the entry pointed to in regX to
-                    pshs      b
-sw1                 ldd       ,x++                that pointed to by regY
-                    std       ,y++
-                    dec       ,s                  if not finished, continue
-                    bne       sw1
-                    puls      b,pc
+
+* copy one directory entry. X points at the source and Y at the
+* destination, and both end just past their entries. Changes D
+movexy              ldb       #DIR.SZ/2       ; number of words in a directory entry
+                    pshs      b               ; keep the count on the stack
+CopyWordLoop        ldd       ,x++            ; get the next word of the source entry
+                    std       ,y++            ; store it in the destination entry
+                    dec       ,s              ; count the word
+                    bne       CopyWordLoop    ; loop until the entry is copied
+                    puls      b,pc            ; drop the count and return
                     endc
 
-* Converts an index in regD to a memory offset in regX
-* This could easily overflow but there are size checks
-* in the above code so there is no overflow test.
-point               leax      buffer,u
-                    subd      #1
-                    ifne      H6309
-                    lsld
-                    lsld
-                    lsld
-                    lsld
-                    lsld
+* convert the entry number in D, counted from 1, to the address of the
+* entry in X. U must point at the data area. Changes D. Overflow is
+* not tested because the directory size has already been checked
+point               leax      buffer,u        ; point at the first entry
+                    subd      #1              ; make the index count from zero
+                    ifne      H6309           ; when built for the 6309
+                    lsld                      ; multiply by 2
+                    lsld                      ; multiply by 4
+                    lsld                      ; multiply by 8
+                    lsld                      ; multiply by 16
+                    lsld                      ; multiply by 32 to give the offset
                     else
-                    lslb
-                    rola
-                    lslb
-                    rola
-                    lslb
-                    rola
-                    lslb
-                    rola
-                    lslb
-                    rola
+                    lslb                      ; multiply the low byte by 2
+                    rola                      ; carry its high bit into the high byte
+                    lslb                      ; multiply by 4
+                    rola                      ; and the high byte with it
+                    lslb                      ; multiply by 8
+                    rola                      ; and the high byte with it
+                    lslb                      ; multiply by 16
+                    rola                      ; and the high byte with it
+                    lslb                      ; multiply by 32
+                    rola                      ; leaving the offset in D
                     endc
-                    leax      d,x
-                    rts
+                    leax      d,x             ; add the offset to the buffer address
+                    rts                       ; return with the address in X
 
-compare             ldb       #29                 size of name field
-                    pshs      b                   save counter
-cloop               ldb       ,y+                 get character
-                    lda       ,x+                 get character
-                    beq       c1                  if deleted go
-                    tstb
-                    beq       c2                  if deleted go
-                    tsta
-                    bmi       c5                  if last character go
-                    tstb
-                    bmi       c6                  if last character go
-                    pshs      b
-                    cmpa      ,s+
-                    beq       c4                  if equal, test next character
-                    bra       cx
-c1                  clra
-                    bra       cx                  return +
-c2                  coma
-                    bra       cx                  return -
-c3                  anda      #$7f
-                    andb      #$7f
-                    pshs      b
-                    cmpa      ,s+
-                    rts
-c5                  bsr       c3
-                    beq       c2
-                    bra       cx
-c6                  bsr       c3
-                    beq       c1
-                    bra       cx                  return result
-c4                  dec       ,s
-                    bne       cloop
-                    clra                          should not be able to get here in code
-cx                  puls      b,pc                return result
+* compare the names of two directory entries. X points at the first
+* and Y at the second. Returns carry set if the first belongs before
+* the second and clear otherwise. Deleted entries, which start with a
+* zero byte, sort to the end. The last character of a name has its
+* high bit set, and a name that is the start of another goes before
+* it. Upper case sorts before lower case. Changes D, X and Y
+compare             ldb       #DIR.FD-DIR.NM  ; length of the name field
+                    pshs      b               ; keep the count on the stack
+CompareCharLoop     ldb       ,y+             ; get the next character of the second name
+                    lda       ,x+             ; get the next character of the first name
+                    beq       FirstIsAfter    ; branch if the first entry is deleted
+                    tstb                      ; is the second entry deleted
+                    beq       FirstIsBefore   ; branch if so
+                    tsta                      ; is this the last character of the first name
+                    bmi       FirstEnds       ; branch if so
+                    tstb                      ; is this the last character of the second name
+                    bmi       SecondEnds      ; branch if so
+                    pshs      b               ; put the second character where it can be compared
+                    cmpa      ,s+             ; compare the characters and drop it
+                    beq       CharsMatch      ; branch if they match to try the next pair
+                    bra       CompareDone     ; return the result of the comparison
 
-error               leax      nodir,pcr
-                    ldy       #endnd-nodir
-write               lda       #1                  screen
-                    os9       I$Write
-                    clrb
-                    os9       F$Exit
-nodir               equ       *
-                    fcc       /Directory does not exist!/
-                    fcb       C$CR,C$LF
-endnd               equ       *
+* the first name belongs after the second
+FirstIsAfter        clra                      ; clear carry as the first name is not lower
+                    bra       CompareDone     ; return the result
 
-Tlarge              leax      big,pcr
-                    ldy       #endbig-big
-                    bra       write
-big                 equ       *
-                    fcc       /Either the directory is too large or there is insufficient /
-                    fcc       /memory./
-                    fcb       C$CR,C$LF
-endbig              equ       *
+* the first name belongs before the second
+FirstIsBefore       coma                      ; set carry as the first name goes first
+                    bra       CompareDone     ; return the result
 
-getreal             leax      huh,pcr
-                    ldy       #endhuh-huh
-                    clr       ,-s
-                    bra       write
-huh                 equ       *
-                    fcc       /Get real! You can't sort less than 2 items./
-                    fcb       C$CR,C$LF
-endhuh              equ       *
+* compare the characters in A and B without their high bits. Returns
+* the flags of the comparison
+CompareStripped     anda      #$7f            ; strip the end of name bit from the first character
+                    andb      #$7f            ; strip the end of name bit from the second character
+                    pshs      b               ; put the second character where it can be compared
+                    cmpa      ,s+             ; compare the characters and drop it
+                    rts                       ; return with the flags set
 
-                    ifne      HELP
-syntax              leax      usage,pcr
-                    ldy       #enduse-usage
-                    clr       ,-s
-                    lbra      write
-usage               fcc       /USAGE: dirsort will sort any directory. If no directory/
-                    fcb       C$CR,C$LF
-                    fcc       /       name is given, the current directory will be sorted./
-                    fcb       C$CR,C$LF
-                    fcc       /EX:    dirsort    dirsort .    dirsort ../
-                    fcb       C$CR,C$LF
-                    fcc       "       dirsort /dd/cmds"
-                    fcb       C$CR,C$LF
-enduse              equ       *
+* the first name ends here. If the characters match it is the shorter
+* name or the same one
+FirstEnds           bsr       CompareStripped ; compare without the end of name bits
+                    beq       FirstIsBefore   ; branch if equal as the first name is no longer
+                    bra       CompareDone     ; return the result of the comparison
+
+* the second name ends here. If the characters match the first name is
+* the longer one
+SecondEnds          bsr       CompareStripped ; compare without the end of name bits
+                    beq       FirstIsAfter    ; branch if equal as the first name is longer
+                    bra       CompareDone     ; return the result of the comparison
+
+* the characters match, so go on to the next pair while any of the
+* name field is left
+CharsMatch          dec       ,s              ; count the character
+                    bne       CompareCharLoop ; loop until the name field is exhausted
+                    clra                      ; treat names with no end mark as not lower
+CompareDone         puls      b,pc            ; drop the count and return with carry intact
+
+* any failure to open the directory ends here
+error               leax      nodir,pcr       ; point at the open failure message
+                    ldy       #endnd-nodir    ; length of the message
+
+* show a message and exit. X points at the text and Y holds its
+* length. The exit status is always zero
+write               lda       #1              ; write to standard output
+                    os9       I$Write         ; show the message
+                    clrb                      ; report no error
+                    os9       F$Exit          ; exit to the system
+
+* message for a directory that cannot be opened
+nodir               equ       *               ; open failure message
+                    fcc       /Directory does not exist!/ ; shown when the directory cannot be opened
+                    fcb       C$CR,C$LF       ; end the line
+endnd               equ       *               ; end of the open failure message
+
+* the directory is too big to sort or there is not enough memory for
+* it
+Tlarge              leax      big,pcr         ; point at the too large message
+                    ldy       #endbig-big     ; length of the message
+                    bra       write           ; show it and exit
+
+* message for a directory that does not fit
+big                 equ       *               ; too large message
+                    fcc       /Either the directory is too large or there is insufficient / ; shown when the entries do not fit in memory
+                    fcc       /memory./       ; rest of the message
+                    fcb       C$CR,C$LF       ; end the line
+endbig              equ       *               ; end of the too large message
+
+* the directory has fewer than two entries to sort
+getreal             leax      huh,pcr         ; point at the too few entries message
+                    ldy       #endhuh-huh     ; length of the message
+                    clr       ,-s             ; push a zero byte that is never used
+                    bra       write           ; show it and exit
+
+* message for a directory with nothing to sort
+huh                 equ       *               ; too few entries message
+                    fcc       /Get real! You can't sort less than 2 items./ ; shown when there is nothing to sort
+                    fcb       C$CR,C$LF       ; end the line
+endhuh              equ       *               ; end of the too few entries message
+
+                    ifne      HELP            ; when the built in help is wanted
+
+* show the built in help and exit
+syntax              leax      usage,pcr       ; point at the help text
+                    ldy       #enduse-usage   ; length of the help text
+                    clr       ,-s             ; push a zero byte that is never used
+                    lbra      write           ; show it and exit
+
+* help text
+usage               fcc       /USAGE: dirsort will sort any directory. If no directory/ ; what the command does
+                    fcb       C$CR,C$LF       ; end the line
+                    fcc       /       name is given, the current directory will be sorted./ ; what happens without a name
+                    fcb       C$CR,C$LF       ; end the line
+                    fcc       /EX:    dirsort    dirsort .    dirsort ../ ; examples of use
+                    fcb       C$CR,C$LF       ; end the line
+                    fcc       "       dirsort /dd/cmds" ; example with a full path name
+                    fcb       C$CR,C$LF       ; end the line
+enduse              equ       *               ; end of the help text
                     endc
 
-                    emod
-Eom                 equ       *
-                    end
+                    emod                      ; module CRC
+eom                 equ       *               ; the end of the module
+                    end                       ; end of the source
