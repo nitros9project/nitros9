@@ -14,7 +14,7 @@
 * Disassembled 02/04/05 23:44:21 by Disasm v1.6 (C) 1988 by RML
 
                     ifp1
-                    use       defsfile
+                    use       defsfile        ; the system definitions
                     use       cocovtio.d
                     endc
 
@@ -23,665 +23,740 @@ atrv                set       ReEnt+rev
 rev                 set       $00
 edition             set       2
 
-                    mod       eom,name,tylg,atrv,start,size
+                    mod       eom,name,tylg,atrv,start,size ; module header
 
-* Stack offsets for LINE command
-                    org       0
-size                equ       .
-LnPxMsk1            rmb       1                   (0) Pixel mask for byte from current Gfx Cursor X,Y coord of line
-LnPxMsk2            rmb       1                   (1) Pixel mask for byte from caller specified X,Y coord
-LnAddr1             rmb       2                   (2-3) Address on screen for user specified X,Y coord byte
-LnCoords            rmb       2                   (4-5) Inited to $0000
-LnXDir              rmb       1                   (6) X direction/offset (-1 or +1)
-LnYDir              rmb       1                   (7) Y direction/offset (-32 or +32)
-LnXDist             rmb       2                   (8-9) Distance between X coords
-LnYDist             rmb       2                   ($A-$B) Distance between Y coords
-LnX1                rmb       1                   ($C) User specified X coord for start of line
-LnY1                rmb       1                   ($D) User specified Y coord for start of line
-LnUnk3              rmb       1                   ($E) Unknown so far
-LnStkSz             equ       .                   Size of Line temp stack
+                    org       0               ; the data area
+size                equ       .               ; the module has no static storage of its own
 
-                    fcb       $07
+* the variables DrawLine keeps on the stack, as offsets from S
+LnPxMsk1            rmb       1               ; the mask of the pixel being drawn
+LnPxMsk2            rmb       1               ; the mask of the last pixel of the line
+LnAddr1             rmb       2               ; the screen address of the last pixel of the line
+LnErrTerm           rmb       2               ; the error term whose sign picks the next step
+LnXDir              rmb       1               ; the step across of -1 for left or +1 for right
+LnYDir              rmb       1               ; the step in bytes of -32 for up or +32 for down
+LnXDist             rmb       2               ; the number of pixels across
+LnYDist             rmb       2               ; the number of rows up or down
+LnX1                rmb       1               ; the X coordinate of the end of the line
+LnY1                rmb       1               ; the Y coordinate of the end of the line
+LnSpare             rmb       1               ; a spare byte that nothing uses
+LnStkSz             equ       .               ; the size of the line variables on the stack
 
-name                fcs       /GrfDrv/
-                    fcb       edition
+                    fcb       $07             ; mode byte allowing read write and execute
 
-* Dispatch table
-start               bra       Term                Init will just exit w/o error
-                    nop
-                    bra       Write
-                    nop
-                    bra       GetStat
-                    nop
-                    bra       SetStat
-                    nop
-Term                clrb                          Exit without error
-                    rts
-* Shouldn't need to pad Term (last entry) with 3rd byte
-*         NOP
+name                fcs       /GrfDrv/        ; the module name
+                    fcb       edition         ; the module edition
 
-GetStat
-SetStat             comb                          No GetStat/SetStat calls in Grfdrv, exit with "Unknown Service" error
-                    ldb       #E$UnkSvc
-                    rts
+* the entry table. The caller enters three bytes apart for initialise,
+* write, get status, set status and terminate. Terminate is last so it
+* needs no branch or padding
+start               bra       Term            ; initialise has nothing to do
+                    nop                       ; pad the entry to three bytes
+                    bra       Write           ; draw for a display code
+                    nop                       ; pad the entry to three bytes
+                    bra       GetStat         ; get status is not supported
+                    nop                       ; pad the entry to three bytes
+                    bra       SetStat         ; set status is not supported
+                    nop                       ; pad the entry to three bytes
+Term                clrb                      ; terminate has nothing to do so clear the error
+                    rts                       ; return to the caller
 
-Write               suba      #$15                Adjust code to 0 base, for lookup table
-                    leax      <Table,pcr          Point to graphics code dispatch table
-                    lsla                          * 2 since 2 bytes/entry
-                    ldd       a,x                 Get offset
-                    jmp       d,x                 Jump to routine
+* get status and set status are not supported and return E$UnkSvc with
+* carry set
+GetStat                                       ; share the error with set status
+SetStat             comb                      ; set carry to flag the error
+                    ldb       #E$UnkSvc       ; prepare the unknown service error
+                    rts                       ; return it
 
-Table               fdb       Do15-Table          Set graphics cursor
-                    fdb       Do16-Table          Draw Line
-                    fdb       Do17-Table          Erase Line
-                    fdb       Do18-Table          Set Point
-                    fdb       Do19-Table          Erase Point
-                    fdb       Do1A-Table          Draw Circle
-                    fdb       Term-Table          $1b (Escape codes) are handled by VTIO and/or CoVDG
-                    fdb       Do1C-Table          Erase Circle
-                    fdb       Do1D-Table          Flood Fill
-                    fdb       Term-Table          $1E handled elsewhere
-                    fdb       Term-Table          $1F handled elsewhere
+* draw for a display code. A is the code from $15 to $1D and U the
+* static storage. Each routine that needs parameters leaves the
+* address to continue at and returns, and the caller jumps back there
+* when they are in
+Write               suba      #$15            ; count the display codes from zero
+                    leax      <Table,pcr      ; point at the table of routines
+                    lsla                      ; two bytes for each entry
+                    ldd       a,x             ; get the offset of the routine
+                    jmp       d,x             ; jump to it
 
-* Fix X/Y coords:
-* - if Y > 191 then cap it at 191
-* - adjust X coord if in 128x192 mode
-* Entry: U=static mem ptr
-*        <V.NChar,u = X,Y coords (1 byte each)
-*        A=X coord
-*        B=Y coord
-FixXY               ldd       <V.NChar,u          get next 2 chars
-                    cmpb      #192                Y greater than max?
-                    blo       L0053               No, continue
-                    ldb       #191                Truncate @ 191
-L0053               tst       <V.Mode,u           which mode?
-                    bmi       L0059               branch if 256x192
-                    lsra                          else divide X by 2 (128)
-L0059               std       <V.NChar,u          and save coords
-                    rts
+* the offsets of the routines for display codes $15 to $1F
+Table               fdb       Do15-Table      ; $15 set the graphics cursor
+                    fdb       Do16-Table      ; $16 draw a line
+                    fdb       Do17-Table      ; $17 erase a line
+                    fdb       Do18-Table      ; $18 set a point
+                    fdb       Do19-Table      ; $19 erase a point
+                    fdb       Do1A-Table      ; $1A draw a circle
+                    fdb       Term-Table      ; $1B is an escape code handled by the caller
+                    fdb       Do1C-Table      ; $1C erase a circle
+                    fdb       Do1D-Table      ; $1D flood fill
+                    fdb       Term-Table      ; $1E is handled by the caller
+                    fdb       Term-Table      ; $1F is handled by the caller
 
-* $15 - set graphics cursor
-Do15                leax      <SetGC,pcr          load X with return address
-GChar2              ldb       #2                  need two parameters
-                    lbra      GChar               Get the coords, then come back to SetGC routine
+* correct the two parameters for the screen. V.NChar holds X and Y,
+* one byte each. Y is held to 191 and X is halved on a screen 128
+* pixels wide. Returns the result in V.NChar and in D with X in A and
+* Y in B
+FixXY               ldd       <V.NChar,u      ; get the X and Y parameters
+                    cmpb      #192            ; is Y past the top of the screen
+                    blo       YInRange        ; branch if not
+                    ldb       #191            ; otherwise hold it at the top row
+YInRange            tst       <V.Mode,u       ; is the screen 256 pixels wide
+                    bmi       SaveCoords      ; branch if so
+                    lsra                      ; otherwise halve X for 128 pixels
+SaveCoords          std       <V.NChar,u      ; save the corrected coordinates
+                    rts                       ; return with them in D
 
-SetGC               bsr       FixXY               fix coords
-                    std       <V.GCrsX,u          and save new gfx cursor pos
-                    clrb
-                    rts
+* $15 set the graphics cursor
+Do15                leax      <SetGC,pcr      ; continue at SetGC once the parameters are in
 
-* $17 - erase line
-Do17                clr       <V.Msk1,u           clear color mask
-* $16 - draw line
-Do16                leax      <DrawLine,pcr       load X with return address
-                    bra       GChar2              Get 2 more parameter bytes, then go to DrawLine
+* ask for two parameters. X is the routine to continue at
+GChar2              ldb       #2              ; two parameters are wanted
+                    lbra      GChar           ; ask the caller to collect them
 
-DrawLine            bsr       FixXY               fix up coords for screen resolution
-                    leas      -LnStkSz,s          make room on stack for line vars
-                    std       LnX1,s              save caller supplied (and fixed up) X,Y
-                    jsr       [<V.CnvVct,u]       get address given X/Y
-                    stx       LnAddr1,s           save on stack
-                    sta       LnPxMsk2,s          and it's pixel mask too
-                    ldd       <V.GCrsX,u          get current graphics cursor
-                    jsr       [<V.CnvVct,u]       get address given X/Y
-                    sta       ,s                  Save pixel mask for point @ gfx cursor location
-                    clra
-                    clrb
-                    std       LnCoords,s          Init to $0000
-                    lda       #191                Y=0 on bottom, so flip Gfx Cursor Y coord around
-                    suba      <V.GCrsY,u
-                    sta       <V.GCrsY,u          Save flipped version
-                    lda       #191                Now, do same for caller supplied Y coord
-                    suba      <V.NChr2,u
-                    sta       <V.NChr2,u          Save flipped version
-                    lda       #-1                 Init X direction to -1
-                    sta       LnXDir,s
-                    clra                          D=Gfx cursor X position
-                    ldb       <V.GCrsX,u
-                    subb      <V.NChar,u          Subtract (as 16 bit) caller X coord
-                    sbca      #$00
-                    bpl       L00D6               If positive # (callers is left of gfx cursor), done
-                    ifne      H6309
-                    negd                          If negative, flip to positive
+* the parameters are in, so move the graphics cursor to them
+SetGC               bsr       FixXY           ; correct the coordinates for the screen
+                    std       <V.GCrsX,u      ; make them the graphics cursor
+                    clrb                      ; clear the error
+                    rts                       ; return to the caller
+
+* $17 erase a line. This is a line in color zero, and the mask is put
+* back at the end
+Do17                clr       <V.Msk1,u       ; draw in color zero to erase
+
+* $16 draw a line from the graphics cursor to the X and Y given
+Do16                leax      <DrawLine,pcr   ; continue at DrawLine once the parameters are in
+                    bra       GChar2          ; collect the X and Y of the end of the line
+
+* draw the line and leave the graphics cursor at its end. Every step
+* goes one pixel across or one row up or down, never both. The sign of
+* the error term picks which: a step across takes off the number of
+* rows and a vertical step adds the number of pixels across
+DrawLine            bsr       FixXY           ; correct the coordinates for the screen
+                    leas      -LnStkSz,s      ; make room for the line variables
+                    std       LnX1,s          ; save the end of the line
+                    jsr       [<V.CnvVct,u]   ; find its screen address and pixel mask
+                    stx       LnAddr1,s       ; save the address to know when to stop
+                    sta       LnPxMsk2,s      ; save the mask to go with it
+                    ldd       <V.GCrsX,u      ; the line starts at the graphics cursor
+                    jsr       [<V.CnvVct,u]   ; find its screen address and pixel mask
+                    sta       LnPxMsk1,s      ; save the mask of the first pixel
+                    clra                      ; clear the high byte
+                    clrb                      ; clear the low byte
+                    std       LnErrTerm,s     ; start the error term at zero
+                    lda       #191            ; Y counts up from the bottom row
+                    suba      <V.GCrsY,u      ; so turn it into a row counted from the top
+                    sta       <V.GCrsY,u      ; save the starting row
+                    lda       #191            ; take the bottom row again
+                    suba      <V.NChr2,u      ; turn the end of the line into a row too
+                    sta       <V.NChr2,u      ; save the ending row
+                    lda       #-1             ; assume the line runs left
+                    sta       LnXDir,s        ; save the step across
+                    clra                      ; clear the high byte for a 16 bit subtraction
+                    ldb       <V.GCrsX,u      ; get the X coordinate of the start
+                    subb      <V.NChar,u      ; take off the X coordinate of the end
+                    sbca      #$00            ; carry the borrow into the high byte
+                    bpl       SaveXDist       ; branch if the end is to the left or in line
+                    ifne      H6309           ; a 6309 can negate D in one instruction
+                    negd                      ; make the distance positive
                     else
-                    nega                          If negative, flip to positive
-                    negb
-                    sbca      #$00
+                    nega                      ; make the distance positive
+                    negb                      ; negate the low byte
+                    sbca      #$00            ; carry the borrow into the high byte
                     endc
-                    neg       LnXDir,s            Flip X direction to +1
-L00D6               std       LnXDist,s           Save # pixels between X coords
-                    bne       L00DF               Not vertical line (0 distance), skip ahead
-                    ldd       #$FFFF              If vertical line, change 4,s to $FFFF (-1 / -1)
-                    std       LnCoords,s
-L00DF               lda       #-32                Init Y direction/increment to -32 (1 line on screen)
-                    sta       LnYDir,s
-                    clra
-                    ldb       <V.GCrsY,u          D=Gfx cursor Y coord
-                    subb      <V.NChr2,u          Subtract (as 16 bit) caller Y coord
-                    sbca      #$00
-                    bpl       L00F4               If positive # (callers is below gfx cursor), done
-                    ifne      H6309
-                    negd                          If negative, flip to positive
+                    neg       LnXDir,s        ; the line runs right instead
+SaveXDist           std       LnXDist,s       ; save the number of pixels across
+                    bne       SetYStep        ; branch if the line is not vertical
+                    ldd       #-1             ; a negative error term that never changes
+                    std       LnErrTerm,s     ; makes every step a vertical one
+SetYStep            lda       #-32            ; assume the line runs up by one row of 32 bytes
+                    sta       LnYDir,s        ; save the step up or down
+                    clra                      ; clear the high byte for a 16 bit subtraction
+                    ldb       <V.GCrsY,u      ; get the row of the start
+                    subb      <V.NChr2,u      ; take off the row of the end
+                    sbca      #$00            ; carry the borrow into the high byte
+                    bpl       SaveYDist       ; branch if the end is above or in line
+                    ifne      H6309           ; a 6309 can negate D in one instruction
+                    negd                      ; make the distance positive
                     else
-                    nega                          If negative, flip to positive
-                    negb
-                    sbca      #$00
+                    nega                      ; make the distance positive
+                    negb                      ; negate the low byte
+                    sbca      #$00            ; carry the borrow into the high byte
                     endc
-                    neg       LnYDir,s            Change Y direction/offset to +32
-L00F4               std       LnYDist,s           Save # pixels between Y coords
-                    bra       L0100               Skip into drawing loop
+                    neg       LnYDir,s        ; the line runs down instead
+SaveYDist           std       LnYDist,s       ; save the number of rows
+                    bra       LineLoop        ; start with the first pixel
 
-* Main line drawing loop
-L00F8               sta       ,s                  Save new shifted pixel mask
-                    ldd       LnCoords,s
-                    subd      LnYDist,s           Subtract distance between Y coords
-                    std       LnCoords,s          Save updated value
-L0100               lda       ,s                  Get current pixel mask for Gfx Cursor X,Y coord
-                    bsr       L0081               Draw point on screen
-                    cmpx      LnAddr1,s           Are we still at same address on screen as we started?
-                    bne       L010F               No, skip ahead
-                    lda       ,s                  Get Gfx Cursor X,Y coord pixel mask back
-                    cmpa      LnPxMsk2,s          Same as pixel mask for caller's X,Y coord?
-                    beq       L0143               Yes, skip ahead
-L010F               ldd       LnCoords,s
-                    bpl       L011D               If >0, skip ahead
-                    addd      LnXDist,s           Add to distance between X coords
-                    std       LnCoords,s          Save overtop as new value
-                    lda       LnYDir,s            Get Y direction/increment
-                    leax      a,x                 Bump Y coord up or down as appropriate (SIGNED, so can't use abx)
-                    bra       L0100               Draw next pixel
+* the main drawing loop. It is entered here after a step across, with
+* the new mask in A, and at the next label for the first pixel and
+* after a vertical step. X is the screen address
+AfterXStep          sta       LnPxMsk1,s      ; save the mask of the next pixel
+                    ldd       LnErrTerm,s     ; get the error term
+                    subd      LnYDist,s       ; take off the rows for a step across
+                    std       LnErrTerm,s     ; save the new error term
+LineLoop            lda       LnPxMsk1,s      ; get the mask of the current pixel
+                    bsr       PlotPixel       ; draw it
+                    cmpx      LnAddr1,s       ; is this the address of the end of the line
+                    bne       PickLineStep    ; branch if not
+                    lda       LnPxMsk1,s      ; get the mask of the pixel just drawn
+                    cmpa      LnPxMsk2,s      ; is it the last pixel
+                    beq       LineDone        ; branch if so as the line is finished
+PickLineStep        ldd       LnErrTerm,s     ; get the error term
+                    bpl       StepAcross      ; branch if it is time to step across
+                    addd      LnXDist,s       ; add the pixels across for a vertical step
+                    std       LnErrTerm,s     ; save the new error term
+                    lda       LnYDir,s        ; get the signed step of one row
+                    leax      a,x             ; move up or down one row
+                    bra       LineLoop        ; draw the next pixel
 
-L011D               lda       ,s                  Get current pixel mask for Gfx Cursor X,Y coord
-                    ldb       LnXDir,s            Get X direction/offset
-                    bpl       L0133               If positive, skip ahead
-                    lsla                          If negative, shift pixel mask left 1 bit
-                    ldb       <V.Mode,u           Check video mode
-                    bmi       L012A               If 256x192, that's all we need.
-                    lsla                          4 color mode, shift 2nd time (2 bits/pixel)
-L012A               bcc       L00F8               If we didn't hit the end of the byte, do next pixel in this byte
-                    lda       <V.4A,u             Get mask for last pixel in a byte for current mode
-                    leax      -1,x                Bump screen ptr to left by one
-                    bra       L00F8               Back to the drawing loop
+* step one pixel across. The mask moves within the byte, and goes to
+* the next byte when a bit falls off the end
+StepAcross          lda       LnPxMsk1,s      ; get the mask of the current pixel
+                    ldb       LnXDir,s        ; get the direction across
+                    bpl       StepRight       ; branch if going right
+                    lsla                      ; move the mask one bit left
+                    ldb       <V.Mode,u       ; is the screen 256 pixels wide
+                    bmi       CheckLeftEdge   ; branch if so as a pixel is one bit
+                    lsla                      ; otherwise a pixel is two bits
+CheckLeftEdge       bcc       AfterXStep      ; branch if still inside the byte
+                    lda       <V.4A,u         ; get the mask of the rightmost pixel in a byte
+                    leax      -1,x            ; move to the byte on the left
+                    bra       AfterXStep      ; go on with the line
 
-L0133               lsra                          Shift active pixel mask to right 1 bit
-                    ldb       <V.Mode,u           Get graphics mode
-                    bmi       L013A               If 2 color, we are done shifting
-                    lsra                          4 color, shift 1 more (2 bits/pixel)
-L013A               bcc       L00F8               Still more pixels in current byte, do next pixel
-                    lda       <V.MCol,u           Get mask for first pixel in a byte for current mode
-                    leax      1,x                 Bump screen ptr to right by one
-                    bra       L00F8               Back to drawing loop
+StepRight           lsra                      ; move the mask one bit right
+                    ldb       <V.Mode,u       ; is the screen 256 pixels wide
+                    bmi       CheckRightEdge  ; branch if so as a pixel is one bit
+                    lsra                      ; otherwise a pixel is two bits
+CheckRightEdge      bcc       AfterXStep      ; branch if still inside the byte
+                    lda       <V.MCol,u       ; get the mask of the leftmost pixel in a byte
+                    leax      1,x             ; move to the byte on the right
+                    bra       AfterXStep      ; go on with the line
 
-L0143               ldd       LnX1,s              Get destination X,Y coords from caller
-                    std       <V.GCrsX,u          Save them as the new graphics cursor position
-                    leas      LnStkSz,s           Eat temp Line stack
-L014A               lda       <V.Msk2,u           Get full byte color mask for current foreground color?
-                    sta       <V.Msk1,u           Save in another mask
-                    clrb                          Return w/o error
-                    rts
+* the line is finished
+LineDone            ldd       LnX1,s          ; get the end of the line
+                    std       <V.GCrsX,u      ; make it the graphics cursor
+                    leas      LnStkSz,s       ; drop the line variables
 
-* $1C - erase circle
-Do1C                clr       <V.Msk1,u           clear mask value
-* $1A - draw circle
-Do1A                leax      <Circle,pcr
-                    ldb       #$01                require another param -- radius
-GChar               stb       <V.NGChr,u          one more char
-                    stx       <V.RTAdd,u          return address
-                    clrb
-                    rts
+* put back the foreground color mask, which an erase cleared, and
+* return without error
+RestoreMask         lda       <V.Msk2,u       ; get the mask of the foreground color
+                    sta       <V.Msk1,u       ; draw in it again after any erase
+                    clrb                      ; clear the error
+                    rts                       ; return to the caller
 
-* $19 - erase point - moved here to (hopefully) allow bsr in Line
-Do19                clr       <V.Msk1,u           Color mask to $00 (background color)
-* $18 - set point
-Do18                leax      <DrawPnt,pcr        Routine to come back to when we get our parameter bytes
-                    lbra      GChar2              Go get 2 more bytes; then come back to DrawPnt
+* $1C erase a circle. This is a circle in color zero
+Do1C                clr       <V.Msk1,u       ; draw in color zero to erase
 
-DrawPnt             lbsr      FixXY               fix coords
-                    std       <V.GCrsX,u          save as new gfx cursor pos
-                    bsr       DrwPt2
-                    bra       L014A
+* $1A draw a circle around the graphics cursor with the radius given
+Do1A                leax      <Circle,pcr     ; continue at Circle once the parameter is in
+                    ldb       #$01            ; only the radius is wanted
 
-* Draw a single point. Called by set point/erase point, and circle
-* Entry: A=pixel X position to draw
-*        B=pixel Y position to draw
-DrwPt2              jsr       [<V.CnvVct,u]       Get offset into screen memory (X) & bit mask for pixel (A)
-* Draw single point w/o needing conversion of address/mask. Called by Line and Flood Fill
-L0081               tfr       a,b                 Duplicate pixel mask
-                    ifne      H6309
-                    comb                          Flip to keep background pixels
-                    andb      ,x
-                    anda      <V.Msk1,u           and pixel mask with color mask
-                    orr       b,a                 Merge foreground pixel onto background
-                    sta       ,x                  Save it to screen
+* ask the caller to collect parameters. B is how many and X the
+* routine to continue at
+GChar               stb       <V.NGChr,u      ; save the number of parameters to collect
+                    stx       <V.RTAdd,u      ; save where to continue after the last one
+                    clrb                      ; clear the error
+                    rts                       ; return to collect them
+
+* $19 erase a point. This is a point in color zero
+Do19                clr       <V.Msk1,u       ; draw in color zero to erase
+
+* $18 set a point at the X and Y given
+Do18                leax      <DrawPnt,pcr    ; continue at DrawPnt once the parameters are in
+                    lbra      GChar2          ; collect the X and Y of the point
+
+* draw the point and leave the graphics cursor there
+DrawPnt             lbsr      FixXY           ; correct the coordinates for the screen
+                    std       <V.GCrsX,u      ; make them the graphics cursor
+                    bsr       DrwPt2          ; draw the point there
+                    bra       RestoreMask     ; restore the color mask and return
+
+* draw one point. A is the X and B the Y coordinate, already corrected
+* for the screen. V.CnvVct is the routine in the caller that turns
+* them into a screen address in X and a pixel mask in A
+DrwPt2              jsr       [<V.CnvVct,u]   ; find the screen address and pixel mask
+
+* draw one pixel in the color of V.Msk1. X is the screen address and A
+* the pixel mask. Changes A and B
+PlotPixel           tfr       a,b             ; copy the pixel mask
+                    ifne      H6309           ; a 6309 can merge the two registers directly
+                    comb                      ; select the other pixels in the byte
+                    andb      ,x              ; keep them as they are on the screen
+                    anda      <V.Msk1,u       ; take the color for this pixel
+                    orr       b,a             ; merge it with the other pixels
+                    sta       ,x              ; put the byte back on the screen
                     else
-                    comb                          Flip to keep background pixels
-                    andb      ,x
-                    stb       ,x
-                    anda      <V.Msk1,u           and pixel mask with color mask
-                    ora       ,x                  Merge foreground pixel onto background
-                    sta       ,x                  Save it to screen
+                    comb                      ; select the other pixels in the byte
+                    andb      ,x              ; keep them as they are on the screen
+                    stb       ,x              ; clear this pixel on the screen
+                    anda      <V.Msk1,u       ; take the color for this pixel
+                    ora       ,x              ; merge it with the other pixels
+                    sta       ,x              ; put the byte back on the screen
                     endc
-                    rts
+                    rts                       ; return to the caller
 
-Circle              leas      -4,s                make room on stack
-                    clra
-                    ldb       <V.NChr2,u          get radius into D
-                    std       ,s                  store on stack and make D=radius (both D and on stack)
-                    addd      ,s
-                    ifne      H6309
-                    negd                          Invert sign of D
+* draw a circle with the radius in V.NChr2, working out one eighth and
+* copying it to the rest. On the stack are the X offset at 0, the Y
+* offset at 1 and the 16 bit decision value at 2. Offsets are on a
+* scale of 256 across in both modes
+Circle              leas      -4,s            ; make room for the circle variables
+                    clra                      ; clear the high byte
+                    ldb       <V.NChr2,u      ; get the radius
+                    std       ,s              ; start with X at zero and Y at the radius
+                    addd      ,s              ; double the radius
+                    ifne      H6309           ; a 6309 can negate D in one instruction
+                    negd                      ; negate twice the radius
                     else
-                    nega                          Invert sign of D
-                    negb
-                    sbca      #$00
+                    nega                      ; negate twice the radius
+                    negb                      ; negate the low byte
+                    sbca      #$00            ; carry the borrow into the high byte
                     endc
-                    addd      #$0003              And add 3
-                    std       2,s                 Save that
-L0179               lda       ,s
-                    cmpa      1,s
-                    bhs       L01AB
-                    ldb       1,s
-                    bsr       L01B9
-                    clra
-                    ldb       2,s
-                    bpl       L0193
-                    ldb       ,s
-                    lslb
-                    rola
-                    lslb
-                    rola
-                    addd      #$0006
-                    bra       L01A3
+                    addd      #$0003          ; the decision value starts at 3 less twice the radius
+                    std       2,s             ; save it
+CircleLoop          lda       ,s              ; get the X offset
+                    cmpa      1,s             ; has it reached the Y offset
+                    bhs       CircleLast      ; branch if so as the eighth is finished
+                    ldb       1,s             ; get the Y offset
+                    bsr       PlotEightPoints ; draw the point in all eight parts
+                    clra                      ; clear the high byte
+                    ldb       2,s             ; get the sign of the decision value
+                    bpl       CircleStepIn    ; branch if Y has to come in
+                    ldb       ,s              ; get the X offset
+                    lslb                      ; multiply it by four
+                    rola                      ; carry into the high byte
+                    lslb                      ; second doubling
+                    rola                      ; carry into the high byte
+                    addd      #$0006          ; add 6 for a step across only
+                    bra       CircleAddStep   ; go and add it to the decision value
 
-L0193               dec       1,s
-                    clra
-                    ldb       ,s
-                    subb      1,s
-                    sbca      #$00
-                    lslb                          Multiply D by 4
-                    rola
-                    lslb
-                    rola
-                    addd      #10                 And add 10
-L01A3               addd      2,s
-                    std       2,s
-                    inc       ,s
-                    bra       L0179
+CircleStepIn        dec       1,s             ; bring Y in by one
+                    clra                      ; clear the high byte for a 16 bit subtraction
+                    ldb       ,s              ; get the X offset
+                    subb      1,s             ; take off the new Y offset
+                    sbca      #$00            ; carry the borrow into the high byte
+                    lslb                      ; multiply the difference by four
+                    rola                      ; carry into the high byte
+                    lslb                      ; second doubling
+                    rola                      ; carry into the high byte
+                    addd      #10             ; add 10 for a step across and in
+CircleAddStep       addd      2,s             ; add the change to the decision value
+                    std       2,s             ; save the new decision value
+                    inc       ,s              ; move X out by one
+                    bra       CircleLoop      ; go on to the next point
 
-L01AB               lda       ,s
-                    cmpa      1,s
-                    bne       L01B5
-                    ldb       1,s
-                    bsr       L01B9
-L01B5               leas      4,s                 Eat temp stack
-                    lbra      L014A               Copy color mask 2 to color mask 1 & return w/o error
+CircleLast          lda       ,s              ; get the X offset
+                    cmpa      1,s             ; did the offsets meet exactly
+                    bne       CircleDone      ; branch if not as there is no diagonal point
+                    ldb       1,s             ; get the Y offset
+                    bsr       PlotEightPoints ; draw the points on the diagonals
+CircleDone          leas      4,s             ; drop the circle variables
+                    lbra      RestoreMask     ; restore the color mask and return
 
-L01B9               leas      -8,s                Allocate another 8 byte temp stack
-                    sta       ,s
-                    clra
-                    std       2,s
-                    ifne      H6309
-                    negd
+* draw the eight points that mirror one another around the center. A
+* and B are the two offsets, both positive. On the stack are 16 bit
+* copies: the first at 0, the second at 2, minus the first at 4 and
+* minus the second at 6
+PlotEightPoints     leas      -8,s            ; make room for four signed offsets
+                    sta       ,s              ; save the first offset for now
+                    clra                      ; extend the second offset to 16 bits
+                    std       2,s             ; save it as positive
+                    ifne      H6309           ; a 6309 can negate D in one instruction
+                    negd                      ; negate the second offset
                     else
-                    nega
-                    negb
-                    sbca      #$00
+                    nega                      ; negate the second offset
+                    negb                      ; negate the low byte
+                    sbca      #$00            ; carry the borrow into the high byte
                     endc
-                    std       6,s
-                    ldb       ,s
-                    clra
-                    std       ,s
-                    ifne      H6309
-                    negd
+                    std       6,s             ; save it as negative
+                    ldb       ,s              ; get the first offset back
+                    clra                      ; extend it to 16 bits
+                    std       ,s              ; save it as positive
+                    ifne      H6309           ; a 6309 can negate D in one instruction
+                    negd                      ; negate the first offset
                     else
-                    nega
-                    negb
-                    sbca      #$00
+                    nega                      ; negate the first offset
+                    negb                      ; negate the low byte
+                    sbca      #$00            ; carry the borrow into the high byte
                     endc
-                    std       4,s
-                    ldx       6,s
-                    bsr       L0202
-                    ldd       4,s
-                    ldx       2,s
-                    bsr       L0202
-                    ldd       ,s
-                    ldx       2,s
-                    bsr       L0202
-                    ldd       ,s
-                    ldx       6,s
-                    bsr       L0202
-                    ldd       2,s
-                    ldx       ,s
-                    bsr       L0202
-                    ldd       2,s
-                    ldx       4,s
-                    bsr       L0202
-                    ldd       6,s
-                    ldx       4,s
-                    bsr       L0202
-                    ldd       6,s
-                    ldx       ,s
-                    bsr       L0202
-                    leas      8,s                 Eat temp stack & return
-                    rts
+                    std       4,s             ; save it as negative
+                    ldx       6,s             ; pair minus the first with minus the second
+                    bsr       PlotCirclePoint ; draw left of and below the center
+                    ldd       4,s             ; minus the first offset across
+                    ldx       2,s             ; the second offset up
+                    bsr       PlotCirclePoint ; draw left of and above the center
+                    ldd       ,s              ; the first offset across
+                    ldx       2,s             ; the second offset up
+                    bsr       PlotCirclePoint ; draw right of and above the center
+                    ldd       ,s              ; the first offset across
+                    ldx       6,s             ; minus the second offset up
+                    bsr       PlotCirclePoint ; draw right of and below the center
+                    ldd       2,s             ; the second offset across
+                    ldx       ,s              ; the first offset up
+                    bsr       PlotCirclePoint ; draw right of and above the center
+                    ldd       2,s             ; the second offset across
+                    ldx       4,s             ; minus the first offset up
+                    bsr       PlotCirclePoint ; draw right of and below the center
+                    ldd       6,s             ; minus the second offset across
+                    ldx       4,s             ; minus the first offset up
+                    bsr       PlotCirclePoint ; draw left of and below the center
+                    ldd       6,s             ; minus the second offset across
+                    ldx       ,s              ; the first offset up
+                    bsr       PlotCirclePoint ; draw left of and above the center
+                    leas      8,s             ; drop the offsets
+                    rts                       ; return to the caller
 
-* Not sure on these, but I think:
-* Entry: D=X coord of some sort
-*        X=Y coord of some sort
-L0202
-                    ifne      H6309
-                    tfr       d,w
+* draw one point of a circle if it is on the screen. D is the signed
+* offset across from the center and X the signed offset up. The center
+* is at the graphics cursor
+PlotCirclePoint                               ; take the offsets from the center in D and X
+                    ifne      H6309           ; a 6309 can keep the X offset in W
+                    tfr       d,w             ; save the X offset
                     else
-                    pshs      d
+                    pshs      d               ; save the X offset
                     endc
-                    ldb       <V.GCrsY,u          Get Y coord of graphics cursor (center of circle)
-                    abx
-                    cmpx      #$0000              Off bottom of screen?
-                    bmi       L0214               Yes, return
-                    cmpx      #191                Off top of screen?
-                    ble       L0216               No, go draw pixels
-L0214
-                    ifne      H6309
-                    rts
+                    ldb       <V.GCrsY,u      ; get the Y coordinate of the center
+                    abx                       ; add it to the Y offset
+                    cmpx      #$0000          ; is the point below the screen
+                    bmi       RowOffScreen    ; branch if so
+                    cmpx      #191            ; is it above the screen
+                    ble       RowOnScreen     ; branch if not
+RowOffScreen                                  ; the row is off the screen
+                    ifne      H6309           ; a 6309 has nothing on the stack
+                    rts                       ; return without drawing
                     else
-                    puls      pc,d                Off screen vertically, return
+                    puls      pc,d            ; drop the X offset and return without drawing
                     endc
 
-L0216               ldb       <V.GCrsX,u          Get X coord of graphics cursor (center of circle) into D
-                    clra
-                    tst       <V.Mode,u           Check graphics mode
-                    bmi       L0221               2 color, skip ahead
-                    lslb                          4 color, Shift left 1 bit
-                    rola
-L0221
-                    ifne      H6309
-                    addr      w,d                 Add to ?
+RowOnScreen         ldb       <V.GCrsX,u      ; get the X coordinate of the center
+                    clra                      ; extend it to 16 bits
+                    tst       <V.Mode,u       ; is the screen 256 pixels wide
+                    bmi       AddXOffset      ; branch if so
+                    lslb                      ; otherwise double it to match the offsets
+                    rola                      ; carry into the high byte
+AddXOffset                                    ; the center is now on a scale of 256
+                    ifne      H6309           ; a 6309 can add the registers directly
+                    addr      w,d             ; add the X offset
                     else
-                    addd      ,s++                Add to ?
+                    addd      ,s++            ; add the X offset and drop it
                     endc
-                    tsta                          If <256, continue
-                    beq       L0227
-                    rts                           Else return
+                    tsta                      ; is the point between 0 and 255 across
+                    beq       ColumnOnScreen  ; branch if so
+                    rts                       ; otherwise return without drawing
 
-L0227
-                    ifne      H6309
-                    tfr       b,e                 Save Y coord in E         (3 tfr's in native mode 2 cyc faster)
-                    tfr       x,d                 Move low byte of X to B
-                    tfr       e,a                 Move Y coord to A
+ColumnOnScreen                                ; both coordinates now fit in a byte
+                    ifne      H6309           ; a 6309 can use E instead of the stack
+                    tfr       b,e             ; save the X coordinate
+                    tfr       x,d             ; move the Y coordinate into B
+                    tfr       e,a             ; put the X coordinate in A
                     else
-                    pshs      b                   Save 8 bit version of value
-                    tfr       x,d                 Move low byte of X to B
-                    puls      a                   And restore value, this time as A
+                    pshs      b               ; save the X coordinate
+                    tfr       x,d             ; move the Y coordinate into B
+                    puls      a               ; put the X coordinate in A
                     endc
-                    tst       <V.Mode,u           Check graphics mode
-                    lbmi      DrwPt2              If 2 color, draw pixel on screen & return from there
-                    lsra                          4 color, shift 1 more first
-                    lbra      DrwPt2
+                    tst       <V.Mode,u       ; is the screen 256 pixels wide
+                    lbmi      DrwPt2          ; draw the point and return if so
+                    lsra                      ; otherwise halve X for 128 pixels
+                    lbra      DrwPt2          ; draw the point and return
 
-* $1D - flood fill
-* Change by LCB - keep V.Mode in E, since it gets checked. A lot.
-Do1D                clr       <V.FFFlag,u         Clear flag
-                    leas      -7,s
-                    lbsr      L03AB               Allocate 512 byte Flood fill stack, if not already allocated
-                    lbcs      L0346               Not allocated, and couldn't get it, exit with error
-                    ifne      H6309
-                    lde       <V.Mode,u           Get gfx mode, so we can keep in E for faster checking
+* $1D flood fill from the graphics cursor in the current color. It
+* fills the run of pixels through the seed, then works through a stack
+* of spans, each a run whose neighboring row is still to be searched.
+* V.4D is the color number being replaced, V.4E the same color as a
+* whole byte, V.4C the color number last read and V.4F the vertical
+* direction. On the stack are the left end and row at 1, the right end
+* and row at 3 and the start or right end of the current run at 5. The
+* byte at 0 is not used
+Do1D                clr       <V.FFFlag,u     ; clear the error left by any earlier fill
+                    leas      -7,s            ; make room for the fill variables
+                    lbsr      InitFillStack   ; make sure there is an empty span stack
+                    lbcs      FillExit        ; give up if there is no memory for it
+                    ifne      H6309           ; a 6309 can keep the mode in a register
+                    lde       <V.Mode,u       ; hold the screen mode in E for quicker tests
                     endc
-                    lda       #-1                 $FF Set direction flag to -1 (X direction, I think)
-                    sta       <V.4F,u
-                    ldd       <V.GCrsX,u          Get graphics cursor X,Y coords
-                    lbsr      L0351
-                    lda       <V.4C,u
-                    sta       <V.4D,u
-                    ifne      H6309
-                    tste                          which mode?
+                    lda       #-1             ; the first span looks down from the seed row
+                    sta       <V.4F,u         ; save the vertical direction
+                    ldd       <V.GCrsX,u      ; the seed is at the graphics cursor
+                    lbsr      TestPixel       ; read its color
+                    lda       <V.4C,u         ; get the color number just read
+                    sta       <V.4D,u         ; make it the color to replace
+                    ifne      H6309           ; the mode is in E on a 6309
+                    tste                      ; is the screen 256 pixels wide
                     else
-                    tst       <V.Mode,u           which mode?
+                    tst       <V.Mode,u       ; is the screen 256 pixels wide
                     endc
-                    bpl       L0261               branch if 128x192
-                    tsta
-                    beq       L0267               Color 0 byte mask for 2 color
-                    lda       #$FF                Color 1 byte mask for 2 color
-                    bra       L0267
+                    bpl       FourColorMask   ; branch if not
+                    tsta                      ; is the color to replace zero
+                    beq       SaveSeedMask    ; branch if so as its mask is zero too
+                    lda       #$FF            ; otherwise every bit in the byte is set
+                    bra       SaveSeedMask    ; go and save the mask
 
-* 128x192 4 color pixel table - NOTE THIS IS DUPLICATED IN VTIO
-Mode1Clr            fcb       $00,$55,$aa,$ff
+* the whole byte color masks for four color mode. Vtio has a copy of
+* this table
+Mode1Clr            fcb       $00,$55,$aa,$ff ; the masks of colors 0 to 3 in four color mode
 
-* Entry: A=color # 0-3
-L0261               leax      <Mode1Clr,pcr       Point to 4 color color mask table
-                    lda       a,x                 Get mask for selected color
-L0267               sta       <V.4E,u             Save copy of color mask
-                    cmpa      <V.Msk1,u
-                    lbeq      L0346
-                    ldd       <V.GCrsX,u          Get gfx cursor cursory X,Y coords
-L0274               suba      #$01
-                    bcs       L027F               Wrapped negative, skip ahead
-                    lbsr      L0351
-                    beq       L0274
-L027F               inca
-                    std       1,s
-L0282               lbsr      L0384
-                    adda      #$01
-                    bcs       L0290               Wrapped past 256, skip ahead
-                    lbsr      L0351
-                    bcs       L0290
-                    beq       L0282
-L0290               deca
-                    ldx       1,s
-                    lbsr      L03D3
-                    neg       <V.4F,u             Flip X direction
-                    lbsr      L03D3
-L029C               lbsr      L03F9
-                    lbcs      L0346
-                    tst       <V.4F,u             Check current X direction
-                    bpl       L02B3               If +1, go increment
-                    subb      #$01                negative, so subtract 1
-                    bcs       L029C               If wrapped, go back
-                    std       3,s                 Save coords
-                    tfr       x,d
-                    decb
-                    bra       L02BD
+* turn color number A into a whole byte mask
+FourColorMask       leax      <Mode1Clr,pcr   ; point at the masks for four colors
+                    lda       a,x             ; get the mask of the color to replace
+SaveSeedMask        sta       <V.4E,u         ; save it to spot whole bytes of that color
+                    cmpa      <V.Msk1,u       ; is it the color being drawn
+                    lbeq      FillExit        ; there is nothing to fill if so
+                    ldd       <V.GCrsX,u      ; start at the seed
 
-L02B3               incb                          Bump up Y coord
-                    cmpb      #191                Off top of screen?
-                    bhi       L029C               Yes, jump back
-                    std       3,s
-                    tfr       x,d
-                    incb
-L02BD               std       1,s
-                    lbsr      L0351
-                    bcs       L029C
-L02C4               bne       L02D2
-                    suba      #$01
-                    bcc       L02CD
-                    inca
-                    bra       L02D6
+* find the left end of the run through the seed, then fill to its
+* right end
+SeedLeftLoop        suba      #$01            ; move one pixel left
+                    bcs       SeedLeftEnd     ; branch if past the left edge
+                    lbsr      TestPixel       ; is it the color to replace
+                    beq       SeedLeftLoop    ; branch if so to keep going left
+SeedLeftEnd         inca                      ; step back to the last pixel that matched
+                    std       1,s             ; save the left end and row of the seed run
+SeedFillLoop        lbsr      FillPixel       ; fill a pixel or a whole byte
+                    adda      #$01            ; move to the next pixel
+                    bcs       SeedRightEnd    ; branch if past the right edge
+                    lbsr      TestPixel       ; is it the color to replace
+                    bcs       SeedRightEnd    ; branch if past the right edge
+                    beq       SeedFillLoop    ; branch if so to keep filling
+SeedRightEnd        deca                      ; step back to the right end of the run
+                    ldx       1,s             ; get the left end and row
+                    lbsr      PushSpan        ; remember to look below the run
+                    neg       <V.4F,u         ; turn the direction round
+                    lbsr      PushSpan        ; remember to look above it too
 
-L02CD               lbsr      L0351
-                    bcc       L02C4
-L02D2               adda      #$01
-                    bcs       L029C               Wrapped over 255, go back
-L02D6               cmpd      3,s
-                    bhi       L029C
-                    bsr       L0351
-                    bcs       L029C
-                    bne       L02D2
-                    std       5,s
-                    cmpd      1,s
-                    bhs       L02FB
-                    ldd       1,s
-                    decb
-                    cmpd      5,s
-                    beq       L02FB
-                    neg       <V.4F,u             ?? Maybe direction flag?
-                    ldx       5,s
-                    lbsr      L03D3
-                    neg       <V.4F,u
-L02FB               ldd       5,s
-L02FD               std       1,s
-L02FF               bsr       L0351
-                    bcs       L030B
-                    bne       L030B
-                    bsr       L0384
-                    adda      #$01
-                    bcc       L02FF               Didn't wrap 255, loop again
-L030B               deca
-                    ldx       1,s
-                    lbsr      L03D3
-                    std       5,s
-                    adda      #$01
-                    bcs       L0326               Wrapped 255, skip ahead
-L0317               cmpd      3,s
-                    bhs       L0326
-                    adda      #$01
-                    bsr       L0351
-                    bcs       L0326
-                    bne       L0317
-                    bra       L02FD
+* take a span and search the row next to it, up when V.4F is +1 and
+* down when it is -1. Y counts up from the bottom of the screen
+NextSpan            lbsr      PopSpan         ; take the next span off the stack
+                    lbcs      FillExit        ; branch if there are none left
+                    tst       <V.4F,u         ; which way does the span look
+                    bpl       SpanRowAbove    ; branch if up
+                    subb      #$01            ; otherwise move down a row
+                    bcs       NextSpan        ; drop the span if that is below the screen
+                    std       3,s             ; save the right end and the new row
+                    tfr       x,d             ; get the left end and the old row
+                    decb                      ; move it down as well
+                    bra       StartSpanRow    ; go and search the new row
 
-L0326               lda       3,s
-                    inca
-                    inca
-                    sta       3,s
-                    cmpa      #$02                High byte 0 or 1?
-                    lblo      L029C               yes, go back (note - immediately calls L03F9, which immediately reloads D.
-                    ldd       5,s
-                    cmpd      3,s
-                    lblo      L029C
-                    neg       <V.4F,u
-                    ldx       3,s
-                    lbsr      L03D3
-                    lbra      L029C
+SpanRowAbove        incb                      ; move up a row
+                    cmpb      #191            ; is that above the screen
+                    bhi       NextSpan        ; drop the span if so
+                    std       3,s             ; save the right end and the new row
+                    tfr       x,d             ; get the left end and the old row
+                    incb                      ; move it up as well
+StartSpanRow        std       1,s             ; save the left end and the new row
+                    lbsr      TestPixel       ; test the pixel at the left end
+                    bcs       NextSpan        ; drop the span if it is off the screen
 
-L0346               leas      7,s                 Eat temp stack
-                    clrb                          Default to no error (carry clear
-                    ldb       <V.FFFlag,u         Was there an error?
-                    beq       L0350               No, exit
-L034E               orcc      #Carry              Yes, flag carry
-L0350               rts
+* find where the first run in the new row starts, which may be left of
+* the span
+ScanLeftLoop        bne       ScanRightLoop   ; branch if it is not the color to replace
+                    suba      #$01            ; otherwise look further left
+                    bcc       TestLeftPixel   ; branch if still on the screen
+                    inca                      ; step back to the left edge
+                    bra       CheckSpanEnd    ; the run starts there
 
-* Entry: A=X coord (0-127 or 0-255 depending on mode)
-*        B=Y coord (0-191)
-* Exit: Carry set if pixel would have been off screen
-*       Carry clear if on screen,
-L0351               pshs      d
-                    cmpb      #191
-                    bhi       L0380               If past top of screen, exit with carry set
-                    ifne      H6309
-                    tste                          which mode?
+TestLeftPixel       lbsr      TestPixel       ; test the pixel
+                    bcc       ScanLeftLoop    ; branch if it is on the screen
+ScanRightLoop       adda      #$01            ; move one pixel right
+                    bcs       NextSpan        ; drop the span if past the right edge
+CheckSpanEnd        cmpd      3,s             ; is it past the right end of the span
+                    bhi       NextSpan        ; drop the span if so
+                    bsr       TestPixel       ; test the pixel
+                    bcs       NextSpan        ; drop the span if it is off the screen
+                    bne       ScanRightLoop   ; keep looking if it does not match
+                    std       5,s             ; save the start of the run
+
+* if the run reaches left of the span, the row the span came from has
+* to be searched there too, so stack a span looking back
+                    cmpd      1,s             ; does the run reach left of the span
+                    bhs       StartRun        ; branch if not
+                    ldd       1,s             ; get the left end and row of the span
+                    decb                      ; take one from the row
+                    cmpd      5,s             ; compare it with the start of the run
+                    beq       StartRun        ; never equal because the rows differ
+                    neg       <V.4F,u         ; turn the direction round
+                    ldx       5,s             ; get the left end and row of the overhang
+                    lbsr      PushSpan        ; remember to look back past the left end
+                    neg       <V.4F,u         ; restore the direction
+StartRun            ldd       5,s             ; get the start of the run
+
+* fill the run, stack it as a new span, then look for another run
+* before the right end of the span
+SaveRunStart        std       1,s             ; save the left end and row of the run
+RunFillLoop         bsr       TestPixel       ; test the pixel
+                    bcs       RunEnd          ; branch if past the right edge
+                    bne       RunEnd          ; branch if the run has ended
+                    bsr       FillPixel       ; fill a pixel or a whole byte
+                    adda      #$01            ; move to the next pixel
+                    bcc       RunFillLoop     ; keep filling until past the right edge
+RunEnd              deca                      ; step back to the right end of the run
+                    ldx       1,s             ; get the left end and row
+                    lbsr      PushSpan        ; remember to look beyond the run
+                    std       5,s             ; save the right end of the run
+                    adda      #$01            ; move past it
+                    bcs       CheckRightOver  ; branch if past the right edge
+FindRunLoop         cmpd      3,s             ; has the search reached the right end of the span
+                    bhs       CheckRightOver  ; branch if so
+                    adda      #$01            ; move to the next pixel
+                    bsr       TestPixel       ; test it
+                    bcs       CheckRightOver  ; branch if off the screen
+                    bne       FindRunLoop     ; keep looking if it does not match
+                    bra       SaveRunStart    ; otherwise fill another run
+
+* if the last run reaches at least two pixels right of the span, stack
+* a span looking back there
+CheckRightOver      lda       3,s             ; get the right end of the span
+                    inca                      ; the pixel beyond it did not match
+                    inca                      ; so an overhang starts two to the right
+                    sta       3,s             ; save the start of the overhang
+                    cmpa      #$02            ; did that wrap past the right edge
+                    lblo      NextSpan        ; take the next span if so
+                    ldd       5,s             ; get the right end of the last run
+                    cmpd      3,s             ; does it reach the overhang
+                    lblo      NextSpan        ; take the next span if not
+                    neg       <V.4F,u         ; turn the direction round
+                    ldx       3,s             ; get the left end and row of the overhang
+                    lbsr      PushSpan        ; remember to look back past the right end
+                    lbra      NextSpan        ; take the next span
+
+* finish the fill. Returns E$Write with carry set if the span stack
+* overflowed, otherwise no error. This includes the case where there
+* was no memory for the stack
+FillExit            leas      7,s             ; drop the fill variables
+                    clrb                      ; assume no error and clear carry
+                    ldb       <V.FFFlag,u     ; did the span stack overflow
+                    beq       FillReturn      ; branch if not
+CarrySetExit        orcc      #Carry          ; set carry to flag the error or the end
+FillReturn          rts                       ; return to the caller
+
+* test one pixel. A is the X and B the Y coordinate, and both are
+* kept. Returns carry set if the pixel is off the screen, otherwise
+* carry clear with zero set if the pixel is the color being replaced.
+* Leaves its color number in V.4C
+TestPixel           pshs      d               ; save the coordinates
+                    cmpb      #191            ; is the row above the screen
+                    bhi       PixelOffScreen  ; branch if so
+                    ifne      H6309           ; the mode is in E on a 6309
+                    tste                      ; is the screen 256 pixels wide
                     else
-                    tst       <V.Mode,u           which mode?
+                    tst       <V.Mode,u       ; is the screen 256 pixels wide
                     endc
-                    bmi       L0360               2 color, skip ahead
-                    cmpa      #127                4 color, check if we are past right side of screen
-                    bhi       L0380               Yes, exit with carry set
-L0360               jsr       [<V.CnvVct,u]       Coord on screen, get ptr to byte on screen for pixel into X (and pixel mask in A)
-                    tfr       a,b                 Dupe pixel mask to B
-                    andb      ,x                  Keep background screen contents
-L0367               bita      #$01                Is far right pixel set in the mask?
-                    bne       L0376               Yes, exit with carry clear and other flags set (zero, negative,etc.)
-                    lsra                          No, shift pixel masks right 1 bit
-                    lsrb
-                    ifne      H6309
-                    tste                          which mode?
+                    bmi       ReadPixel       ; branch if so as every X is valid
+                    cmpa      #127            ; is X past the right edge
+                    bhi       PixelOffScreen  ; branch if so
+ReadPixel           jsr       [<V.CnvVct,u]   ; find the screen address and pixel mask
+                    tfr       a,b             ; copy the pixel mask
+                    andb      ,x              ; pick out the bits of the pixel
+ShiftPixelLoop      bita      #$01            ; has the mask reached the low end of the byte
+                    bne       CompareSeed     ; branch if so
+                    lsra                      ; move the mask right
+                    lsrb                      ; move the pixel with it
+                    ifne      H6309           ; the mode is in E on a 6309
+                    tste                      ; is the screen 256 pixels wide
                     else
-                    tst       <V.Mode,u           which mode?
+                    tst       <V.Mode,u       ; is the screen 256 pixels wide
                     endc
-                    bmi       L0367
-                    lsra                          If 4 color, shift once more (2 bits/pixel) and check again
-                    lsrb
-                    bra       L0367
+                    bmi       ShiftPixelLoop  ; branch if so as a pixel is one bit
+                    lsra                      ; otherwise move the mask a second bit
+                    lsrb                      ; move the pixel with it
+                    bra       ShiftPixelLoop  ; check the mask again
 
-L0376               stb       <V.4C,u
-                    cmpb      <V.4D,u
-                    andcc     #^Carry             Force carry off, keep rest of bits from CMP
-                    puls      pc,d
+CompareSeed         stb       <V.4C,u         ; save the color number of the pixel
+                    cmpb      <V.4D,u         ; is it the color to replace
+                    andcc     #^Carry         ; clear carry but keep the zero flag
+                    puls      pc,d            ; return with the coordinates restored
 
-L0380               orcc      #Carry
-                    puls      pc,d
+PixelOffScreen      orcc      #Carry          ; set carry for a pixel off the screen
+                    puls      pc,d            ; return with the coordinates restored
 
-L0384               pshs      d                   Save X,Y coords
-                    jsr       [<V.CnvVct,u]       Figure out address on screen (and pixel mask)
-                    bita      #%10000000          $80 - Left pixel in byte?
-                    beq       L03A6               No, skip ahead
-                    ldb       <V.4E,u
-                    cmpb      ,x
-                    bne       L03A6
-                    ldb       <V.Msk1,u
-                    stb       ,x
-                    puls      d
-                    ifne      H6309
-                    tste                          2 color mode?
+* fill at the coordinates in A and B. If the pixel is the first in a
+* byte that is all the color being replaced, the whole byte is filled
+* and A moves to its last pixel. Otherwise one pixel is drawn and A is
+* kept
+FillPixel           pshs      d               ; save the coordinates
+                    jsr       [<V.CnvVct,u]   ; find the screen address and pixel mask
+                    bita      #%10000000      ; is it the leftmost pixel in the byte
+                    beq       FillOnePixel    ; branch if not
+                    ldb       <V.4E,u         ; get a whole byte of the color to replace
+                    cmpb      ,x              ; does the screen byte match it
+                    bne       FillOnePixel    ; branch if not
+                    ldb       <V.Msk1,u       ; get a whole byte of the drawing color
+                    stb       ,x              ; fill the whole byte
+                    puls      d               ; restore the coordinates
+                    ifne      H6309           ; the mode is in E on a 6309
+                    tste                      ; is the screen 256 pixels wide
                     else
-                    tst       <V.Mode,u           2 color mode?
+                    tst       <V.Mode,u       ; is the screen 256 pixels wide
                     endc
-                    bmi       L03A3               Yes, skip ahead
-                    adda      #$03
-                    rts
+                    bmi       SkipEightPixels ; branch if so
+                    adda      #$03            ; move to the last of four pixels
+                    rts                       ; return to the caller
 
-L03A3               adda      #$07
-                    rts
+SkipEightPixels     adda      #$07            ; move to the last of eight pixels
+                    rts                       ; return to the caller
 
-L03A6               lbsr      L0081               Draw pixel on screen
-                    puls      pc,d
+FillOnePixel        lbsr      PlotPixel       ; draw the one pixel
+                    puls      pc,d            ; return with the coordinates restored
 
-L03AB               ldx       <V.FFSTp,u          get top of flood fill stack
-                    beq       L03B5               if zero, we need to allocate stack
-                    stx       <V.FFSPt,u          else reset flood fill stack ptr & return
-L03B3               clrb
-                    rts
+* get an empty span stack, allocating it the first time. Returns carry
+* set if there is no memory
+InitFillStack       ldx       <V.FFSTp,u      ; get the top of the span stack
+                    beq       AllocFillStack  ; branch if there is no stack yet
+                    stx       <V.FFSPt,u      ; otherwise empty it
+                    clrb                      ; clear the error
+                    rts                       ; return to the caller
 
-* Allocate Flood Fill Stack
-L03B5               pshs      u                   save U for now
-                    ldd       #$0200              get 512 bytes
-                    os9       F$SRqMem            from system
-                    bcc       AllocOk             branch if ok
-                    puls      pc,u                else pull out with error
+* allocate the 512 byte span stack, enough for 128 spans
+AllocFillStack      pshs      u               ; save the static storage pointer
+                    ldd       #512            ; the stack holds 128 spans of 4 bytes
+                    os9       F$SRqMem        ; ask the system for the memory
+                    bcc       AllocOk         ; branch if it was granted
+                    puls      pc,u            ; otherwise return with the error
 
-AllocOk             tfr       u,d                 move pointer to alloced mem to D
-                    puls      u                   get stat pointer we saved earlier
-                    std       <V.FFMem,u          save pointer to alloc'ed mem
-                    addd      #512                point D to end of alloc'ed mem
-                    std       <V.FFSTp,u          and save here as top of fill stack
-                    std       <V.FFSPt,u          and here
-                    clrb
-                    rts
+AllocOk             tfr       u,d             ; move the memory address into D
+                    puls      u               ; restore the static storage pointer
+                    std       <V.FFMem,u      ; save the start of the memory
+                    addd      #512            ; the stack grows down from the end
+                    std       <V.FFSTp,u      ; save the top of the stack
+                    std       <V.FFSPt,u      ; the stack starts out empty
+                    clrb                      ; clear the error
+                    rts                       ; return to the caller
 
-* Add FFill stack entry (4 bytes). Max of 128 entries allowed.
-L03D3               pshs      d
-                    ldd       <V.FFSPt,u          Get current FFill stack ptr
-                    subd      #$0004              Add 4 bytes to it
-                    cmpd      <V.FFMem,u          Have we filled all 512 bytes?
-                    blo       L03F2               Yes, error out
-                    std       <V.FFSPt,u          No, Save new FFill stack ptr
-                    tfr       d,y                 Move new ptr to indexable register
-                    lda       <V.4F,u             Get? (direction flag, maybe?)
-                    sta       ,y                  Save on stack
-                    stx       1,y                 Save (mem ptr on screen, I think?)
-                    puls      d                   Get ?? back
-                    sta       3,y                 Save A to FFill stack entry & return
-                    rts
+* put a span on the stack. A is the right end, X the left end and row,
+* and V.4F the direction. An entry is four bytes: the direction, the
+* left end, the row and the right end. Keeps D. A full stack drops the
+* span and leaves E$Write in V.FFFlag
+PushSpan            pshs      d               ; save the right end and row
+                    ldd       <V.FFSPt,u      ; get the span stack pointer
+                    subd      #$0004          ; make room for a span
+                    cmpd      <V.FFMem,u      ; is that below the start of the memory
+                    blo       SpanStackFull   ; branch if so as the stack is full
+                    std       <V.FFSPt,u      ; save the new stack pointer
+                    tfr       d,y             ; point at the new span
+                    lda       <V.4F,u         ; get the vertical direction
+                    sta       ,y              ; save it in the first byte
+                    stx       1,y             ; save the left end and the row after it
+                    puls      d               ; get the right end back
+                    sta       3,y             ; save it in the last byte
+                    rts                       ; return to the caller
 
-L03F2               ldb       #E$Write            $F5 Write Error if FFill stack overflows
-                    stb       <V.FFFlag,u         Save error code
-                    puls      pc,d
+SpanStackFull       ldb       #E$Write        ; use a write error for a full stack
+                    stb       <V.FFFlag,u     ; report it when the fill has finished
+                    puls      pc,d            ; return with the span dropped
 
-* Remove FFill stack entry (4 bytes)
-L03F9               ldd       <V.FFSPt,u          Get current FFill stack ptr
-                    cmpd      <V.FFSTp,u          Have we already emptied stack?
-                    lbhs      L034E               Yes, stack empty, exit with carry set
-                    tfr       d,y                 No, move to indexable register
-                    addd      #$0004              Add 4 to it (eat 4 bytes from stack)
-                    std       <V.FFSPt,u          Save as new FFill stack ptr
-                    lda       ,y                  Get byte from original FFill stack position
-                    sta       <V.4F,u             Save it
-                    ldd       1,y
-                    tfr       d,x
-                    lda       3,y
-                    andcc     #^Carry
-                    rts
+* take a span off the stack. Returns the direction in V.4F, the left
+* end and row in X, the right end in A and the row in B. Carry is set
+* if the stack is empty
+PopSpan             ldd       <V.FFSPt,u      ; get the span stack pointer
+                    cmpd      <V.FFSTp,u      ; is the stack empty
+                    lbhs      CarrySetExit    ; return with carry set if so
+                    tfr       d,y             ; point at the span
+                    addd      #$0004          ; step over its four bytes
+                    std       <V.FFSPt,u      ; save the new stack pointer
+                    lda       ,y              ; get the vertical direction
+                    sta       <V.4F,u         ; make it the current one
+                    ldd       1,y             ; get the left end and the row
+                    tfr       d,x             ; return them in X
+                    lda       3,y             ; return the right end in A and the row in B
+                    andcc     #^Carry         ; clear carry for a span found
+                    rts                       ; return to the caller
 
-                    emod
-eom                 equ       *
-                    end
-
+                    emod                      ; module CRC
+eom                 equ       *               ; the end of the module
+                    end                       ; end of the source
