@@ -30,74 +30,74 @@
                     ttl       Binary file comparison utility
 
                     ifp1
-                    use       defsfile
+                    use       defsfile        ; the system definitions
                     endc
 
-* Here are some tweakable options
-DOHELP              set       0                   1 = include help info
-CMPBUFSZ            set       1024
-STACKSZ             set       128                 estimated stack size in bytes
-PARMSZ              set       256                 estimated parameter size in bytes
+* options that can be changed
+DOHELP              set       0               ; set this to 1 to include the help message
+CMPBUFSZ            set       1024            ; the number of bytes to read from each file at a time
+STACKSZ             set       128             ; estimated stack size in bytes
+PARMSZ              set       256             ; estimated parameter size in bytes
 
-* Module header definitions
+* module header definitions
 tylg                set       Prgrm+Objct
 atrv                set       ReEnt+rev
 rev                 set       $00
 edition             set       1
 
-                    mod       eom,name,tylg,atrv,start,size
+                    mod       eom,name,tylg,atrv,start,size ; module header
 
-                    org       0
-headdone            rmb       1                   if 1, means byte  #1 #2 header shown
-noneflag            rmb       1                   if 1, means there were differences
-f1path              rmb       1                   file 1 path
-f2path              rmb       1                   file 2 path
-f1read              rmb       2
-f2read              rmb       2
-f1namptr            rmb       2
-f2namptr            rmb       2
-f1namsiz            rmb       2
-f2namsiz            rmb       2
-cmpbytes            rmb       4                   bytes compared
-difbytes            rmb       4                   bytes different
-cleartop            equ       .                   everything up to here gets cleared at start
-diffbuff            rmb       32
-f1buff              rmb       CMPBUFSZ
-f2buff              rmb       CMPBUFSZ
-* Finally the stack for any PSHS/PULS/BSR/LBSRs that we might do
-                    rmb       STACKSZ+PARMSZ
-size                equ       .
+                    org       0               ; the data area
+headdone            rmb       1               ; nonzero once the column headings have been printed
+noneflag            rmb       1               ; nonzero once a difference has been found
+f1path              rmb       1               ; the path to the first file
+f2path              rmb       1               ; the path to the second file
+f1read              rmb       2               ; the number of bytes in the last read from the first file
+f2read              rmb       2               ; the number of bytes in the last read from the second file
+f1namptr            rmb       2               ; the address of the first file name
+f2namptr            rmb       2               ; the address of the second file name
+f1namsiz            rmb       2               ; the length of the first file name
+f2namsiz            rmb       2               ; the length of the second file name
+cmpbytes            rmb       4               ; the number of bytes compared
+difbytes            rmb       4               ; the number of bytes that differ
+cleartop            equ       .               ; everything above here is cleared at the start
+diffbuff            rmb       32              ; a line of output
+f1buff              rmb       CMPBUFSZ        ; the data from the first file
+f2buff              rmb       CMPBUFSZ        ; the data from the second file
+* finally the stack for anything that is pushed
+                    rmb       STACKSZ+PARMSZ  ; room for the stack and the parameters
+size                equ       .               ; the size of the data area
 
-* The utility name and edition goes here
-name                fcs       /Cmp/
-                    fcb       edition
+* the name and edition go here
+name                fcs       /Cmp/           ; module name
+                    fcb       edition         ; edition number
 
-* Place constant strings here
-                    ifne      DOHELP
-HlpMsg              fcb       C$LF
-                    fcc       /Use: Cmp <file1> <file2>/
-                    fcb       C$CR
-HlpMsgL             equ       *-HlpMsg
+* the messages
+                    ifne      DOHELP          ; is the help message included
+HlpMsg              fcb       C$LF            ; start on a new line
+                    fcc       /Use: Cmp <file1> <file2>/ ; the parameters
+                    fcb       C$CR            ; end of the message
+HlpMsgL             equ       *-HlpMsg        ; the length of the help message
                     endc
-CmpHead             fcb       C$LF
-                    fcc       " Differences"
-                    fcb       C$LF
-CrRtn               fcb       C$CR
-None                fcc       "   None ..."
-                    fcb       C$CR
-CmpHead2            fcc       "byte      #1 #2"
-                    fcb       C$CR
-CmpHead3            fcc       "========  == =="
-                    fcb       C$CR
-ByteCmp             fcb       C$LF
-                    fcc       "Bytes compared:   "
-ByteCmpL            equ       *-ByteCmp
-ByteDif             fcc       "Bytes different:  "
-ByteDifL            equ       *-ByteDif
-IsLonger            fcc       " is longer"
-                    fcb       C$CR
+CmpHead             fcb       C$LF            ; start on a new line
+                    fcc       " Differences"  ; the title of the list
+                    fcb       C$LF            ; leave a line before the list
+CrRtn               fcb       C$CR            ; end of the title and also used alone to print an empty line
+None                fcc       "   None ..."   ; there are no differences
+                    fcb       C$CR            ; end of the message
+CmpHead2            fcc       "byte      #1 #2" ; the offset and the byte from each file
+                    fcb       C$CR            ; end of the heading
+CmpHead3            fcc       "========  == ==" ; underline the heading
+                    fcb       C$CR            ; end of the line
+ByteCmp             fcb       C$LF            ; leave a line after the list
+                    fcc       "Bytes compared:   " ; goes before the number of bytes compared
+ByteCmpL            equ       *-ByteCmp       ; the length of the text
+ByteDif             fcc       "Bytes different:  " ; goes before the number of bytes that differ
+ByteDifL            equ       *-ByteDif       ; the length of the text
+IsLonger            fcc       " is longer"    ; goes after the name of the longer file
+                    fcb       C$CR            ; end of the message
 
-* Here's how registers are set when this process is forked:
+* the registers when this program is started:
 *
 *   +-----------------+  <--  Y          (highest address)
 *   !   Parameter     !
@@ -112,279 +112,272 @@ IsLonger            fcc       " is longer"
 *  PC = module entry point abs. address
 *  CC = F=0, I=0, others undefined
 
-* This routine skip over spaces and commas
-*
-* Entry:
-*   X = ptr to data to parse
-* Exit:
-*   X = ptr to first non-whitespace char
-*   A = non-whitespace char
-SkipSpcs            lda       ,x+
-                    cmpa      #C$SPAC
-                    beq       SkipSpcs
-                    leax      -1,x
-                    rts
+* skip spaces
+* entry: X = the text
+* exit: X = the first character that is not a space
+*       A = that character
+SkipSpcs            lda       ,x+             ; get the next character
+                    cmpa      #C$SPAC         ; is it a space
+                    beq       SkipSpcs        ; skip it if so
+                    leax      -1,x            ; step back to the character that is not a space
+                    rts                       ; return
 
-* This routine counts the number of non-whitespace characters
-* starting at X
-*
-* Entry:
-*   X = ptr to string (space, comma or CR terminated)
-* Exit:
-*   Y = length of string
-*   X = ptr to byte after string
-StrLen              pshs      a
-                    ldy       #$0000
-StrLenLp            lda       ,x+
-                    cmpa      #C$SPAC
-                    beq       StrLenEx
-                    cmpa      #C$CR
-                    beq       StrLenEx
-                    leay      1,y
-                    bra       StrLenLp
-StrLenEx            puls      a,pc
+* measure a name
+* entry: X = the name, which ends with a space or carriage return
+* exit: Y = its length
+*       X = the byte after the space or carriage return
+StrLen              pshs      a               ; save the A of the caller
+                    ldy       #$0000          ; start from zero
+StrLenLp            lda       ,x+             ; get the next character
+                    cmpa      #C$SPAC         ; does a space end the name
+                    beq       StrLenEx        ; branch if so
+                    cmpa      #C$CR           ; does the end of the line end it
+                    beq       StrLenEx        ; branch if so
+                    leay      1,y             ; count the character
+                    bra       StrLenLp        ; go back for the next one
 
-* The start of the program is here.
-* Before any command line processing is done, we clear out
-* our static memory from U to cleartop, then determine the
-* size of our data area (minus the stack).
-start               pshs      u,x                 save registers for later
-                    leax      <cleartop,u         point to end of area to zero out
-                    ifne      H6309
-                    subr      u,x                 subtract U from X
-                    tfr       x,w                 and put X in W
-                    clr       ,-s                 put a zero on the stack
-                    tfm       s,u+                and use TFM to clear starting at U
-                    leas      1,s                 clean up the stack
+StrLenEx            puls      a,pc            ; restore A and return
+
+* the start of the program
+* clear the data area as far as cleartop before the command line is read
+start               pshs      u,x             ; save the registers for later
+                    leax      <cleartop,u     ; point at the end of the area to clear
+                    ifne      H6309           ; is this for the 6309
+                    subr      u,x             ; get the size of the area
+                    tfr       x,w             ; put it in W where the block move wants it
+                    clr       ,-s             ; put a zero on the stack
+                    tfm       s,u+            ; copy it over the whole area
+                    leas      1,s             ; take it off again
                     else
-                    pshs      x                   save end pointer on stack
-clrnxt              clr       ,u+                 clear out
-                    cmpu      ,s                  done?
-                    bne       clrnxt              branch if not
-                    leas      2,s                 else clear stack
+                    pshs      x               ; save the end of the area
+clrnxt              clr       ,u+             ; clear a byte
+                    cmpu      ,s              ; is that all of it
+                    bne       clrnxt          ; loop back if not
+                    leas      2,s             ; drop the end of the area
                     endc
-                    puls      x,u                 and restore our earlier saved registers
+                    puls      x,u             ; restore the registers
 
-                    lda       ,x                  get first char
-                    cmpa      #C$CR               CR?
-                    lbeq      ShowHelp            if so, no parameters... show help and exit
-* Open first file on command line
-                    bsr       SkipSpcs
-                    stx       f1namptr,u
-                    bsr       StrLen
-                    sty       f1namsiz
-                    ldx       f1namptr,u
-                    lda       #READ.
-                    os9       I$Open
-                    lbcs      ShutDown
-                    sta       <f1path
-* Open second file on command line
-                    bsr       SkipSpcs
-                    stx       f2namptr,u
-                    bsr       StrLen
-                    sty       f2namsiz
-                    ldx       f2namptr,u
-                    lda       #READ.
-                    os9       I$Open
-                    lbcs      ShutDown
-                    sta       <f2path
+                    lda       ,x              ; get the first character of the parameters
+                    cmpa      #C$CR           ; is there nothing there
+                    lbeq      ShowHelp        ; show the help if so
+* open the first file on the command line
+                    bsr       SkipSpcs        ; skip any spaces
+                    stx       f1namptr,u      ; save the address of the name
+                    bsr       StrLen          ; get its length
+                    sty       f1namsiz        ; save it
+                    ldx       f1namptr,u      ; go back to the start of the name
+                    lda       #READ.          ; open it to read
+                    os9       I$Open          ; open the first file
+                    lbcs      ShutDown        ; give up if that failed which loses the error
+                    sta       <f1path         ; save the path
+* open the second file on the command line
+                    bsr       SkipSpcs        ; skip any spaces
+                    stx       f2namptr,u      ; save the address of the name
+                    bsr       StrLen          ; get its length
+                    sty       f2namsiz        ; save it
+                    ldx       f2namptr,u      ; go back to the start of the name
+                    lda       #READ.          ; open it to read
+                    os9       I$Open          ; open the second file
+                    lbcs      ShutDown        ; give up if that failed which loses the error
+                    sta       <f2path         ; save the path
 
-* Write "Differences" to standard output
-                    lda       #$01
-                    leax      CmpHead,pcr
-                    ldy       #128
-                    os9       I$WritLn
+* print the title
+                    lda       #$01            ; standard output
+                    leax      CmpHead,pcr     ; point at the title
+                    ldy       #128            ; more than its length
+                    os9       I$WritLn        ; print it as far as the carriage return
 
-DoCmp               lda       f1path
-                    leax      f1buff,u
-                    ldy       #CMPBUFSZ
-                    os9       I$Read
-                    lbcs      ShutDown
-                    sty       <f1read
+DoCmp               lda       f1path          ; get the path to the first file
+                    leax      f1buff,u        ; point at its buffer
+                    ldy       #CMPBUFSZ       ; as many bytes as it holds
+                    os9       I$Read          ; read the next part of the file
+                    lbcs      ShutDown        ; finish at the end of the file or after any other error
+                    sty       <f1read         ; save the number of bytes read
 
-                    lda       f2path
-                    leax      f2buff,u
-                    ldy       #CMPBUFSZ
-                    os9       I$Read
-                    lbcs      ShutDown
-                    sty       <f2read
+                    lda       f2path          ; get the path to the second file
+                    leax      f2buff,u        ; point at its buffer
+                    ldy       #CMPBUFSZ       ; as many bytes as it holds
+                    os9       I$Read          ; read the next part of the file
+                    lbcs      ShutDown        ; finish at the end of the file or after any other error
+                    sty       <f2read         ; save the number of bytes read
 
-* Actual compare is done here
-                    ldd       f1read,u            get read amount for file 1
-                    cmpd      f2read,u            compare against read amount for file2
-                    ble       Compare             branch if f1read less than or equal
-                    ldd       f2read,u            else get f2read size
-Compare             leax      f1buff,u            point X to f1 buff
-                    leay      f2buff,u            point Y to f2 buff
-CmpLoop             pshs      d
-                    lda       ,x                  get f1 byte in A
-                    cmpa      ,y                  compare against f2 byte at Y
-                    beq       CmpOk               if same, go on
-                    bsr       ShowDiff            else show diff
-CmpOk               leax      1,x
-                    leay      1,y
-                    ldd       <cmpbytes+2         get lo 16 bits
-                    addd      #$0001
-                    std       <cmpbytes+2
-                    bcc       CmpFwd
-                    ldd       <cmpbytes
-                    addd      #$0001
-                    std       <cmpbytes
-CmpFwd              ldd       ,s++
-                    subd      #$0001
-                    bne       CmpLoop
-                    bra       DoCmp               else read more
+* compare what was read
+                    ldd       f1read,u        ; get the number of bytes from the first file
+                    cmpd      f2read,u        ; is it more than from the second file
+                    ble       Compare         ; branch if not
+                    ldd       f2read,u        ; compare only as many as there are in both
+Compare             leax      f1buff,u        ; point at the data from the first file
+                    leay      f2buff,u        ; point at the data from the second file
+CmpLoop             pshs      d               ; save the number of bytes left
+                    lda       ,x              ; get the byte from the first file
+                    cmpa      ,y              ; is it the same in the second file
+                    beq       CmpOk           ; branch if so
+                    bsr       ShowDiff        ; print the difference
+CmpOk               leax      1,x             ; move on in the first file
+                    leay      1,y             ; move on in the second file
+                    ldd       <cmpbytes+2     ; get the low word of the number compared
+                    addd      #$0001          ; count this byte
+                    std       <cmpbytes+2     ; save it
+                    bcc       CmpFwd          ; branch if there is no carry
+                    ldd       <cmpbytes       ; get the high word
+                    addd      #$0001          ; add the carry
+                    std       <cmpbytes       ; save it
+CmpFwd              ldd       ,s++            ; get back the number of bytes left
+                    subd      #$0001          ; one byte less
+                    bne       CmpLoop         ; loop back until they are all compared
+                    bra       DoCmp           ; read more of both files
 
-ShowDiff            pshs      x,y
-                    tst       <headdone           did we already show header?
-                    bne       ShowDif1            branch if so
-                    lda       #$01                stdout
-                    sta       <noneflag           we won't be showing none when done!
-                    sta       <headdone           set head done flag
-                    leax      CmpHead2,pcr        print header 2
-                    ldy       #128
-                    os9       I$WritLn
-                    leax      CmpHead3,pcr        and header 3
-                    os9       I$WritLn
-ShowDif1            leax      diffbuff,u
-                    ldd       <cmpbytes
-                    bsr       MkHexWrd
-                    ldd       <cmpbytes+2
-                    bsr       MkHexWrd
-                    ldd       #C$SPAC*256+C$SPAC
-                    std       ,x++
-                    ldb       [,s]
-                    bsr       MkHexByt
-                    lda       #C$SPAC
-                    sta       ,x+
-                    ldb       [2,s]
-                    bsr       MkHexByt
-                    lda       #C$CR
-                    sta       ,x
-                    leax      diffbuff,u
-                    lda       #$01
-                    ldy       #128
-                    os9       I$WritLn
+ShowDiff            pshs      x,y             ; save the addresses of the two bytes
+                    tst       <headdone       ; have the headings been printed
+                    bne       ShowDif1        ; branch if so
+                    lda       #$01            ; standard output and also a nonzero value for the flags
+                    sta       <noneflag       ; there is at least one difference
+                    sta       <headdone       ; the headings need no printing again
+                    leax      CmpHead2,pcr    ; point at the headings
+                    ldy       #128            ; more than their length
+                    os9       I$WritLn        ; print them as far as the carriage return
+                    leax      CmpHead3,pcr    ; point at the underlines
+                    os9       I$WritLn        ; print them
+ShowDif1            leax      diffbuff,u      ; point at the line of output
+                    ldd       <cmpbytes       ; get the high word of the offset
+                    bsr       MkHexWrd        ; convert it
+                    ldd       <cmpbytes+2     ; get the low word
+                    bsr       MkHexWrd        ; convert it
+                    ldd       #C$SPAC*256+C$SPAC ; two spaces
+                    std       ,x++            ; add them to the line
+                    ldb       [,s]            ; get the byte from the first file
+                    bsr       MkHexByt        ; convert it
+                    lda       #C$SPAC         ; one space
+                    sta       ,x+             ; add it to the line
+                    ldb       [2,s]           ; get the byte from the second file
+                    bsr       MkHexByt        ; convert it
+                    lda       #C$CR           ; end the line
+                    sta       ,x              ; with a carriage return
+                    leax      diffbuff,u      ; point at the start of the line
+                    lda       #$01            ; standard output
+                    ldy       #128            ; more than its length
+                    os9       I$WritLn        ; print it as far as the carriage return
 
-* Increment diff count
-                    ldd       <difbytes+2         get lo 16 bits
-                    addd      #$0001
-                    std       <difbytes+2
-                    bcc       ShowDif2
-                    ldd       <difbytes
-                    addd      #$0001
-                    std       <difbytes
-ShowDif2
-                    puls      x,y,pc
+* count the difference
+                    ldd       <difbytes+2     ; get the low word of the number that differ
+                    addd      #$0001          ; count this one
+                    std       <difbytes+2     ; save it
+                    bcc       ShowDif2        ; branch if there is no carry
+                    ldd       <difbytes       ; get the high word
+                    addd      #$0001          ; add the carry
+                    std       <difbytes       ; save it
+ShowDif2            puls      x,y,pc          ; restore the registers and return
 
-* Entry: X = buffer to place 4 byte Hex char in
-*        D = word to convert to Hex
-* Exit : X = ptr to location after 4 byte Hex
-MkHexWrd            exg       a,b
-                    bsr       MkHexByt
-                    exg       a,b
-                    bsr       MkHexByt
-                    rts
+* convert a word to four hexadecimal digits
+* entry: X = where to put them and D = the word
+* exit: X = just past them
+MkHexWrd            exg       a,b             ; convert the high byte first
+                    bsr       MkHexByt        ; add it to the text
+                    exg       a,b             ; get the low byte
+                    bsr       MkHexByt        ; add it to the text
+                    rts                       ; return
 
-* Entry: X = buffer to place 2 byte Hex char in
-*        B = byte to convert to Hex
-* Exit : X = ptr to location after 2 byte Hex
-MkHexByt            pshs      d
-                    tfr       b,a
-                    lsrb                          shift upper nibble to lower
-                    lsrb
-                    lsrb
-                    lsrb
-                    bsr       MakeChar
-                    tfr       a,b
-                    andb      #$0F
-                    bsr       MakeChar
-                    puls      d,pc
-MakeChar            cmpb      #$09
-                    bhi       IsLetter
-                    addb      #'0
-                    fcb       $8C                 skip next two bytes
-IsLetter            addb      #55
-                    stb       ,x+
-                    rts
+* convert a byte to two hexadecimal digits
+* entry: X = where to put them and B = the byte
+* exit: X = just past them
+MkHexByt            pshs      d               ; save the byte
+                    tfr       b,a             ; keep a copy for the low digit
+                    lsrb                      ; move the high digit down
+                    lsrb                      ; second of the four shifts
+                    lsrb                      ; third of the four shifts
+                    lsrb                      ; fourth of the four shifts
+                    bsr       MakeChar        ; add it to the text
+                    tfr       a,b             ; get the byte again
+                    andb      #$0F            ; keep the low digit
+                    bsr       MakeChar        ; add it to the text
+                    puls      d,pc            ; restore the byte and return
 
-ShutDown            lda       <f1path             get file 1 path number
-                    beq       CloseF2             if empty, close file 2
-                    os9       I$Close
-CloseF2             lda       <f2path             get file 2 path number
-                    lbeq      ExitOk
-                    os9       I$Close
-                    lda       #$01                stdout for later
-                    tst       <noneflag           any differences?
-                    bne       Summary1
-                    leax      None,pcr
-                    ldy       #128
-                    os9       I$WritLn
-Summary1            leax      ByteCmp,pcr
-                    ldy       #ByteCmpL
-                    os9       I$Write
-                    leax      diffbuff,u
-                    ldd       <cmpbytes
-                    bsr       MkHexWrd
-                    ldd       <cmpbytes+2
-                    bsr       MkHexWrd
-                    ldb       #C$CR
-                    stb       ,x
-                    leax      diffbuff,u
-                    lda       #$01
-                    ldy       #128
-                    os9       I$WritLn
-Summary2            leax      ByteDif,pcr
-                    ldy       #ByteDifL
-                    os9       I$Write
-                    leax      diffbuff,u
-                    ldd       <difbytes
-                    bsr       MkHexWrd
-                    ldd       <difbytes+2
-                    lbsr      MkHexWrd
-                    ldb       #C$CR
-                    stb       ,x
-                    leax      diffbuff,u
-                    lda       #$01
-                    ldy       #128
-                    os9       I$WritLn
+MakeChar            cmpb      #$09            ; is it a decimal digit
+                    bhi       IsLetter        ; branch if not
+                    addb      #'0             ; make it an ASCII digit
+                    fcb       $8C             ; skip the next two bytes by making them the operand of a compare
+IsLetter            addb      #'A-10          ; make it a letter from A to F
+                    stb       ,x+             ; add it to the text
+                    rts                       ; return
 
-* See if one file is longer than other
-                    ldd       <f1read
-                    cmpd      <f2read
-                    beq       ExitOk              if same, go on
-* Write CR
-                    lda       #1
-                    leax      CrRtn,pcr
-                    ldy       #1
-                    os9       I$WritLn
-                    ldx       <f1namptr
-                    ldy       <f1namsiz
-* Assume file 1 is longer
-                    ldd       <f1read
-                    cmpd      <f2read
-                    bgt       ShowLong
-* Otherwise file 2 is longer
-                    ldx       <f2namptr
-                    ldy       <f2namsiz
-ShowLong            lda       #1
-                    os9       I$Write
-                    leax      IsLonger,pcr
-                    ldy       #128
-                    os9       I$WritLn
+ShutDown            lda       <f1path         ; get the path to the first file
+                    beq       CloseF2         ; branch if it was never opened
+                    os9       I$Close         ; close it
+CloseF2             lda       <f2path         ; get the path to the second file
+                    lbeq      ExitOk          ; exit with no summary if it was never opened
+                    os9       I$Close         ; close it
+                    lda       #$01            ; standard output for all the lines that follow
+                    tst       <noneflag       ; were there any differences
+                    bne       Summary1        ; branch if so
+                    leax      None,pcr        ; point at the message that says there were none
+                    ldy       #128            ; more than its length
+                    os9       I$WritLn        ; print it as far as the carriage return
+Summary1            leax      ByteCmp,pcr     ; point at the text
+                    ldy       #ByteCmpL       ; all of it
+                    os9       I$Write         ; print it
+                    leax      diffbuff,u      ; point at the line of output
+                    ldd       <cmpbytes       ; get the high word of the number compared
+                    bsr       MkHexWrd        ; convert it
+                    ldd       <cmpbytes+2     ; get the low word
+                    bsr       MkHexWrd        ; convert it
+                    ldb       #C$CR           ; end the line
+                    stb       ,x              ; with a carriage return
+                    leax      diffbuff,u      ; point at the start of the line
+                    lda       #$01            ; standard output
+                    ldy       #128            ; more than its length
+                    os9       I$WritLn        ; print it as far as the carriage return
+Summary2            leax      ByteDif,pcr     ; point at the text
+                    ldy       #ByteDifL       ; all of it
+                    os9       I$Write         ; print it
+                    leax      diffbuff,u      ; point at the line of output
+                    ldd       <difbytes       ; get the high word of the number that differ
+                    bsr       MkHexWrd        ; convert it
+                    ldd       <difbytes+2     ; get the low word
+                    lbsr      MkHexWrd        ; convert it
+                    ldb       #C$CR           ; end the line
+                    stb       ,x              ; with a carriage return
+                    leax      diffbuff,u      ; point at the start of the line
+                    lda       #$01            ; standard output
+                    ldy       #128            ; more than its length
+                    os9       I$WritLn        ; print it as far as the carriage return
 
-ExitOk              clrb
-Exit                os9       F$Exit
+* see if one file is longer than the other. this only looks at the last read
+* from each, so it can be wrong for files longer than the buffer
+                    ldd       <f1read         ; get the size of the last read from the first file
+                    cmpd      <f2read         ; was it the same for the second file
+                    beq       ExitOk          ; exit if so
+* leave an empty line
+                    lda       #1              ; standard output
+                    leax      CrRtn,pcr       ; point at a carriage return
+                    ldy       #1              ; one character
+                    os9       I$WritLn        ; print an empty line
+                    ldx       <f1namptr       ; point at the name of the first file
+                    ldy       <f1namsiz       ; get its length
+* the first file may be the longer one
+                    ldd       <f1read         ; get the size of its last read
+                    cmpd      <f2read         ; was it more than for the second file
+                    bgt       ShowLong        ; branch if so
+* otherwise it is the second one
+                    ldx       <f2namptr       ; point at the name of the second file
+                    ldy       <f2namsiz       ; get its length
+ShowLong            lda       #1              ; standard output
+                    os9       I$Write         ; print the name
+                    leax      IsLonger,pcr    ; point at the message
+                    ldy       #128            ; more than its length
+                    os9       I$WritLn        ; print it as far as the carriage return
 
-ShowHelp            equ       *
-                    ifne      DOHELP
-                    leax      >HlpMsg,pcr         point to help message
-                    ldy       #HlpMsgL            get length
-                    lda       #$02                std error
-                    os9       I$WritLn            write it
+ExitOk              clrb                      ; no error
+Exit                os9       F$Exit          ; exit with the status in B
+
+ShowHelp            equ       *               ; the help message if it is included
+                    ifne      DOHELP          ; is it included
+                    leax      >HlpMsg,pcr     ; point at the message
+                    ldy       #HlpMsgL        ; all of it
+                    lda       #$02            ; standard error
+                    os9       I$WritLn        ; print it
                     endc
-                    bra       ExitOk
+                    bra       ExitOk          ; exit with no error
 
-                    emod
-eom                 equ       *
-                    end
+                    emod                      ; module CRC
+eom                 equ       *               ; the end of the module
+                    end                       ; end of the source
