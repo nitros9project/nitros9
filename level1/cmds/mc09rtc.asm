@@ -47,245 +47,219 @@
                     nam       mc09rtc
                     ttl       Read/write DS1302 RTC, copy to/from system time
 
-                    use       defsfile
+                    use       defsfile        ; the system definitions
 
 tylg                set       Prgrm+Objct
 atrv                set       ReEnt+rev
 rev                 set       $00
 edition             set       1
 
-                    mod       eom,name,tylg,atrv,start,size
+                    mod       eom,name,tylg,atrv,start,size ; module header
 
-* Bit-masks for GPIO bits connected to RTC
-RTCCE               equ       4                   bit 2
-RTCCLK              equ       2                   bit 1
-RTCDAT              equ       1                   bit 0
+* the bits of the general purpose port that go to the clock chip
+RTCCE               equ       4               ; chip enable
+RTCCLK              equ       2               ; clock line
+RTCDAT              equ       1               ; data line
 
-                    org       0
-* buffer for NITROS9-format 6-byte "time packet"
-sysbuf              rmb       0                   same as sysyear. [NAC HACK 2015Nov17] without "rmb 0" this becomes an offset in *code* space..
-sysyear             rmb       1
-sysmonth            rmb       1
-sysdate             rmb       1                   documentation refers to this as "day"
-syshour             rmb       1
-sysmin              rmb       1
-syssec              rmb       1
+                    org       0               ; the data area
 
-* buffer for RTC time registers (and, in -D, for RTC RAM)
-rtcbuf              rmb       0                   same as rtcsec. [NAC HACK 2015Nov17] without "rmb 0" this becomes an offset in *code* space..
-rtcsec              rmb       1
-rtcmin              rmb       1
-rtchour             rmb       1
-rtcdate             rmb       1
-rtcmonth            rmb       1
-rtcday              rmb       1
-rtcyear             rmb       1
-rtcprot             rmb       1                   have to read this as part of the burst
-rtcxxx              rmb       23                  31 bytes total, to hold RTC RAM
+* the data area. The first six bytes are a NitrOS-9 time packet
+sysbuf              rmb       0               ; the time packet
+sysyear             rmb       1               ; year counted from 1900
+sysmonth            rmb       1               ; month
+sysdate             rmb       1               ; day of the month
+syshour             rmb       1               ; hour
+sysmin              rmb       1               ; minute
+syssec              rmb       1               ; second
 
-txtbuf              rmb       80                  text output buffer
-                    rmb       200                 stack
-size                equ       .
+* the registers of the clock chip in the order that it sends them. The
+* dump also reads the memory of the chip into this buffer
+rtcbuf              rmb       0               ; the registers of the clock chip
+rtcsec              rmb       1               ; second and the clock halt flag in bit 7
+rtcmin              rmb       1               ; minute
+rtchour             rmb       1               ; hour and the 12 hour flag in bit 7
+rtcdate             rmb       1               ; day of the month
+rtcmonth            rmb       1               ; month
+rtcday              rmb       1               ; day of the week
+rtcyear             rmb       1               ; year from 0 to 99
+rtcprot             rmb       1               ; write protect flag which is part of the burst
+rtcxxx              rmb       23              ; the rest of the 31 bytes of memory
 
-name                fcs       /mc09rtc/
-                    fcb       edition
+txtbuf              rmb       80              ; the text buffer that is never used
+                    rmb       200             ; room for the stack
+size                equ       .               ; the size of the data area
 
-WrMsg               fcc       'RTC updated from system time'
+name                fcs       /mc09rtc/       ; the module name
+                    fcb       edition         ; the edition number
+
+* the messages. The first two have no carriage return, so their length
+* is taken from the labels after them
+WrMsg               fcc       'RTC updated from system time' ; shown after writing to the clock chip
 WrMsgE
-RdMsg               fcc       'System time updated from RTC'
+RdMsg               fcc       'System time updated from RTC' ; shown after setting the system time
 RdMsgE
 
-DMsg1               fcc       'Yr Mo Dt Hr Mi Se'
-                    fcb       C$CR
-DMsg2               fcc       '        NitrOS9 binary "time packet"'
-                    fcb       C$CR
-DMsg3               fcc       'Se Mi Hr Dt Mo Dy Yr Pr'
-                    fcb       C$CR
-DMsg4               fcc       '  DS1302 RTC BCD Date/protection'
-                    fcb       C$CR
-DMsg5               fcc       '                       trickle'
-                    fcb       C$CR
-DMsg6               fcc       '  RAM'
-DMsg7               fcb       C$CR
+* the heads and tails of the lines that the dump shows
+DMsg1               fcc       'Yr Mo Dt Hr Mi Se' ; the parts of the time packet
+                    fcb       C$CR            ; end of the line
+DMsg2               fcc       '        NitrOS9 binary "time packet"' ; shown after the time packet
+                    fcb       C$CR            ; end of the line
+DMsg3               fcc       'Se Mi Hr Dt Mo Dy Yr Pr' ; the registers of the clock chip
+                    fcb       C$CR            ; end of the line
+DMsg4               fcc       '  DS1302 RTC BCD Date/protection' ; shown after the registers
+                    fcb       C$CR            ; end of the line
+DMsg5               fcc       '                       trickle' ; shown after the trickle charge register
+                    fcb       C$CR            ; end of the line
+DMsg6               fcc       '  RAM'         ; shown after the first eight bytes of memory
+DMsg7               fcb       C$CR            ; end of the line and also an empty line
 
+* the start of the program. X points at the parameters. Both the clock
+* chip and the system time are read first, whatever the option is
+start               pshs      x               ; save the pointer to the parameters
 
-********************************************************************
-* Start of program/Entry point
-start               pshs      x                   preserve pointer to cmd line args
+                    lbsr      initio          ; set up the port
+                    lda       #$BF            ; the command to read all the clock registers
+                    ldx       #8              ; there are eight of them
+                    leay      rtcbuf,u        ; point at the buffer for the registers
+                    lbsr      rd_n            ; read them
 
-* Load time from RTC - for use by -R and -D options.
-                    lbsr      initio
-                    lda       #$BF                cmd for clock read burst
-                    ldx       #8                  read 8 bytes
-                    leay      rtcbuf,u            where to put it: the RTC buffer
-                    lbsr      rd_n
+                    leax      sysbuf,u        ; point at the time packet
+                    os9       F$Time          ; get the system time
+                    bcs       badexit         ; branch if that failed
 
-* Load system time - for use by -W and -D options.
-                    leax      sysbuf,u            buffer
-                    os9       F$Time              read system time into buffer
-                    bcs       badexit             something bad happened
+                    puls      x               ; point at the parameters
+                    lda       ,x+             ; get the first character
+                    cmpa      #'-             ; does an option start here
+                    bne       badexit         ; branch if not
+                    lda       ,x+             ; get the letter of the option
+                    anda      #$df            ; make it upper case
+                    cmpa      #'R             ; is it the option to read the clock chip
+                    beq       read            ; branch if so
+                    cmpa      #'W             ; is it the option to write to the clock chip
+                    lbeq      write           ; branch if so
+                    cmpa      #'D             ; is it the option to show everything
+                    lbeq      dump            ; branch if so
 
-* Now, what are we expected to do?
-                    puls      x
-                    lda       ,x+                 first char of cmd-line arguments
-*                               leading spaces stripped by shell
-                    cmpa      #$2D                require "-" for -R -W -D
-                    bne       badexit             not found so set carry and exit
-                    lda       ,x+                 character after "-"
-                    anda      #$df                force to upper case
-                    cmpa      #'R
-                    beq       read
-                    cmpa      #'W
-                    lbeq      write
-                    cmpa      #'D
-                    lbeq      dump
-badexit             clrb                          exit code=0
-                    orcc      #1                  set C to indicate error
-                    os9       F$Exit
+* the option is missing or unknown, or the system time cannot be read.
+* The carry is set, but the exit status is in B and that is zero
+badexit             clrb                      ; the exit status is zero
+                    orcc      #Carry          ; set carry as if to show an error
+                    os9       F$Exit          ; leave the program
 
-********************************************************************
-* "-R" - read from RTC and update system time.
-read
-* Time from RTC has already been loaded in.
-* Convert it and move it from RTC buffer to system time buffer.
-                    lda       <rtcsec             0-59
-                    anda      #$7f                omit CH flag
-                    bsr       bcd2bin
-                    sta       <syssec
+* set the system time from the clock chip. The registers hold binary
+* coded decimal and have been read already
+read                lda       <rtcsec         ; get the second
+                    anda      #$7f            ; drop the clock halt flag
+                    bsr       bcd2bin         ; make it binary
+                    sta       <syssec         ; put it in the time packet
 
-                    lda       <rtcmin             0-59
-                    bsr       bcd2bin
-                    sta       <sysmin
+                    lda       <rtcmin         ; get the minute
+                    bsr       bcd2bin         ; make it binary
+                    sta       <sysmin         ; put it in the time packet
 
-                    lda       <rtchour            0-23
-                    anda      #$3f                omit 12/24 flag
-                    bsr       bcd2bin
-                    sta       <syshour
+                    lda       <rtchour        ; get the hour
+                    anda      #$3f            ; drop the 12 hour flag
+                    bsr       bcd2bin         ; make it binary
+                    sta       <syshour        ; put it in the time packet
 
-                    lda       <rtcdate            1-31
-                    bsr       bcd2bin
-                    sta       <sysdate
+                    lda       <rtcdate        ; get the day of the month
+                    bsr       bcd2bin         ; make it binary
+                    sta       <sysdate        ; put it in the time packet
 
-                    lda       <rtcmonth           1-12
-                    bsr       bcd2bin
-                    sta       <sysmonth
+                    lda       <rtcmonth       ; get the month
+                    bsr       bcd2bin         ; make it binary
+                    sta       <sysmonth       ; put it in the time packet
 
-                    lda       <rtcyear            0-99
-                    bsr       bcd2bin
-                    adda      #100                nitros stores year as offset from 1900
-                    sta       <sysyear
+                    lda       <rtcyear        ; get the year
+                    bsr       bcd2bin         ; make it binary
+                    adda      #100            ; count it from 1900
+                    sta       <sysyear        ; put it in the time packet
 
-                    leax      sysbuf,u            buffer
-                    os9       F$STime             set system time from buffer
+                    leax      sysbuf,u        ; point at the time packet
+                    os9       F$STime         ; set the system time
 
-* Report our action and exit
-                    leax      >RdMsg,pcr          point to message
-                    ldy       #RdMsgE-RdMsg       length
-                    lbra      prexit
+                    leax      >RdMsg,pcr      ; point at the message
+                    ldy       #RdMsgE-RdMsg   ; get its length
+                    lbra      prexit          ; write it and leave
 
+* convert the binary coded decimal number in A to binary. For example
+* $10 becomes $0A. Only the condition codes and A change. The tens
+* digit is already in the place for 16, so half of it is 8 times the
+* digit and an eighth is twice the digit. The two together make 10
+* times the digit. The shift keeps the top bit, so the result is wrong
+* for numbers from 80
+bcd2bin             pshs      b               ; save the register
+                    tfr       a,b             ; take a copy
+                    anda      #$0f            ; keep the units
+                    andb      #$f0            ; keep the tens
+                    asrb                      ; make them 8 times the digit
+                    pshs      b               ; put that on the stack
+                    adda      ,s+             ; add it to the units
+                    asrb                      ; make them 4 times the digit
+                    asrb                      ; make them twice the digit
+                    pshs      b               ; put that on the stack
+                    adda      ,s+             ; add it as well
+                    puls      b,pc            ; restore the register and return
 
-********************************************************************
-bcd2bin
-*
-* in  A= value in BCD
-* out A= value in binary
-*
-* eg: $10 in, $0A out
-* CC modified, all other registers preserved.
-*
-* algorithm: take tens digit, multiply by 8 and then by 2 and add
-* those two values to the units.
-                    pshs      b
-                    tfr       a,b
-                    anda      #$0f                units in A
-                    andb      #$f0                tens in B
-                    asrb                          tens move from *16 position to *8 position
-                    pshs      b                   }
-                    adda      ,s+                 } add b (8/10ths of tens) to a
-                    asrb
-                    asrb                          tens * 2
-                    pshs      b                   }
-                    adda      ,s+                 } units + 8/10ths + 2/10ths of tens
-                    puls      b,pc
+* convert the binary number in A to binary coded decimal. For example
+* $16 becomes $22. Only the condition codes and A change. It takes 10
+* away until less than 10 is left and counts the tens in the high
+* digit of B
+bin2bcd             pshs      b               ; save the register
+                    clrb                      ; there are no tens so far
+bcdnxt              cmpa      #$0a            ; is there a ten left
+                    blo       bcddone         ; branch if not
+                    addb      #$10            ; count a ten
+                    suba      #$0a            ; take it away
+                    bra       bcdnxt          ; look for another one
 
+bcddone             pshs      b               ; put the tens on the stack
+                    adda      ,s+             ; add them to the units
+                    puls      b,pc            ; restore the register and return
 
-********************************************************************
-bin2bcd
-*
-* in  A= value in binary
-* out A= value in BCD
-*
-* eg: $16 in, $24 out
-* CC modified, all other registers preserved.
-*
-* algorithm: do successive subtract of $0a and increment counter by
-* $10 each time. When result is less than $0a, add in count value.
-*
-                    pshs      b
-                    clrb
-bcdnxt              cmpa      #$0a
-                    blo       bcddone             branch if lower ie 0-9 remaining
-                    addb      #$10                bump up by bcd 10
-                    suba      #$0a                as we subtract by binary 10
-                    bra       bcdnxt              and go round again
+* set the clock chip from the system time. The time packet has been
+* filled already
+write               lda       <syssec         ; get the second
+                    bsr       bin2bcd         ; make it binary coded decimal
+                    sta       <rtcsec         ; save it with the clock halt flag clear
 
-bcddone             pshs      b                   } add b to a
-                    adda      ,s+                 }
-                    puls      b,pc
+                    lda       <sysmin         ; get the minute
+                    bsr       bin2bcd         ; make it binary coded decimal
+                    sta       <rtcmin         ; save it for the chip
 
+                    lda       <syshour        ; get the hour
+                    anda      #$3f            ; choose the 24 hour clock
+                    bsr       bin2bcd         ; make it binary coded decimal
+                    sta       <rtchour        ; save it for the chip
 
-********************************************************************
-* "-W" - write system time to RTC.
-write
-* System time has already been loaded in.
-* Convert it and move it from system time buffer to RTC buffer.
-                    lda       <syssec             0-59 (I hope)
-                    bsr       bin2bcd
-                    sta       <rtcsec             CH bit is 0 so clock runs
+                    lda       <sysdate        ; get the day of the month
+                    bsr       bin2bcd         ; make it binary coded decimal
+                    sta       <rtcdate        ; save it for the chip
 
-                    lda       <sysmin             0-59 (I hope)
-                    bsr       bin2bcd
-                    sta       <rtcmin
+                    lda       <sysmonth       ; get the month
+                    bsr       bin2bcd         ; make it binary coded decimal
+                    sta       <rtcmonth       ; save it for the chip
 
-                    lda       <syshour            0-23 (I hope)
-                    anda      #$3f                select 24-hour clock
-                    bsr       bin2bcd
-                    sta       <rtchour
+                    lda       #1              ; the day of the week is not used
+                    sta       <rtcday         ; but give the chip one that is valid
 
-                    lda       <sysdate            1-31 (I hope)
-                    bsr       bin2bcd
-                    sta       <rtcdate
+                    lda       <sysyear        ; get the year counted from 1900
+                    suba      #100            ; count it from 2000 which is wrong for earlier years
+                    bsr       bin2bcd         ; make it binary coded decimal
+                    sta       <rtcyear        ; save it for the chip
 
-                    lda       <sysmonth           1-12 (I hope)
-                    bsr       bin2bcd
-                    sta       <rtcmonth
+                    lbsr      initio          ; set up the port
+                    lda       #$BE            ; the command to write all the clock registers
+                    ldx       #8              ; there are eight of them
+                    leay      rtcbuf,u        ; point at the values for them
+                    lbsr      wr_n            ; write them
 
-                    lda       #1
-                    sta       <rtcday             1-7. Not used but want it legal
+                    leax      >WrMsg,pcr      ; point at the message
+                    ldy       #WrMsgE-WrMsg   ; get its length
+                    lbra      prexit          ; write it and leave
 
-                    lda       <sysyear            100-199 (I hope)
-                    suba      #100                [NAC HACK 2015Nov18] check first!! Error if last century.
-                    bsr       bin2bcd
-                    sta       <rtcyear
-
-* Write buffer to RTC
-                    lbsr      initio
-                    lda       #$BE                cmd for clock write burst
-                    ldx       #8                  read 8 bytes
-                    leay      rtcbuf,u            get it from the RTC buffer
-                    lbsr      wr_n
-
-* Report our action and exit
-                    leax      >WrMsg,pcr          point to message
-                    ldy       #WrMsgE-WrMsg       length
-                    lbra      prexit
-
-********************************************************************
-* "-D" - dump RTC contents.
-dump
-* system and RTC buffer are already loaded. Print them out then
-* load and report in addition
-* 1 byte from trickle-charge register, 31 bytes from RAM
+* show the system time, the clock registers, the trickle charge
+* register and the 31 bytes of memory in the clock chip.
 *
 * Yr Mo Dt Hr Mi Se
 * xx xx xx xx xx xx         NitrOS9 binary "time packet"
@@ -298,279 +272,225 @@ dump
 * xx xx xx xx xx xx xx xx
 * xx xx xx xx xx xx xx
 *
+* The text buffer is reached relative to the program counter, but its
+* symbol is an offset in the data area. The text therefore goes into
+* this module itself, over the two messages at its start
+dump                leax      >DMsg1,pcr      ; point at the names of the parts of the time packet
+                    ldy       #80             ; write no more than this
+                    lbsr      prbufb          ; write the line
 
-                    leax      >DMsg1,pcr          point to message
-                    ldy       #80                 max length
-                    lbsr      prbufb              print from x or die in the attempt
+                    leay      sysbuf,u        ; point at the time packet
+                    leax      >txtbuf,pcr     ; point at the text buffer
+                    lda       #6              ; it has six bytes
+                    lbsr      hex2buf         ; make them hexadecimal text
+                    ldy       #18             ; two digits and a space for each
+                    lbsr      prbufa          ; write the text
 
-                    *         display             content of system time packet buffer
-                    leay      sysbuf,u            data to display
-                    leax      >txtbuf,pcr         buffer to store ASCII version
-                    lda       #6                  bytes to convert
-                    lbsr      hex2buf
-                    ldy       #18                 2 digits + 1 space per
-                    lbsr      prbufa              print txtbuf or die in the attempt
+                    leax      >DMsg2,pcr      ; point at the text after them
+                    ldy       #80             ; write no more than this
+                    lbsr      prbufb          ; write it and end the line
 
-                    leax      >DMsg2,pcr          point to message
-                    ldy       #80                 max length
-                    lbsr      prbufb              print from x or die in the attempt
+                    leax      >DMsg7,pcr      ; point at an empty line
+                    ldy       #80             ; write no more than this
+                    lbsr      prbufb          ; write it
 
-                    leax      >DMsg7,pcr          point to message - extra CR
-                    ldy       #80                 max length
-                    lbsr      prbufb              print from x or die in the attempt
+                    leax      >DMsg3,pcr      ; point at the names of the registers
+                    ldy       #80             ; write no more than this
+                    lbsr      prbufb          ; write the line
 
-                    leax      >DMsg3,pcr          point to message
-                    ldy       #80                 max length
-                    lbsr      prbufb              print from x or die in the attempt
+                    leay      rtcbuf,u        ; point at the registers
+                    leax      >txtbuf,pcr     ; point at the text buffer
+                    lda       #8              ; there are eight of them
+                    lbsr      hex2buf         ; make them hexadecimal text
+                    ldy       #24             ; two digits and a space for each
+                    lbsr      prbufa          ; write the text
 
-                    *         display             content of RTC time buffer
-                    leay      rtcbuf,u            data to display
-                    leax      >txtbuf,pcr         buffer to store ASCII version
-                    lda       #8                  bytes to convert
-                    lbsr      hex2buf
-                    ldy       #24                 2 digits + 1 space per
-                    lbsr      prbufa              print txtbuf or die in the attempt
+                    leax      >DMsg4,pcr      ; point at the text after them
+                    ldy       #80             ; write no more than this
+                    lbsr      prbufb          ; write it and end the line
 
-                    leax      >DMsg4,pcr          point to message
-                    ldy       #80                 max length
-                    lbsr      prbufb              print from x or die in the attempt
+* read the trickle charge register, which is not part of the burst,
+* and show it
+                    leay      rtcbuf,u        ; point at the buffer
+                    lda       #$91            ; the command to read the trickle charge register
+                    lbsr      putcmd          ; send it
+                    lbsr      getbyte         ; get the register
+                    sta       ,y+             ; put it in the buffer
+                    lbsr      endtrans        ; end the transfer
 
-                    *         read                the 1-byte trickle register
-                    leay      rtcbuf,u            where to store it
-                    lda       #$91
-                    lbsr      putcmd
-                    lbsr      getbyte
-                    sta       ,y+
-                    lbsr      endtrans
+                    leay      rtcbuf,u        ; point at the buffer
+                    leax      >txtbuf,pcr     ; point at the text buffer
+                    lda       #1              ; there is one byte
+                    lbsr      hex2buf         ; make it hexadecimal text
+                    ldy       #3              ; two digits and a space
+                    lbsr      prbufa          ; write the text
 
-                    *         display             1 byte from RTC time buffer
-                    leay      rtcbuf,u            data to display
-                    leax      >txtbuf,pcr         buffer to store ASCII version
-                    lda       #1                  bytes to convert
-                    lbsr      hex2buf
-                    ldy       #3                  2 digits + 1 space per
-                    lbsr      prbufa              print txtbuf or die in the attempt
+                    leax      >DMsg5,pcr      ; point at the text after it
+                    ldy       #80             ; write no more than this
+                    bsr       prbufb          ; write it and end the line
 
-                    leax      >DMsg5,pcr          point to message
-                    ldy       #80                 max length
-                    bsr       prbufb              print from x or die in the attempt
+* read the memory of the chip and show it in lines of eight bytes,
+* with seven in the last line
+                    leay      rtcbuf,u        ; point at the buffer
+                    lda       #$FF            ; the command to read all the memory
+                    ldx       #31             ; there are 31 bytes
+                    leay      rtcbuf,u        ; point at the buffer again
+                    lbsr      rd_n            ; read them
 
-                    *         read                RAM
-                    leay      rtcbuf,u            where to store it
-                    lda       #$FF                RAM read burst
-                    ldx       #31                 read 31 bytes
-                    leay      rtcbuf,u            where to put it: the RTC buffer
-                    lbsr      rd_n
+                    leay      rtcbuf,u        ; point at the first eight bytes
+                    leax      >txtbuf,pcr     ; point at the text buffer
+                    lda       #8              ; there are eight
+                    bsr       hex2buf         ; make them hexadecimal text
+                    ldy       #24             ; two digits and a space for each
+                    bsr       prbufa          ; write the text
 
-                    *         display             1st 8 bytes of RTC RAM from RTC time buffer
-                    leay      rtcbuf,u            data to display
-                    leax      >txtbuf,pcr         buffer to store ASCII version
-                    lda       #8                  bytes to convert
-                    bsr       hex2buf
-                    ldy       #24                 2 digits + 1 space per
-                    bsr       prbufa              print txtbuf or die in the attempt
+                    leax      >DMsg6,pcr      ; point at the text after them
+                    ldy       #80             ; write no more than this
+                    bsr       prbufb          ; write it and end the line
 
-                    leax      >DMsg6,pcr          point to message
-                    ldy       #80                 max length
-                    bsr       prbufb              print from x or die in the attempt
+                    leay      rtcbuf+8,u      ; point at the next eight bytes
+                    leax      >txtbuf,pcr     ; point at the text buffer
+                    lda       #8              ; there are eight
+                    bsr       hex2buf         ; make them hexadecimal text
+                    lda       #C$CR           ; end the line
+                    sta       ,x+             ; after the last space
+                    ldy       #25             ; two digits and a space for each and the end of the line
+                    bsr       prbufa          ; write the line
 
-                    *         display             2nd 8 bytes of RTC RAM from RTC time buffer
-                    leay      8+rtcbuf,u          data to display
-                    leax      >txtbuf,pcr         buffer to store ASCII version
-                    lda       #8                  bytes to convert
-                    bsr       hex2buf
-                    lda       #C$CR               add CR
-                    sta       ,x+
-                    ldy       #25                 2 digits + 1 space per + CR
-                    bsr       prbufa              print txtbuf or die in the attempt
+                    leay      rtcbuf+16,u     ; point at the next eight bytes
+                    leax      >txtbuf,pcr     ; point at the text buffer
+                    lda       #8              ; there are eight
+                    bsr       hex2buf         ; make them hexadecimal text
+                    lda       #C$CR           ; end the line
+                    sta       ,x+             ; after the last space
+                    ldy       #25             ; two digits and a space for each and the end of the line
+                    bsr       prbufa          ; write the line
 
-                    *         display             3rd 8 bytes of RTC RAM from RTC time buffer
-                    leay      16+rtcbuf,u         data to display
-                    leax      >txtbuf,pcr         buffer to store ASCII version
-                    lda       #8                  bytes to convert
-                    bsr       hex2buf
-                    lda       #C$CR               add CR
-                    sta       ,x+
-                    ldy       #25                 2 digits + 1 space per + CR
-                    bsr       prbufa              print txtbuf or die in the attempt
+                    leay      rtcbuf+24,u     ; point at the last seven bytes
+                    leax      >txtbuf,pcr     ; point at the text buffer
+                    lda       #7              ; there are seven
+                    bsr       hex2buf         ; make them hexadecimal text
+                    lda       #C$CR           ; end the line
+                    sta       ,x+             ; after the last space
+                    ldy       #22             ; two digits and a space for each and the end of the line
+                    leax      >txtbuf,pcr     ; point at the text buffer
 
-                    *         display             4th 7 bytes of RTC RAM from RTC time buffer
-                    leay      24+rtcbuf,u         data to display
-                    leax      >txtbuf,pcr         buffer to store ASCII version
-                    lda       #7                  bytes to convert
-                    bsr       hex2buf
-                    lda       #C$CR               add CR
-                    sta       ,x+
-                    ldy       #22                 2 digits + 1 space per + CR
-                    leax      >txtbuf,pcr         where to display from
-prexit              bsr       prbufb              go display it
-                    clrb                          success
-                    os9       F$Exit              and exit
+* write the Y bytes at X and leave the program
+prexit              bsr       prbufb          ; write the text
+                    clrb                      ; there was no error
+                    os9       F$Exit          ; leave the program
 
+* write Y bytes of the text buffer
+prbufa              leax      >txtbuf,pcr     ; point at the text buffer
 
-********************************************************************
-prbufa              leax      >txtbuf,pcr         where to display from
-prbufb              lda       #1                  standard out
-                    os9       I$Writln            print it up to CR
-                    bcs       prbad
-                    rts
-prbad               os9       F$Exit
+* write the Y bytes at X, or up to a carriage return. The program ends
+* if that fails
+prbufb              lda       #1              ; write to standard output
+                    os9       I$Writln        ; write the text
+                    bcs       prbad           ; branch if that failed
+                    rts                       ; return to the caller
 
+prbad               os9       F$Exit          ; leave with the error in B
 
-********************************************************************
-hex2buf
-*
-* in:   Y binary data to convert
-*       X buffer to build ASCII version
-*       A number of bytes to convert
-*
-* out:  Y, X updated
-*       A,B,CC modified
-                    ldb       ,y+                 get byte
-                    bsr       Byte2Hex            store ASCII version in buffer
-                    ldb       #C$SPAC
-                    stb       ,x+                 add trailing space
-                    deca
-                    bne       hex2buf
-                    rts
+* convert the A bytes at Y to hexadecimal text at X, with a space
+* after each. On return X and Y point past the text and the bytes, and
+* A, B and the condition codes have changed
+hex2buf             ldb       ,y+             ; get a byte
+                    bsr       Byte2Hex        ; add its two digits
+                    ldb       #C$SPAC         ; put a space
+                    stb       ,x+             ; after them
+                    deca                      ; count down the bytes
+                    bne       hex2buf         ; branch if there are more
+                    rts                       ; return to the caller
 
-********************************************************************
-* Convert byte in B to Hex string at X (from debug.asm)
-* B,X,CC altered.
-Byte2Hex            pshs      b                   save copy of B on stack
-                    andb      #$F0                mask upper nibble
-                    lsrb                          and bring to lower nibble
-                    lsrb
-                    lsrb
-                    lsrb
-                    bsr       Nibl2Hex            convert byte in B to ASCII
-                    puls      b                   get saved B
-                    andb      #$0F                do lower nibble
-* Convert lower nibble in B to Hex character at X
-Nibl2Hex            cmpb      #$09                9?
-                    bls       n@                  branch if lower/same
-                    addb      #$07                else add 7
-n@                  addb      #'0                 and ASCII 0
-                    stb       ,x+                 save B
-                    rts
+* put the byte in B at X as two hexadecimal digits. B, X and the
+* condition codes change
+Byte2Hex            pshs      b               ; save the byte
+                    andb      #$F0            ; keep the high digit
+                    lsrb                      ; move it down
+                    lsrb                      ; to the low half
+                    lsrb                      ; of the byte
+                    lsrb                      ; one bit at a time
+                    bsr       Nibl2Hex        ; add the high digit
+                    puls      b               ; get the byte again
+                    andb      #$0F            ; keep the low digit
 
+* put the digit in B at X
+Nibl2Hex            cmpb      #$09            ; is it above nine
+                    bls       n@              ; branch if not
+                    addb      #$07            ; move up to the letters
+n@                  addb      #'0             ; make it a character
+                    stb       ,x+             ; put it in the text
+                    rts                       ; return to the caller
 
-********************************************************************
-rd_n
-* Read from a sequence of RTC locations
-*
-* X = number of bytes to read
-* Y = where to store the read data
-* A = command byte
-*
-* Assumes IO has been initialised.
-                    pshs      x                   modified value is held on stack
+* read a burst from the clock chip. A is the command, X the number of
+* bytes and Y where they go. The port must be set up. The count is
+* kept on the stack as getbyte changes X
+rd_n                pshs      x               ; save the count
 
-                    lbsr      putcmd
+                    lbsr      putcmd          ; send the command
 
-rd_nxt              lbsr      getbyte             read byte into A
-                    sta       ,y+                 store data byte read
-                    puls      x                   recover count value
-                    leax      -1,x                update count
-                    pshs      x                   stash count value
-                    bne       rd_nxt              go do next byte
-                    bsr       endtrans            tidy up at end
+rd_nxt              lbsr      getbyte         ; read a byte
+                    sta       ,y+             ; put it in the buffer
+                    puls      x               ; get the count
+                    leax      -1,x            ; count down the bytes
+                    pshs      x               ; save the count again
+                    bne       rd_nxt          ; branch if there are more
+                    bsr       endtrans        ; end the transfer
 
-                    puls      x,pc                tidy up the stack and return
+                    puls      x,pc            ; drop the count and return
 
+* write a burst to the clock chip. A is the command, X the number of
+* bytes and Y where they come from. The port must be set up. The chip
+* is write protected except while this runs
+wr_n                pshs      x               ; save the count
+                    pshs      a               ; save the command
 
-********************************************************************
-wr_n
-* Write to a sequence of RTC locations
-*
-* X = number of bytes to write
-* Y = where to get the write data from
-* A = command byte
-*
-* Assumes IO has been initialised.
-* Clears write protect first, sets it at end.
-                    pshs      x                   modified value is held on stack
-                    pshs      a
+                    lda       #$8e            ; the command to write the protect register
+                    lbsr      putcmd          ; send it
+                    clra                      ; allow writing
+                    lbsr      putbyte         ; send that
+                    bsr       endtrans        ; end the transfer
 
-                    *         clear               the write-protect bit
-                    lda       #$8e
-                    lbsr      putcmd
-                    clra
-                    lbsr      putbyte
-                    bsr       endtrans
+                    puls      a               ; get the command
+                    lbsr      putcmd          ; send it
 
-                    puls      a
-                    lbsr      putcmd
+wr_nxt              lda       ,y+             ; get a byte
+                    lbsr      putbyte         ; send it
+                    puls      x               ; get the count
+                    leax      -1,x            ; count down the bytes
+                    pshs      x               ; save the count again
+                    bne       wr_nxt          ; branch if there are more
+                    bsr       endtrans        ; end the transfer
 
-wr_nxt              lda       ,y+                 get byte to write
-                    lbsr      putbyte             write it
-                    puls      x                   recover count value
-                    leax      -1,x                update count
-                    pshs      x                   stash count value
-                    bne       wr_nxt              go do next byte
-                    bsr       endtrans            tidy up at end
+                    lda       #$8e            ; the command to write the protect register
+                    bsr       putcmd          ; send it
+                    lda       #$80            ; forbid writing
+                    bsr       putbyte         ; send that
+                    bsr       endtrans        ; end the transfer
 
-                    *         set                 the write-protect bit
-                    lda       #$8e
-                    bsr       putcmd
-                    lda       #$80
-                    bsr       putbyte
-                    bsr       endtrans
+                    puls      x,pc            ; drop the count and return
 
-                    puls      x,pc                tidy up the stack and return
+* the routines that drive the DS1302 clock chip. Call initio once.
+* After that a transfer is putcmd, then putbyte or getbyte for each
+* byte, then endtrans. The enable and clock lines are always outputs.
+* The data line is an input except while putbyte sends, and it can
+* float as the chip has a pull down on it. The clock registers must be
+* read and written in one burst, as the chip then holds them still.
+* Without that a carry between two of them could be missed. Set up the
+* port. A, B and the condition codes change
+initio              clrb                      ; all lines are low
+                    lda       #GPDAT0         ; choose the data register
+                    sta       GPIOADR         ; of the port
+                    stb       GPIODAT         ; make the lines low
+                    lda       #GPDDR1         ; choose the direction register
+                    sta       GPIOADR         ; of the port
+                    incb                      ; only the data line is an input
+                    stb       GPIODAT         ; set the directions
+                    rts                       ; return to the caller
 
-
-********************************************************************
-* Low-level DS1302 read/write. Broken into the following parts:
-*
-* initio   - GPIO init
-* putcmd   - write 1st (cmd) byte
-* putbyte  - write 1 data byte
-* getbyte  - read 1 data byte
-* endtrans - end read or write transaction
-*
-* Leave CE and CLK permanently outputs.
-* Leave DAT as input by default, make it an output when it needs
-* to be but always end a routine with it set to an input. It is OK
-* to float DAT because the DS1302 provides an internal pulldown.
-*
-* designed to be used thus:
-* initio (one-time)
-* putcmd putbyte [putbyte..] endtrans
-* putcmd getbyte [getbyte..] endtrans
-*
-* Reads from and writes to clock registers *must* be done as
-* bursts to take advantage of the internal buffering. Without this,
-* it would be necessary to check for carries that occurred between
-* accessing one location and the next.
-
-
-********************************************************************
-initio
-*
-* only need to call this once.
-* in:       none
-* out:      none
-* modifies: A B CC, gpio state.
-*
-                    clrb
-                    lda       #GPDAT0
-                    sta       GPIOADR             select dat0
-                    stb       GPIODAT             set values to 0
-                    lda       #GPDDR1
-                    sta       GPIOADR             select ddr1
-                    incb
-                    stb       GPIODAT             CE out, CLK out, DAT in.
-                    rts
-
-
-********************************************************************
-endtrans
-*
-* take CE back low and wait recovery time.
-* in:       none
-* out:      none
-* modifies: none
+* end a transfer. This takes the enable line low and waits for the 4
+* microseconds that the chip needs to recover. No register changes.
 *
 *        v-------------- send pattern ---------------------V
 * CE   H LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL L
@@ -580,27 +500,21 @@ endtrans
 *
 *        -------------------------------------------------->
 *        wait 4us in this state to meet recovery time
-*
-                    pshs      a,cc
-                    lda       #GPDAT0
-                    sta       GPIOADR             select dat0
-                    clr       GPIODAT             falling edge on CE, keep CLK=0.
+endtrans            pshs      a,cc            ; save the registers
+                    lda       #GPDAT0         ; choose the data register
+                    sta       GPIOADR         ; of the port
+                    clr       GPIODAT         ; make the enable line low
 
-                    bsr       wait1us
-                    bsr       wait1us
-                    bsr       wait1us
-                    bsr       wait1us
-                    puls      a,cc,pc
+                    bsr       wait1us         ; wait for the chip
+                    bsr       wait1us         ; to recover
+                    bsr       wait1us         ; which takes it
+                    bsr       wait1us         ; 4 microseconds
+                    puls      a,cc,pc         ; restore the registers and return
 
-
-********************************************************************
-putcmd
-*
-* in:       A=command byte to send
-* out:      none
-* modifies: A B CC X
-* enter with CE=0 CLK=0 DAT=0.
-* exit with CE=1 and TODO timing met
+* start a transfer and send the command byte in A. All the lines must
+* be low on entry, and the enable line is high on return. A, B, X and
+* the condition codes change. The first picture is for this routine
+* and the second is for putbyte, which it goes on to.
 *
 *        v-------------- send pattern ---------------------V
 * CE   L HHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHH H
@@ -618,27 +532,21 @@ putcmd
 *      ^-assumed on entry            xsition(if any) on exit-^
 *
 *        <-> 1us high and low time on CLK
-*
-                    pshs      a
-                    lda       #GPDAT0
-                    sta       GPIOADR             select dat0
-                    lda       #RTCCE              assert CE
-                    sta       GPIODAT
+putcmd              pshs      a               ; save the command
+                    lda       #GPDAT0         ; choose the data register
+                    sta       GPIOADR         ; of the port
+                    lda       #RTCCE          ; make the enable line high
+                    sta       GPIODAT         ; to start the transfer
 
-                    bsr       wait1us
-                    bsr       wait1us
-                    bsr       wait1us
+                    bsr       wait1us         ; the chip needs
+                    bsr       wait1us         ; 3 microseconds
+                    bsr       wait1us         ; before the first clock
 
-                    puls      a
-                    bra       putbyte
+                    puls      a               ; get the command
+                    bra       putbyte         ; send it
 
-
-********************************************************************
-putbyte
-*
-* in:       A=data byte to send
-* out:      none
-* modifies: A B CC X
+* send the byte in A, lowest bit first. The enable line must be high.
+* A, B, X and the condition codes change.
 *
 *        v-------------- send pattern ---------------------V
 * CE   H HHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHH H
@@ -647,102 +555,77 @@ putbyte
 *      ^-assumed on entry            xsition(if any) on exit-^
 *
 *        <-> 1us high and low time on CLK
-*
-                    ldb       #GPDDR1
-                    stb       GPIOADR             select ddr1
-                    clr       GPIODAT             CE out, CLK out, DAT out.
+putbyte             ldb       #GPDDR1         ; choose the direction register
+                    stb       GPIOADR         ; of the port
+                    clr       GPIODAT         ; make the data line an output
 
-                    ldb       #GPDAT0
-                    stb       GPIOADR             select dat0
+                    ldb       #GPDAT0         ; choose the data register
+                    stb       GPIOADR         ; of the port
 
-                    ldx       #8                  number of bits to send
-pblop
-                    tfr       a,b
-                    andb      #$1                 keep LSB
-                    orb       #RTCCE              LSB with CLK=0, CE=1
-                    stb       GPIODAT             send out data bit with CLK=0
-                    bsr       wait1us
-                    eorb      #RTCCLK             set CLK=1
-                    stb       GPIODAT             send out data bit with CLK=1
-                    bsr       wait1us
-                    rora                          put next bit in LSB position
-                    leax      -1,x
-                    bne       pblop               more bits?
+                    ldx       #8              ; there are eight bits to send
+pblop               tfr       a,b             ; take what is left of the byte
+                    andb      #$1             ; keep the next bit
+                    orb       #RTCCE          ; keep the chip enabled and the clock low
+                    stb       GPIODAT         ; put the bit on the data line
+                    bsr       wait1us         ; let it settle
+                    eorb      #RTCCLK         ; take the clock high
+                    stb       GPIODAT         ; so the chip takes the bit
+                    bsr       wait1us         ; hold it there
+                    rora                      ; move the next bit down
+                    leax      -1,x            ; count down the bits
+                    bne       pblop           ; branch if there are more
 
-                    ldb       #GPDDR1
-                    stb       GPIOADR             select ddr1
-                    ldb       #1
-                    stb       GPIODAT             DAT to input ie z.
-                    bsr       wait1us
+                    ldb       #GPDDR1         ; choose the direction register
+                    stb       GPIOADR         ; of the port
+                    ldb       #1              ; only the data line is an input
+                    stb       GPIODAT         ; let go of the data line
+                    bsr       wait1us         ; wait a little
 
-                    lda       #GPDAT0
-                    sta       GPIOADR             select dat0
-                    lda       #RTCCE
-                    sta       GPIODAT             falling edge on CLK, keep CE=1.
+                    lda       #GPDAT0         ; choose the data register
+                    sta       GPIOADR         ; of the port
+                    lda       #RTCCE          ; take the clock low
+                    sta       GPIODAT         ; with the chip still enabled
 
-                    rts
+                    rts                       ; return to the caller
 
-
-********************************************************************
-getbyte
-*
-* in:       none
-* out:      A=data byte read
-* modifies: A B CC X
+* read a byte into A, lowest bit first. B, X and the condition codes
+* change. The falling clock edge that brings the first bit came before
+* this is called. The last edge here brings the first bit of another
+* byte, which does no harm if none is read, as taking the enable line
+* low stops everything.
 *
 *        v-------------- send pattern ------------------V
 * CE   H HHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHH H
 * CLK  L LLLHHHLLLHHHLLLHHHLLLHHHLLLHHHLLLHHHLLLHHHLLLHHH L
 * DAT  z 000000111111222222333333444444555555666666777777 0
 *      ^-assumed on entry         xsition(if any) on exit-^
-*
-* at entry falling edge has already occurred that will yield
-* the first data bit.
-* at exit falling edge has already occurred that will yield
-* the first data bit of the next byte. It's no problem if
-* no "next byte" is needed; taking CE high will stop everything
-* politely.
-*
-                    ldb       #GPDAT0
-                    stb       GPIOADR             select dat0
+getbyte             ldb       #GPDAT0         ; choose the data register
+                    stb       GPIOADR         ; of the port
 
-                    ldx       #8                  number of bits to receive
-gblop
-                    bsr       wait1us             wait with clock low
-                    ldb       #RTCCE|RTCCLK
-                    stb       GPIODAT             set CLK=1
-                    ldb       GPIODAT             get DAT in LSB
-                    *         first               incoming bit is bit 0 and will rotate
-                    *         all                 the way down to LSB of A
-                    rorb                          rotate bit from B into C
-                    rora                          rotate bit from C into A
-                    bsr       wait1us             wait with clock high
-                    ldb       #RTCCE
-                    stb       GPIODAT             set CLK=0
+                    ldx       #8              ; there are eight bits to read
+gblop               bsr       wait1us         ; wait with the clock low
+                    ldb       #RTCCE|RTCCLK   ; take the clock high
+                    stb       GPIODAT         ; with the chip enabled
+                    ldb       GPIODAT         ; get the data line in bit 0
+                    rorb                      ; move it to carry
+                    rora                      ; and in at the top of the byte
+                    bsr       wait1us         ; wait with the clock high
+                    ldb       #RTCCE          ; take the clock low
+                    stb       GPIODAT         ; to bring the next bit
 
-                    leax      -1,x
-                    bne       gblop               more bits?
-                    rts
+                    leax      -1,x            ; count down the bits
+                    bne       gblop           ; branch if there are more
+                    rts                       ; return to the caller
 
+* wait for about a microsecond with the call and the return. The
+* number of nops was never tuned. No register changes
+wait1us             nop                       ; each of these takes
+                    nop                       ; two cycles
+                    nop                       ; to pass
+                    nop                       ; the time
+                    nop                       ; for the chip
+                    rts                       ; return to the caller
 
-********************************************************************
-wait1us
-*
-* wait for 1us (includes call/return time)
-* in:       none
-* out:      none
-* modifies: none
-                    nop       [NAC                HACK 2015Nov13] tune..
-                    nop
-                    nop
-                    nop
-                    nop
-                    rts
-
-
-********************************************************************
-* all done here folks
-                    emod
-eom                 equ       *
-                    end
-
+                    emod                      ; module CRC
+eom                 equ       *               ; the end of the module
+                    end                       ; end of the source
