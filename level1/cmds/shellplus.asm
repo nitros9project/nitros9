@@ -2525,8 +2525,7 @@ CmdPAUSE            ldy       #394                Write up to 394 chars of pause
                     lbcs      L0191               Error, use main shell error handler
                     ifgt      Level-1
                     ldb       #SS.MsSig           Send signal on mouse button press
-                    os9       I$SetStt
-                    lbcs      L0191
+                    os9       I$SetStt            A device with no mouse refuses: just wait for a key
                     endc
                     ldx       #$0000              Go to sleep until one of the 2 is received
                     os9       F$Sleep
