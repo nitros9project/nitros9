@@ -58,6 +58,11 @@ deletes the `.dsk` images in the recipe directory.
 
 ## CoCoDV
 
+Two options mention the CoCoDV. `COCODV=1` is the CoCoDV's own 80x30 text
+console, CoDV, described here. `HIRES_CODV=1` is something else: the CoHR
+PMODE 4 console (`HIRES=42` or `51`), with the CoCoDV only set to
+monochrome.
+
 `COCODV=1` builds for a CoCo 2 with a CoCoDV digital video board. The console
 is then an 80x30 text screen in the CoCoDV's tile mode, from the CoDV
 co-module (`level2/immunity/modules/codv.asm`) instead of CoVDG. CoDV keeps
@@ -73,7 +78,8 @@ the module name `CoVDG`, so `mdir` lists it as CoVDG:
   BASIC's text is right after `reboot`, with this font still loaded.
 - The CoCoDV is programmed the way the manual's BASIC examples do it: each
   unlock value is held about 1ms, with timed waits. The faster sequence of the
-  Level 1 driver did not work on the i-MMU-nity machine.
+  Level 1 driver did not work on the i-MMU-nity machine. Interrupts are masked
+  only while the unlock values are sent (about 7ms each time).
 - `reboot` puts the CoCoDV back to its power-on display settings before it
   returns to Disk BASIC. The RESET button can't, so BASIC stays in tile mode
   after it: type `DOS` to boot again, or turn the machine off and on.

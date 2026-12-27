@@ -557,7 +557,6 @@ FontPath            fcc       "/DD/FONT/CODVFONT"
 * on the i-MMU-nity machine; the Level 1 driver's faster sequence did not)
 * Entry: carry set to skip the font
 DVSetup             pshs      cc        ; carry = no font
-                    orcc      #IntMasks
                     lbsr      SetVid
 * 1. registers 1-7, REG02 bit 3 opens character RAM (Init has cleared the
 *    screen and read the font into FontBuf; don't clear it again)
@@ -641,8 +640,12 @@ CopyVidL            lda       ,x+
 
 * Unlock sequence on the VDG mode pins: $90 $D0 $C0 $E0 $F0, plus A
 * (A = $08 for configuration registers, 0 for character/sprite RAM)
-* Each value is held about 1.3ms, like BASIC's POKEs (which work)
-Unlock              ora       #$90
+* Each value is held about 1.3ms, like BASIC's POKEs (which work). Only
+* the sequence runs with interrupts masked (about 7ms), so an interrupt
+* can't stretch a hold; the waits around it run with interrupts on.
+Unlock              pshs      cc
+                    orcc      #IntMasks
+                    ora       #$90
                     bsr       UnlkPut
                     eora      #%01000000
                     bsr       UnlkPut
@@ -651,6 +654,8 @@ Unlock              ora       #$90
                     eora      #%00100000
                     bsr       UnlkPut
                     eora      #%00010000
+                    bsr       UnlkPut
+                    puls      cc,pc
 UnlkPut             sta       >PIA1B
                     ldx       #150      ; 150 x 8 cycles
 UnlkDly             leax      -1,x
