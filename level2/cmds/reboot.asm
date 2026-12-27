@@ -6,6 +6,12 @@
 * ------------------------------------------------------------------
 *   1      ????/??/??  Alan DeKok
 * Started.
+*
+* i-MMU-nity with a CoCoDV (COCODV=1, set by recipes/immunity): the CoCoDV
+* keeps its settings through a reset, so Disk BASIC would come up in CoDV's
+* 80x30 tile mode. CoDVOff puts it back to its power-on display settings
+* first. CoDV's font stays in the character RAM; it is in the order of the
+* CoCoDV's own font, so Disk BASIC's text is right.
 
                     nam       ReBoot
                     ttl       Reboot into OS-9 or DECB
@@ -315,6 +321,11 @@ Lp                  sta       8,x                 put into map 1
                     sta       >$FF90
                     clr       >$FF91              go to map type 0
                     clr       >$FFDE              and to all-ROM mode
+                    IFNE      COCODV
+                    lds       #$0E00              low RAM, below the screen CoDVOff uses
+                    lbsr      CoDVOff             CoCoDV back to its power-on settings
+                    clr       >$0071              cold start (this code was copied over the flag)
+                    ENDC
                     ldd       #$FFFF
 *         clrd               executes as CLRA on a 6809
                     fdb       $104F
@@ -323,6 +334,70 @@ Lp                  sta       8,x                 put into map 1
 *         ldmd  #$00       go to 6809 mode!
                     fcb       $11,$3D,$00
 Reset               jmp       [$FFFE]             do a reset
+
+                    IFNE      COCODV
+*==================================================================
+* CoDVOff - put the CoCoDV back to its power-on display settings
+* Runs with the MMU off, interrupts masked and the stack in low RAM, so the
+* CPU and the SAM see the same motherboard RAM. Position independent. The
+* register values are put at the start of the displayed screen, with the
+* same unlock sequence and waits as CoDV (level2/immunity/modules/codv.asm).
+*==================================================================
+DVScreen            equ       $0E00     PMODE 4 screen used for the transfer
+DVMode              equ       $FF22     VDG mode pins
+
+CoDVOff             leax      <DVRegs,pcr
+                    ldy       #DVScreen
+                    ldb       #DVRegsL
+DVCopy              lda       ,x+
+                    sta       ,y+
+                    decb
+                    bne       DVCopy
+* SAM: mode 6R (V=110), display address DVScreen (F=0000111)
+                    sta       >$FFC0    ; v0 = 0
+                    sta       >$FFC3    ; v1 = 1
+                    sta       >$FFC5    ; v2 = 1
+                    sta       >$FFC7    ; f0 = 1
+                    sta       >$FFC9    ; f1 = 1
+                    sta       >$FFCB    ; f2 = 1
+                    sta       >$FFCC    ; f3-F6 = 0
+                    sta       >$FFCE
+                    sta       >$FFD0
+                    sta       >$FFD2
+* Unlock the configuration registers (CSS = 1)
+                    lda       #$F8      ; pmode 4, CSS = 1
+                    sta       >DVMode
+                    bsr       DVDelay
+                    leax      <DVUnlock,pcr
+                    ldb       #DVUnlckL
+DVUnlkLp            lda       ,x+
+                    sta       >DVMode
+                    ldy       #150      ; hold each value about 1.3ms
+DVHold              leay      -1,y
+                    bne       DVHold
+                    decb
+                    bne       DVUnlkLp
+                    bsr       DVDelay   ; let it read the screen
+                    clr       >DVScreen ; REG00 = 0 locks the registers
+                    bsr       DVDelay
+                    clr       >DVMode   ; lock, back to text mode
+* About four frames at 0.89MHz
+DVDelay             ldy       #7500
+DVDlyLp             leay      -1,y
+                    bne       DVDlyLp
+                    rts
+
+DVUnlock            fcb       $98,$D8,$C8,$E8,$F8
+DVUnlckL            equ       *-DVUnlock
+
+DVRegs              fcb       $01       REG00: update registers 1-7
+                    fcb       $00       REG01: normal artifacts, no sprites
+                    fcb       $01       REG02: 6847T1 emulation
+                    fcb       $00       REG03: no tile mode
+                    fcb       $00,$00,$00 REG04-06
+                    fcb       $00       REG07: no colour overrides
+DVRegsL             equ       *-DVRegs
+                    ENDC
 BtSize              equ       *-Reboot
 
 *==================================================================

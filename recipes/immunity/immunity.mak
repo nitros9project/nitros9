@@ -257,7 +257,7 @@ bootfile: $(addprefix $(MODDIR)/,$(BOOTMODS))
 	$(MERGE) $(addprefix $(MODDIR)/,$(BOOTMODS))>$@
 
 ifeq ($(COCODV),1)
-FONTFILES = CODVFONT
+FONTFILES = $(MODDIR)/CODVFONT
 endif
 
 $(DSKIMAGE): libs kernelfile bootfile $(MODDIR)/sysgo_dd $(GEN_DEPS) $(addprefix $(MODDIR)/,$(CMDS)) $(STARTUPFILE) $(FONTFILES) | $(SYSDIR)
@@ -335,17 +335,16 @@ endif
 $(MODDIR)/term_vdg.dt: term_vdg.asm | $(MODDIR)
 	$(AS) $(AFLAGS) $< $(ASOUT)$@ $(TERM_VDG_FLAGS) $(AFLAGS_VDG)
 
-# With a CoCoDV, reboot also turns its tile mode off (a copy of
-# level2/cmds/reboot.asm in level2/immunity/modules)
+# With a CoCoDV, reboot also turns its tile mode off (the IFNE COCODV
+# parts of level2/cmds/reboot.asm)
 ifeq ($(COCODV),1)
-$(MODDIR)/reboot: rebootdv.asm | $(MODDIR)
-	$(AS) $(AFLAGS) $< $(ASOUT)$@
+$(MODDIR)/reboot: $(NITROS9DIR)/level2/cmds/reboot.asm | $(MODDIR)
+	$(AS) $(AFLAGS) $< $(ASOUT)$@ $(AFLAGS_VDG)
 endif
 
 # CoCoDV font (raw 1024 bytes), loaded by CoDV from /DD/FONT/CODVFONT
-CODVFONT: codvfont.asm
+$(MODDIR)/CODVFONT: codvfont.asm | $(MODDIR)
 	$(ASROM) $< $(ASOUT)$@
-CLEAN_EXTRA += CODVFONT
 
 # /V1-/V7 from one source (level2/immunity/modules/vdgwin.asm)
 $(MODDIR)/v%.dw: vdgwin.asm | $(MODDIR)
