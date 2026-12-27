@@ -13,7 +13,7 @@
 * Disassembled 98/09/14 23:50:52 by Disasm v1.6 (C) 1988 by RML
 
                     ifp1
-                    use       defsfile
+                    use       defsfile        ; the system definitions
                     endc
 
 tylg                set       Prgrm+Objct
@@ -21,74 +21,79 @@ atrv                set       ReEnt+rev
 rev                 set       $00
 edition             set       2
 
-                    mod       eom,name,tylg,atrv,start,size
+                    mod       eom,name,tylg,atrv,start,size ; module header
 
-                    org       0
-u0000               rmb       1
-parray              rmb       13
-pcount              rmb       1
-buff                rmb       256
-                    rmb       450
-size                equ       .
+                    org       0               ; the data area
+unused              rmb       1               ; not used
+parray              rmb       13              ; the paths of the files, as many as a process can have
+pcount              rmb       1               ; the number of files
+buff                rmb       256             ; the line to copy
+                    rmb       450             ; room for the stack and the parameters
+size                equ       .               ; the size of the data area
 
-name                fcs       /Tee/
-                    fcb       edition
+name                fcs       /Tee/           ; the module name
+                    fcb       edition         ; the edition number
 
-start               clrb
-                    clr       pcount,u            clear path counter
-                    cmpy      #$0000              any parameters?
-                    lbeq      exitok              exit if none
-                    leay      parray,u            else point Y to path array
+* the start of the program. X points at the parameters, which are the
+* names of the files or devices
+start               clrb                      ; count the files from zero
+                    clr       pcount,u        ; there are none yet
+                    cmpy      #0              ; this end of the parameters is never zero
+                    lbeq      exitok          ; so this does not branch
+                    leay      parray,u        ; point at the paths
 
-* Walk the command line parameters
-parse               lda       ,x+
-                    cmpa      #C$SPAC
-                    beq       parse
-                    cmpa      #C$COMA
-                    beq       parse
-                    cmpa      #C$CR
-                    lbeq      parsex
-* We've found a file or device name
-                    leax      -1,x
-                    lda       #WRITE.
-                    ldb       #PREAD.+UPDAT.
-                    os9       I$Create            open a path to the device or file
-                    bcs       exit                branch if error
-                    ldb       pcount,u            else get path counter
-                    sta       b,y                 save new path in the array offset
-                    incb                          increment counter
-                    stb       pcount,u            and save
-                    bra       parse               continue parsing command line
-parsex              stb       pcount,u
+* make each file of the command line. B is the number of files
+parse               lda       ,x+             ; get a character
+                    cmpa      #C$SPAC         ; is it a space
+                    beq       parse           ; branch if so to skip it
+                    cmpa      #C$COMA         ; is it a comma
+                    beq       parse           ; branch if so to skip it
+                    cmpa      #C$CR           ; is it the end of the line
+                    lbeq      parsex          ; branch if so
+                    leax      -1,x            ; point back at the start of the name
+                    lda       #WRITE.         ; open it to write
+                    ldb       #PREAD.+UPDAT.  ; the owner can read and write it and all can read it
+                    os9       I$Create        ; make the file or open the device
+                    bcs       exit            ; branch if that failed
+                    ldb       pcount,u        ; get the number of files
+                    sta       b,y             ; save the path
+                    incb                      ; count the file
+                    stb       pcount,u        ; save the number
+                    bra       parse           ; look for the next name
 
-* Devices on command line are open, start pumping data
-L0044               clra
-                    leax      buff,u
-                    ldy       #256
-                    os9       I$ReadLn
-                    bcc       L0057
-                    cmpb      #E$EOF
-                    beq       exitok
-                    coma
-                    bra       exit
-L0057               inca
-                    os9       I$WritLn
-                    tst       pcount,u
-                    beq       L0044
-                    clrb
-L0060               leay      parray,u
-                    lda       b,y
-                    leax      buff,u
-                    ldy       #256
-                    os9       I$WritLn
-                    bcs       exit
-                    incb
-                    cmpb      pcount,u
-                    bne       L0060
-                    bra       L0044
-exitok              clrb
-exit                os9       F$Exit
+parsex              stb       pcount,u        ; save the number of files
 
-                    emod
-eom                 equ       *
-                    end
+* copy standard input to standard output and to each file, one line at
+* a time
+CopyLoop            clra                      ; read from standard input
+                    leax      buff,u          ; point at the buffer
+                    ldy       #256            ; get its size
+                    os9       I$ReadLn        ; read a line
+                    bcc       WriteStdout     ; branch if that worked
+                    cmpb      #E$EOF          ; is it the end of the file
+                    beq       exitok          ; branch if so
+                    coma                      ; set carry to show an error
+                    bra       exit            ; leave with it
+
+WriteStdout         inca                      ; write to standard output
+                    os9       I$WritLn        ; write the line
+                    tst       pcount,u        ; are there any files
+                    beq       CopyLoop        ; branch if not to read the next line
+                    clrb                      ; start with the first file
+WriteLoop           leay      parray,u        ; point at the paths
+                    lda       b,y             ; get the path of this one
+                    leax      buff,u          ; point at the line
+                    ldy       #256            ; write up to the carriage return
+                    os9       I$WritLn        ; write the line
+                    bcs       exit            ; branch if that failed
+                    incb                      ; go to the next file
+                    cmpb      pcount,u        ; was that the last one
+                    bne       WriteLoop       ; branch if not
+                    bra       CopyLoop        ; read the next line
+
+exitok              clrb                      ; there was no error
+exit                os9       F$Exit          ; leave the program and close the files
+
+                    emod                      ; module CRC
+eom                 equ       *               ; the end of the module
+                    end                       ; end of the source
