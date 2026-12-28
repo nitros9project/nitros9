@@ -287,84 +287,67 @@ Term
 ;;;
 ;;; Copy a font character from font bank 0 or 1 to a user memory location
 ;;;
-;;; Entry: R$A = font set 0 or 1
+;;; Entry: R$A = the path: 0 = font bank 0, any other = bank 1
 ;;;        R$X = pointer to 8 byte memory
 ;;;        R$Y = font character to get (0-255)
 ;;;
-;;; Exit:    B = non-zero error code
-;;;         CC = carry flag clear to indicate success
+;;; Exit:    B = 0, or carry + E$IllArg (R$Y not 0-255, or the 8 bytes
+;;;           run off the top of the caller's map)
 
 
 ;;; SS.FntChar
 ;;;
 ;;; Set a font character in font bank 0 or 1 from a user memory location
 ;;;
-;;; Entry: R$A = font set 0 or 1
+;;; Entry: R$A = the path: 0 = font bank 0, any other = bank 1
 ;;;        R$X = pointer to 8 byte memory
 ;;;        R$Y = font character to set (0-255)
 ;;;
-;;; Exit:    B = non-zero error code
-;;;         CC = carry flag clear to indicate success
+;;; Exit:    B = 0, or carry + E$IllArg (R$Y not 0-255, or the 8 bytes
+;;;           run off the top of the caller's map)
 
-;;; difference between get and set is just two lines specifying source and
-;;; destination.  So procedures are combined.
-GSFntChar           lda       #0
+;;; The two differ only in the direction of the copy.  The caller's 8
+;;; bytes come in through MapCallBuf, so a buffer that runs into the
+;;; caller's next block is mapped too.  R$Y is checked: an unchecked
+;;; character number used to reach anywhere in grfdrv's map, its own code
+;;; at $C000 included.  R$A is not: I$SetStt/I$GetStt leave it holding the
+;;; caller's PATH number, so "the font set" has always been "path 0 = bank
+;;; 0, any other path = bank 1", and a check would break a program that
+;;; calls on path 2 or higher.
+                  ifne      FONT_1_OFFSET-$800
+                    error     DoFontGetSet takes font 1 at bank*$800
+                  endc
+GSFntChar           clra                ; 0 = get
                     bra       DoFontGetSet
-SSFntChar           lda       #1
-DoFontGetSet        pshs      a         ; store get/set state on stack
-                    pshs      cc
-                    orcc      #IntMasks
-                    lda       #EDIT_LUT_1+ACT_LUT_1
-                    sta       MMU_MEM_CTRL
-                    lda       #FONT_BLK ; map in font block
-                    sta       MMU_SLOT_2
-                    clr       gr.DATImg+4
-                    sta       gr.DATImg+5
-                    ldx       #gr.PDRGS ; load x with PDREGS to get shadow stack regs
-                    ldx       R$X,x     ; setfont: source is x
-                    ldy       #gr.PDAT
-                    lbsr      GMapAddr2Blk
+SSFntChar           lda       #1        ; 1 = set
+DoFontGetSet        tst       R$Y,x     ; character 0-255
+                    bne       fnbad@
+                    pshs      a         ; ,s = get/set
+                    lbsr      FontS3    ; FONT_BLK at $6000
+                    ldd       R$X,x     ; the caller's 8 bytes
+                    ldy       #8
+                    lbsr      MapCallBuf ; u = them through slot 1
+                    bcs       fnoff@
+                    lda       R$A,x     ; non-zero = font bank 1
+                    beq       fnb0@
                     lda       #1
-                    sta       MMU_MEM_CTRL
-*		    ldy	      #$0104
-*		    sty	      MMU_SLOT_3
-                    ldx       #gr.PDRGS
-                    ldd       R$Y,x     ; get the char# and mulitply by 8
-                    lslb                ; because 8 bytes per character
+fnb0@               ldb       R$Y+1,x   ; d = bank*256 + character
+                    lslb                ; 8 bytes per character
                     rola
                     lslb
                     rola
                     lslb
-                    rola                ; d now has the font character offset from 0
-                    tfr       d,y       ; transfer result to y
-*		    lbra      end@
-                    lda       R$A,x     ; test for font bank 0 or 1
-                    beq       font0@    ; and add appropriate offset
-font1@              leay      FONT_1_OFFSET,y ; add offset for font 1
-                    bra       cont@
-font0@              leay      FONT_0_OFFSET,y ; add offset for font 0
-cont@               leay      $4000,y
-                    pshs      y         ; push character offset on stack
-mapgood@            ldd       R$X,x
-                    anda      #%00011111
-                    tfr       d,x
-                    tst       3,s
-                    beq       getfont@
-                    puls      y
-                    leax      $2000,x   ; x=process memory
-                    bra       contfont@
-getfont@            leay      $2000,x
-                    puls      x
-contfont@           ldb       #4        ; copy 8 bytes
-                    pshs      u
-copy@               ldu       ,x++
-                    stu       ,y++
-                    decb
-                    bne       copy@
-end@                puls      u         ; pull blk addr and getset flag
-                    puls      cc
-                    puls      a
-debugend@           jmp       >GrfMod+SysRet
+                    rola
+                    addd      #$6000+FONT_0_OFFSET
+                    tfr       d,y       ; y = the glyph through slot 3
+                    tst       ,s+
+                    bne       fncpy@    ; set: caller to font
+                    exg       u,y       ; get: font to caller
+fncpy@              ldd       #8
+                    lbsr      CpyBlk
+                    lbra      StatOK
+fnoff@              leas      1,s
+fnbad@              lbra      BmBad
 
 ;;; PushBuf Push Registers to Screen Backup Buffer
 ;;;
@@ -500,7 +483,8 @@ BmGetAddr           lsla                ; two bytes per bitmap in each
 * BmRegAddr - write a bitmap's 24-bit address into its registers.
 *   Entry: A = block, X = offset (0-$1FFF), Y = the register base
 *          ($3000, $3008 or $3010 with VICKY_BLK in slot 1).
-*   Writes bits 23:16 at 1,y and bits 15:0 at 2,y.  Clobbers D and X.
+*   Writes bits 23:16 at 1,y and bits 15:0 at 2,y.  Exit X = bits 15:0
+*   (SS.BmClear relies on it), D clobbered.
 *
 * The address is block*$2000 + offset.  Blk2Addr gives bits 23:8 of the
 * block part, whose low 13 bits are zero by construction, so an offset of
@@ -584,24 +568,21 @@ PullCore            lbsr      SetBlkC2C3
 * because GFBmEnable was the only other writer of it and does not run for
 * a terminal that set its bitmap up while it was a shadow.  Now that a
 * bitmap carries an offset within its block, that byte is real data.
-                    lda       V.BM0Cl_En,u
-                    sta       $3000
-                    ldy       #$3000
+                    ldy       #$3000    ; bitmap 0's registers
                     clra                ; bitmap 0
-                    lbsr      BmGetAddr
+pcbm@               pshs      a
+                    lsla                ; two mirror bytes per bitmap
+                    leax      V.BM0Cl_En,u
+                    ldb       a,x       ; its |clut|enable|
+                    stb       ,y
+                    lda       ,s
+                    lbsr      BmGetAddr ; a = block, x = offset
                     lbsr      BmRegAddr
-                    lda       V.BM1Cl_En,u
-                    sta       $3008
-                    ldy       #$3008
-                    lda       #1
-                    lbsr      BmGetAddr
-                    lbsr      BmRegAddr
-                    lda       V.BM2Cl_En,u
-                    sta       $3010
-                    ldy       #$3010
-                    lda       #2
-                    lbsr      BmGetAddr
-                    lbsr      BmRegAddr
+                    leay      8,y       ; the next bitmap's registers
+                    puls      a
+                    inca
+                    cmpa      #3
+                    bne       pcbm@
                     ldy       #$3100
                     leau      V.TM0,u   ; copy Tile Map Regs
                     ldd       #36
@@ -922,12 +903,7 @@ GTFree              puls      x
 * The registration dies with the terminal.  It names blocks the program
 * owned, and a stale row would copy whatever owns them now onto the screen
 * as sprite records.
-GTClear             lda       >gr.b1
-                    ldb       #SB.Size
-                    mul
-                    ldy       #gr.SprTbl
-                    leay      d,y
-                    clr       SB.Flags,y
+GTClear             clr       gr.SprTbl-gr.TermTbl+SB.Flags,x
                     clr       T.Block,x
                     clra
                     clrb
@@ -1220,9 +1196,7 @@ DfPalDone           leas      3,s
                     jmp       >GrfMod+SysRet
 DfPalOff            puls      cc
                     leas      3,s
-DfPalBad            comb
-                    ldb       #E$IllArg
-                    jmp       >GrfMod+SysRet
+DfPalBad            lbra      BmBad
 
 
 *******************************************************************
@@ -1622,9 +1596,7 @@ j5@                 clr       R$X,x
                     lsra
                     anda      #%00000111 ; buttons 0-2
                     lbra      RetA
-joyerr              comb
-                    ldb       #E$IllArg
-                    jmp       >GrfMod+SysRet
+joyerr              lbra      BmBad
 
 * Modes 2-6.  The words are built in an 8-byte frame, zero unless live,
 *   then go to R$X/R$Y or the caller's buffer.  B = the mode.
@@ -1854,17 +1826,11 @@ l2@                 cmpy      #2
                     stb       VKY_LAYER_CTRL_1
 ok@                 lbra      StatOK
 
-* SetStat SS.Palet - R$Y = bitmap # 0-2, R$X+1 = CLUT # 0-3.  GF.BmPalet
-* rewrites the whole control byte, so the mirror takes the same value or
-* the next PullBuf undoes the assignment (and, with the enable bit in that
-* byte, turns the bitmap off).
-SSPalet             ldd       R$Y,x
-                    cmpd      #2
-                    bhi       BmBad
-                    stb       >gr.b2    ; bitmap # 0-2
-                    lslb                ; two mirror bytes per bitmap
-                    leay      V.BM0Cl_En,u
-                    leay      b,y
+* SetStat SS.Palet - R$Y = bitmap # 0-2, R$X+1 = CLUT # 0-3.  The live
+* registers take the whole control byte, so the mirror takes the same value
+* or the next PullBuf undoes the assignment (and, with the enable bit in
+* that byte, turns the bitmap off).
+SSPalet             bsr       BmArg     ; y -> V.BMxCl_En
                     ldb       R$X+1,x   ; clut #
                     orcc      #Carry
                     rolb                ; clut# | enable
@@ -1879,14 +1845,32 @@ SSPalet             ldd       R$Y,x
                     anda      #%11110000
                     pshs      a
                     orb       ,s+
-                    stb       >gr.b3
-                    stb       ,y        ; v.BMxCl_En
-                    tst       V.TermLive,u
-                    lbne      GFBmPalet ; live: program it now
-                    lbra      StatOK
+                    tfr       b,a
+                    lbra      BmLive    ; the mirror, and the registers if live
+* BmBad - the shared E$IllArg exit.
 BmBad               comb
                     ldb       #E$IllArg
                     jmp       >GrfMod+SysRet
+
+* BmArg - the bitmap calls' common start.  R$Y (X = the caller's
+*   registers) must be a bitmap # 0-2; BmArgLo checks only the low byte,
+*   for SS.BmDef, whose high byte is its mode.  Keeps the number in gr.b2
+*   and points Y at its V.BMxCl_En, with V.BMxBlk at 1,y and V.BMxOff at
+*   BmOffY,y.  A bad number goes straight to BmBad, dropping the return.
+*   D clobbered, X and U kept.
+BmOffY              equ       V.BM0Off-V.BM0Cl_En
+BmArg               tst       R$Y,x
+                    bne       baerr@    ; the high byte must be 0
+BmArgLo             ldb       R$Y+1,x
+                    cmpb      #2
+                    bhi       baerr@
+                    stb       >gr.b2
+                    lslb                ; two mirror bytes per bitmap
+                    leay      V.BM0Cl_En,u
+                    leay      b,y
+                    rts
+baerr@              leas      2,s       ; the caller's return
+                    bra       BmBad
 
 * SetStat SS.FScrn - R$Y = bitmap # 0-2.  Frees its blocks, clears the
 * V.BMxCl_En/V.BMxBlk mirror pair (the mirror, not the register) and
@@ -1912,13 +1896,7 @@ BmBad               comb
 * SS.BmKill dispatches here too - the two codes are one handler, not two
 * implementations.
 SSFScrn
-SSBmKill            ldd       R$Y,x
-                    cmpd      #2
-                    bhi       BmBad
-                    stb       >gr.b2    ; bitmap # 0-2
-                    lslb
-                    leay      V.BM0Cl_En,u
-                    leay      b,y       ; y -> V.BMxCl_En, V.BMxBlk at 1,y
+SSBmKill            bsr       BmArg     ; y -> V.BMxCl_En, V.BMxBlk at 1,y
                     ldb       1,y
                     bne       defd@
                     ldb       #E$WUndef ; no bitmap defined
@@ -1981,13 +1959,7 @@ undef@              leas      1,s       ; drop the size bit
 * the enable bit here, a layer pointing at the bitmap (SS.Layer), and
 * FX_BM in the master control register (SS.MCR).
 *******************************************************************
-SSBmCfg             ldd       R$Y,x     ; bitmap #
-                    cmpd      #2
-                    lbhi      BmBad
-                    stb       >gr.b2
-                    lslb
-                    leay      V.BM0Cl_En,u
-                    leay      b,y       ; y -> V.BMxCl_En
+SSBmCfg             lbsr      BmArg     ; y -> V.BMxCl_En
                     lda       ,y        ; the control byte as it stands
 * Enable, bit 0.
                     ldb       R$X,x
@@ -2015,7 +1987,7 @@ bchi@               ldb       R$U,x     ; hires4, bit 4
                     ora       #%00010000
 bcgrp@              ldb       R$U+1,x   ; palette GROUP, bits 7:5
                     cmpb      #$FF
-                    beq       bcset@
+                    beq       BmLive
                     cmpb      #7
                     lbhi      BmBad
                     anda      #%00011111
@@ -2026,7 +1998,9 @@ bcgrp@              ldb       R$U+1,x   ; palette GROUP, bits 7:5
                     lslb
                     pshs      b
                     ora       ,s+
-bcset@              sta       ,y        ; the mirror always
+* BmLive - the tail of SS.BmCfg, SS.BmDef and SS.Palet.  A = bitmap
+*   gr.b2's new control byte, Y -> its V.BMxCl_En.
+BmLive              sta       ,y        ; the mirror always
                     tst       V.TermLive,u
                     lbeq      StatOK    ; a shadow: PullBuf programs it
                     sta       >gr.b3
@@ -2055,10 +2029,7 @@ bcset@              sta       ,y        ; the mirror always
 * It does NOT touch the enable or CLUT bits, so pointing a bitmap at new
 * pixels never makes it appear by itself - that is SS.BmCfg's job.
 *******************************************************************
-SSBmDef             ldd       R$Y,x     ; a = mode, B = bitmap #
-                    cmpb      #2
-                    lbhi      BmBad
-                    stb       >gr.b2
+SSBmDef             lbsr      BmArgLo   ; y -> V.BMxCl_En, block at 1,y
                     ldd       R$U,x     ; offset within the block
                     cmpd      #$1FFF
                     lbhi      BmBad
@@ -2078,22 +2049,9 @@ SSBmDef             ldd       R$Y,x     ; a = mode, B = bitmap #
                     ldb       #E$WADef  ; the driver's - kill it first
                     coma
                     jmp       >GrfMod+SysRet
-bdset@              lda       >gr.b2
-                    lsla                ; two offset bytes per bitmap
-                    leay      V.BM0Off,u
-                    leay      a,y
-                    ldd       R$U,x
-                    std       ,y        ; its offset
-                    lda       >gr.b2
-                    lsla                ; two mirror bytes per bitmap
-                    leay      V.BM0Cl_En,u
-                    leay      a,y       ; y -> V.BMxCl_En, block at 1,y
-                    ldb       R$X+1,x   ; its block
-                    stb       1,y
-                    bne       bdmode@
-                    clr       ,y        ; block 0 clears the bitmap outright
-                    bra       bdlive@
-bdmode@             lda       R$Y,x     ; mode
+bdset@              ldd       R$U,x
+                    std       BmOffY,y  ; its offset
+                    lda       R$Y,x     ; mode
                     anda      #%00001111
                     lsla
                     lsla
@@ -2101,563 +2059,77 @@ bdmode@             lda       R$Y,x     ; mode
                     lsla                ; hires4 to bit 4, GROUP to 7:5
                     ldb       ,y
                     andb      #%00001111 ; keep the enable and CLUT bits
-                    stb       ,y
-                    ora       ,y
-                    sta       ,y
-bdlive@             tst       V.TermLive,u
-                    lbeq      StatOK    ; a shadow: PullBuf programs it
-                    lda       ,y        ; the control byte
-                    sta       >gr.b3
-                    lbsr      BmEnCore
-                    lbra      StatOK
+                    pshs      b
+                    ora       ,s+       ; a = the new control byte
+                    ldb       R$X+1,x   ; its block
+                    stb       1,y
+                    bne       BmLive
+                    clra                ; block 0 clears the bitmap outright
+                    bra       BmLive
 
 *******************************************************************
-* SetStat SS.BmClear ($E5) - fill a bitmap with one colour, using the
-*   rc16's DMA engine.
-*   R$Y low  = bitmap # (0-2)
-*   R$Y high = ARMING LINE.  0 = arm as soon as the arguments are ready,
-*              which is what every shipping caller passes and what this
-*              has always done; 1-255 = wait for that raster line first.
-*              It exists to MEASURE the vertical-blanking window rather
-*              than to avoid it - see DMA_ArmWrap in wildbits.d.
-*   R$A out  = the line it ACTUALLY armed on, $FF if past 255.  An
-*              interrupt during the spin costs several lines, so this and
-*              the line asked for are different numbers and only this one
-*              is a measurement.  Set on every call, free-running too.
-*   R$X high = FLAGS.
-*                bit 0    do a 16-bit transfer
-*                bits 3-1 RESERVED, must be 0
-*                bits 6-4 the WAIT MODE, DmaWt.* in wildbits.d: 0 arm and
-*                         return (the default, and what every shipping
-*                         caller passes), 1 CWAI, 2 CWAI + re-check,
-*                         3 SYNC, 4 register loop, 5 I/O loop, 6 RAM
-*                         loop, 7 poll the status register
-*                bit 7    RESERVED, must be 0
-*              Mode 7 is the SHIPPING wait on a core with the DMA fix
-*              (2026-09-22): it returns when the fill is done, or
-*              E$DevBsy if it never finishes.  Modes 1-6 are DIAGNOSTICS for dmafilltest and
-*              bmtest.  On an unfixed core, 4-7 wedge the machine.  This
-*              was a bitmask until 2026-09-21 and the note beside DmaWt.*
-*              says why it stopped being one.
-*              16-bit is twice the rate, 384 us against 768 for a
-*              whole bitmap, and it is a SEPARATE PATH THROUGH THE ENGINE
-*              - Double_Speed_DMA, with its own end comparison and its
-*              own byte-lane handling - so it is opt-in until it has been
-*              run.  A 16-bit request against an ODD destination is
-*              quietly done 8-bit, because the engine masks address bit 0
-*              and would otherwise write the byte before the bitmap.
-*   R$X low  = the fill value (a CLUT index; 0 = transparent)
-*   R$U high = FIRST ROW, 0-239
-*   R$U low  = ROWS to fill.  0 means "to the end of the bitmap", which
-*              is the whole 240 when the first row is 0.
-*
-* THE FIRST ROW IS BACKWARD COMPATIBLE.  R$U's high byte used to have to
-* be zero and every caller passed it that way, so every one of them still
-* means "start at row 0" and behaves exactly as before.  It is there so a
-* caller can clear a BAND - which is what Joust's SCCLR actually wants -
-* and so a big fill can be split, which is what asked for it.
-*
-* THE ROW COUNT EXISTS BECAUSE THE ENGINE CANNOT SAFELY BE INTERRUPTED.
-* If a transfer does not finish inside one vertical-blanking window the
-* state machine parks in WAIT_NEXT_SOF with Write_Strobe STILL HIGH, and
-* the destination pointer goes on incrementing every 100 MHz clock for
-* the whole visible frame - about 1.5 million clocks, some 3 MB past the
-* end.  On resume Write_Reached_End is already false, so it reports
-* complete having written only part of the bitmap, and the writes it made
-* while running away landed wherever the pointer had got to.  So the
-* caller must ask for an amount that FITS, and until the real throughput
-* is measured only the caller knows what that is.
-*
-* ASYNCHRONOUS.  Carry clear means ACCEPTED, not done.  The call arms
-* the engine and returns; THE CALLER MUST F$Sleep AND THEN READ THE
-* STATUS, and must do nothing else in between - any CPU bus activity
-* when HALT asserts can wedge the machine unrecoverably.  The rule and
-* the evidence are beside DMA_STATUS_TRF_IP in wildbits.d.
-*
-* IT WAS BRIEFLY MADE SYNCHRONOUS, parking here with CWAI so the caller
-* needed no rule, and a second clear started before the first reported
-* complete crashed the machine.  BLOCKING HERE IS NOT THE REASON:
-* grfdrv is designed to be synchronous and process one call at a time,
-* so holding it is what it is for (user, 2026-09-21).
-*
-* The reason is that A BARE CWAI IS WOKEN BY ANY INTERRUPT.  A keypress
-* wakes it long before the transfer window opens, and the CPU is then
-* executing when HALT asserts.  Worse, the 60 Hz tick fires at line 0 -
-* the same instant HALT asserts - so every frame the CPU is woken into
-* the clock ISR at exactly the wrong moment.  Parking reduces exposure;
-* it does not remove it, and no arrangement of software can, because
-* interrupts are asynchronous and one of them coincides with the halt
-* by construction.
-*
-* Bit 6 is the answer being tried: park, read the status, park again if
-* it still says busy - so a spurious wake costs one lda instead of
-* leaving the CPU running.  If that holds up it should become the
-* default and this call becomes synchronous again.
-*
-* GetStat SS.BmClear remains, but only as a diagnostic: it reports the
-* destination the engine holds, and by the time anyone can call it the
-* transfer is long over.
-*
-* IT ALWAYS FILLS BmPixels (76,800) BYTES - see the note beside that equ
-* in wildbits_vtio.d for why that is neither the allocation nor what the
-* current video mode fetches.
-*
-* WHY THIS IS A DRIVER CALL AT ALL: $FEC0 is inside $FD00-$FFFF, which is
-* not in a Level 2 process's address space.  A program cannot reach the
-* DMA at any price, and clearing a bitmap by hand costs ~82 ms.
-*
-* THE BUSY CHECK IS ALSO THE CORE CHECK, and no start-up probe is needed.
-* On a core whose DMA halt is not wired to Drive_RDY the transfer machine
-* waits for ever in CPU_STOPPED_ST0 - which sits in front of every state
-* that raises Write_Strobe - so it writes NOTHING and the busy bit never
-* clears.  A caller whose fill never completes therefore learns the
-* engine is dead with nothing corrupted, and every later call fails
-* loudly with E$DevBsy instead of the first one lying.
-*
-* A BACKGROUND TERMINAL MAY CLEAR ITS BITMAP: the destination comes from
-* the mirror, not from the live registers.  SS.BmLine cannot, and that
-* difference is exactly why.
+* SetStat SS.BmClear ($E5) - fill a bitmap with one colour by DMA and
+*   wait for the fill to finish.
+*   R$Y low = bitmap # (0-2), R$X low = the fill value.
+*   R$X high bit 0 = fill 16 bits at a time (twice as fast).  An odd
+*   destination is done 8-bit, because 16-bit drops address bit 0.
+*   R$X high bits 6-4 = the wait mode: 0 starts the fill and returns (it
+*   runs in the next vertical blank), anything else waits until it is done.
+*   Other bits of R$X, R$Y and R$U are ignored.
+*   E$WUndef if the bitmap has no blocks, E$DevBsy if a fill is still
+*   running or the fill never ends.
 *******************************************************************
-SSBmClear           ldd       R$Y,x     ; a = arming line, B = bitmap # 0-2
-                    cmpb      #2
-                    lbhi      BmBad
-                    stb       >gr.b2
-* The arming line rides in gr.d2, which no part of this call uses, until
-* the parameter block exists to put it in.
-                    sta       >gr.d2
-                    ldd       R$X,x     ; a = flags, B = the fill value
-                    bita      #DmaWt.Rsvd ; bit 0 is the width; 6-4 the wait mode
-                    lbne      BmBad
-                    sta       >gr.d1    ; the width flag
-                    stb       >gr.b3
-* The first row and the row count, and the band they describe has to fit
-* inside the bitmap.
-                    ldd       R$U,x     ; a = first row, B = row count
-                    cmpa      #BmPixels/320-1
-                    lbhi      BmBad     ; a first row past the last one
-                    sta       >gr.b5
-                    tstb
-                    bne       bcrow@
-                    ldb       #BmPixels/320 ; 0 = to the end of the bitmap
-                    subb      >gr.b5
-                    bra       bcrow2@
-* first + count must not run off the end, and that sum reaches 494, so it
-* is checked in 16 bits rather than in B.
-bcrow@              pshs      b
-                    ldb       >gr.b5
-                    clra
-                    addb      ,s
-                    adca      #0
-                    cmpd      #BmPixels/320
-                    puls      b         ; puls leaves the flags alone
-                    lbhi      BmBad
-bcrow2@             stb       >gr.b4    ; the row count
-                    lda       DMA.Base+DMA_STATUS_REG
-                    lbmi      BmClrBsy  ; a fill is still outstanding
-                    lda       >gr.b2
-                    lbsr      BmGetAddr ; a = block, X = offset
-                    tsta
-                    lbeq      BmClrUnd  ; no blocks: nothing to fill
-* Build DmaFill's parameter block.  X stopped being the caller's register
-* image at BmGetAddr, which is why nothing below uses it.
-                    leas      -12,s
-                    ldb       >gr.b3
-                    stb       6,s       ; the fill value
-                    ldb       >gr.d1
-                    stb       7,s       ; the width flag
-                    ldb       >gr.d2
-                    stb       11,s      ; the arming line, 0 = free-running
-* THE DESTINATION FIRST, while A is still the block BmGetAddr returned.
-* The row arithmetic below uses MUL, and MUL DESTROYS A - putting it
-* first cost a hardware run: the block $E2 became the $3A that rows*64
-* left in A, so Blk2Addr produced $07 where it should have produced $1C
-* and the engine filled $075000 instead of $1C5000.  Low memory, not the
-* bitmap, which is why nothing appeared and the machine fell over.
-* block*$2000 + offset - the same arithmetic as BmRegAddr, and the same
-* argument that it cannot carry out of the high byte.
-                    clrb
-                    lbsr      Blk2Addr  ; d = address bits 23:8
-                    sta       ,s        ; destination bits 23:16
-                    tfr       b,a
-                    clrb                ; d = bits 15:0, low 13 clear
-                    leax      d,x       ; x = that plus the offset
-                    stx       1,s       ; destination bits 15:8 and 7:0
-* THE FIRST ROW'S OFFSET, built in 7,8,9 and added in 24 bits.  This is
-* the one place a carry out of the middle byte is real: the argument that
-* a bitmap offset cannot carry rests on the block part's low 13 bits
-* being zero, and firstrow*320 reaches $12AC0, which is far larger than
-* an offset ever is.
-                    lda       >gr.b5    ; the first row
-                    leax      8,s
-                    lbsr      Rows2Byt
-                    ldd       1,s
-                    addd      9,s
-                    std       1,s       ; std leaves the carry alone
-                    lda       ,s
-                    adca      8,s
-                    sta       ,s
-* NOW the count, because from here A is expendable.
-                    lda       >gr.b4    ; rows
-                    leax      3,s
-                    lbsr      Rows2Byt
-                    leax      ,s
-                    lbsr      DmaFill   ; armed; it runs in the next vblank
-* HAND BACK THE LINE IT ACTUALLY ARMED ON, not the one that was asked
-* for.  An interrupt during the spin costs several lines, so the two are
-* different numbers and only the second one is a measurement.  X stopped
-* being the caller's register image at BmGetAddr, which is why this goes
-* through gr.PDRGS - the same way SS.BmLine returns its drawn count.
-                    lda       11,s
-                    sta       >gr.PDRGS+R$A
-                    leas      12,s
-* THE EXPERIMENT, bit 1 of the flags, and it is OFF unless asked for.
-* A driver-side POLL of $FEC1 wedges the machine at once; sleeping and
-* polling afterwards is reliable.  What that cannot tell apart is
-* whether the harm is EXECUTING during the pending window or TOUCHING
-* THE DMA'S OWN REGISTERS during it, because the poll did both.
-*
-* This loop does the first and not the second.  "leay -1,y / bne" is 7
-* cycles - 4 instruction fetches from this module's code, 3 dead cycles
-* - so it hits fetch boundaries at the same rate the poll did, while
-* never going near $FEC0-$FECF.  It does NOT read the status afterwards:
-* the caller still sleeps and polls as before, so the only new thing
-* under test is the executing.
-*
-* Survives  -> the hazard is the register access, and a caller may work
-*              during the window as long as it stays away from the DMA.
-* Wedges    -> the hazard is executing at all, and only the woken-from-
-*              idle path is safe.
-* THE WAIT MODE IS A NUMBER NOW, not a mask - see DmaWt.* in wildbits.d
-* for why.  Every branch here is long: this block sits in front of all
-* seven wait routines, and inserting into this file has put short
-* branches out of range twice already.
-                    lda       >gr.d1
-                    lsra
-                    lsra
-                    lsra
-                    lsra
-                    anda      #DmaWt.Mask
-                    lbeq      bcnod@    ; 0: ARM AND RETURN, the default
-                    cmpa      #DmaWt.Cwai
-                    lbeq      bccwai@
-                    cmpa      #DmaWt.CwChk
-                    lbeq      bccwck@
-                    cmpa      #DmaWt.Sync
-                    lbeq      bcsync@
-                    cmpa      #DmaWt.Reg
-                    lbeq      bcdly@
-                    cmpa      #DmaWt.Io
-                    lbeq      bcdio@
-                    cmpa      #DmaWt.Ram
-                    lbeq      bcdram@
-                    lbra      bcpoll@   ; 7: poll the status register
-* THE DEFAULT, AND WHY THIS CALL IS SYNCHRONOUS: park the CPU until the
-* transfer has run.  CWAI puts it at $FFFF with rAVMA = 0 - NO VALID BUS
-* CYCLES - and waits for an interrupt.  The 60 Hz tick fires at line 0,
-* the same instant the window opens and HALT asserts, so the CPU is
-* already parked when the engine asks for the bus.  It takes HALT during
-* the clock ISR, the fill runs, and by the time this returns the pixels
-* are there.
-*
-* Seven variants were tried and the split is total: every one that left
-* the CPU issuing bus cycles wedged the machine unrecoverably, and every
-* one that did not - CWAI here, SYNC here, or the kernel's idle CWAI
-* reached by the caller sleeping - worked.  DMA_STATUS_TRF_IP in
-* wildbits.d has the table.
-*
-* Blocking here is safe because grfdrv processes one call at a time by
-* design (user, 2026-09-21): a second caller serialises behind this one
-* rather than re-entering it.
-bccwai@             cwai      #^IntMasks
-                    bra       bcnod@
-* BIT 6 - PARK, CHECK, PARK AGAIN UNTIL THE ENGINE SAYS IT IS DONE.
-*
-* A bare CWAI is woken by ANY interrupt, not only the tick, so a
-* keystroke can put the CPU back to executing long before the transfer
-* window even opens.  This costs one lda per wake instead: if the status
-* still reads busy, park again.  The CPU is running for a handful of
-* cycles per interrupt rather than continuously.
-*
-* IT DOES READ $FEC1 WHILE A TRANSFER IS PENDING, which is the access
-* that wedges the machine when done in a tight loop.  The bet is that
-* frequency is what matters - one read per interrupt against one every
-* seven cycles - and that is exactly what this measures.
-*
-* Counted, because a wedged engine never clears the bit.
-bccwck@             ldy       #DmaCwChk
-bccwc2@             cwai      #^IntMasks
-                    lda       DMA.Base+DMA_STATUS_REG
-                    bpl       bcnod@    ; done
-                    leay      -1,y
-                    bne       bccwc2@
-                    bra       bcnod@
-bcdly@              ldy       #DmaDly7
-bcdly2@             leay      -1,y
-                    bne       bcdly2@
-                    bra       bcnod@
-* BIT 2 - THE SAME LOOP WITH AN I/O READ THAT IS NOT THE DMA BLOCK.
-* Bit 1's loop touches no memory at all and is safe; a poll of $FEC1 is
-* not.  That leaves two possibilities and this separates them: is the
-* hazard reading THE DMA'S OWN REGISTERS, or reading ANY I/O during a
-* live transfer?  $FE20 is the interrupt-pending register - a real I/O
-* read, on the same bus, through the same decode, but nowhere near
-* $FEC0-$FECF.  Reading it has no side effect; clearing is write-1.
-*
-* Safe   -> the fault is specific to the DMA register block.
-* Wedges -> it is any I/O access during a transfer, which is a much
-*           broader finding and points at the bus rather than the DMA.
-bcdio@              ldy       #DmaDly12
-bcdio2@             lda       INT_PENDING_0
-                    leay      -1,y
-                    bne       bcdio2@
-                    bra       bcnod@
-* BIT 3 - THE SAME LOOP AGAIN, READING RAM INSTEAD OF I/O.
-* Bit 2's loop wedged the machine, which says the hazard is not the DMA's
-* own registers.  But its loop is 12 cycles against bit 1's 7, so it also
-* ran 70% longer, and DURATION is not ruled out.  This one is byte for
-* byte the same shape as bit 2 - "lda" 5 cycles, leay 4, bne 3 - and
-* differs in ONE thing: the address is RAM, not I/O.  X points at this
-* module's own code, which is read-only and always mapped.
-*
-* Safe   -> it is I/O SPACE, and the duration confound is dead.
-* Wedges -> it is any data access, or simply time in the window, and
-*           bit 1's loop was only safe because it was shorter.
-bcdram@             leax      <bcdram@,pcr
-                    ldy       #DmaDly12
-bcdrm2@             lda       ,x
-                    leay      -1,y
-                    bne       bcdrm2@
-                    bra       bcnod@
-* BIT 4 - SYNC, WHICH IS THE ONLY ONE OF THESE THAT IS NOT A LOOP.
-* Every counted loop above wedges the machine, and the one state that
-* never has is the CPU issuing NO VALID BUS CYCLES - which is what the
-* kernel's idle CWAI does.  CWAI cannot be used here: it ENABLES
-* interrupts, and grfdrv is not reentrant with the MMU flipped onto a
-* shared stack.  SYNC gives the same bus behaviour without that -
-* CPUSTATE_SYNC sets rAVMA = 0 with the address parked at $FFFF, and
-* with I set the core leaves SYNC and runs the NEXT INSTRUCTION rather
-* than vectoring.
-*
-* It should land exactly right: SYNC exits when an interrupt LINE
-* asserts, and the 60 Hz tick fires at line 0 - the same instant the
-* transfer window opens and HALT asserts.  So the CPU is parked with no
-* bus cycles right up to the moment it is asked for the bus, then takes
-* HALT at the next fetch.
-*
-* TWO HAZARDS.  SYNC exits at once if a line is ALREADY asserted, not on
-* an edge, so a tick latched but not yet serviced makes it a no-op -
-* hence DmaSyncs of them rather than one.  And SYNC has NO
-* TIMEOUT: if no interrupt ever arrives the CPU stays there for ever.
-* The tick makes that very unlikely; it is not impossible.  This is an
-* experiment, not something to ship.
-bcsync@             sync
-                    lbra      bcnod@
-* MODE 7 - POLL THE DMA'S OWN STATUS REGISTER UNTIL THE FILL IS DONE.
-* THIS IS THE SHIPPING MODE NOW (2026-09-22): Joust clears with it.  On
-* the core this was written against it wedged a K2 on the FIRST attempt.
-* The FPGA developer's fix waits for HALT to be acknowledged before taking
-* the bus, and grants it only at a safe point, so the CPU may execute
-* whatever it likes while a transfer is pending.  All ten dmafilltest
-* cases pass on the fixed core, this one included.
-*
-* It is the fastest correct wait.  The call returns within one poll of
-* the transfer ending, where F$Sleep plus a GetStat costs a second system
-* call and up to a tick more, and a CWAI only notices at the next
-* interrupt.  The CPU is halted for the transfer itself, so the
-* only CPU this burns is the wait for line 0, and nothing else could run
-* in that time anyway: grfdrv is synchronous by design.
-*
-* ON AN UNFIXED CORE THIS STILL WEDGES THE MACHINE, and there is no
-* register that says which core is running.
-*
-* It is bounded by DmaDly12, about 18 cycles a pass, so 47 ms at 8 MHz,
-* against a worst case of 15 ms to line 0 plus 0.4 ms of transfer.  A bit
-* that never clears returns E$DevBsy rather than a false success.
-bcpoll@             ldy       #DmaDly12
-bcpol2@             lda       DMA.Base+DMA_STATUS_REG
-                    lbpl      bcnod@    ; done - it cleared
-                    leay      -1,y
-                    bne       bcpol2@
-                    lbra      BmClrBsy  ; never cleared: the engine is dead
-bcnod@              lbra      StatOK
-BmClrBsy            comb
+* Y points one below the destination registers, as BmRegAddr wants, and
+* every other DMA register is reached from it.
+BcY                 equ       DMA_DEST_ADDR_H-1
+SSBmClear           ldb       #E$IllArg
+                    lda       R$Y+1,x   ; bitmap # 0-2
+                    cmpa      #2
+                    bhi       bcerr@
+                    ldy       #DMA.Base+BcY
                     ldb       #E$DevBsy
-                    jmp       >GrfMod+SysRet
-BmClrUnd            comb
-                    ldb       #E$WUndef
-                    jmp       >GrfMod+SysRet
-
-*******************************************************************
-* Rows2Byt - rows of a 320-byte bitmap as a 24-bit byte count.
-*   Entry: A = rows (0-240), X -> three bytes.
-*   Exit:  ,X 1,X 2,X = rows*320, bits 23:16, 15:8, 7:0.  X and A kept.
-*
-* rows*320 = rows*256 + rows*64, and the product reaches 76,800, so it
-* does not fit in 16 bits and has to be built a byte at a time.  Both the
-* first row's offset and the byte count are this same sum, which is why
-* it is a subroutine now rather than written out twice.
-*******************************************************************
-Rows2Byt            pshs      a
-                    ldb       #64
-                    mul                 ; d = rows*64
-                    std       1,x
-                    clr       ,x
-                    ldb       ,s        ; + rows*256: add rows to the M byte
-                    addb      1,x
-                    stb       1,x
-                    bcc       r2b@
-                    inc       ,x
-r2b@                puls      a,pc
-
-*******************************************************************
-* DmaFill - arm a 1D fill on the DMA engine and return.  Factored out of
-*   SS.BmClear so that the 2D blit this engine can also do grows from the
-*   same place: a blit adds a source, two strides and the 2D control bit,
-*   and changes nothing here.
-*   Entry: X -> an 8-byte parameter block
-*            0,1,2  destination address, bits 23:16, 15:8, 7:0
-*            3,4,5  byte count,          bits 23:16, 15:8, 7:0
-*            6      the fill value
-*            7      flags: bit 0 = 16-bit transfer
-*   Exit:  armed.  B = 0.  A, B and X clobbered.
-*
-* THIS IS THE USER'S OWN 2025 BARE-METAL TEST SEQUENCE, INSTRUCTION FOR
-* INSTRUCTION, on this tree's register map.
-* /home/magnus/projects/f256/jfed/dma/dmakeytest.asm DMA_Fill_Test_1D
-* fills $012C00 bytes - 76,800, exactly a bitmap - at a destination it
-* sets with no regard whatever for where the raster is, and it worked.
-* Whatever is wrong with SS.BmClear, that is the reference behaviour, and
-* the driver is now the same shape as it.  Three things changed to get
-* here and all three were mine:
-*
-*   1. 8-BIT ONLY.  The reference never sets bit 6; its own defs file
-*      calls that bit DMA_CTRL_NotUsed2.  This driver used to set it
-*      whenever the destination was even, on the strength of the RTL
-*      naming it Double_Speed_DMA - a SEPARATE path through the engine,
-*      with its own end comparison ({ptr[23:1],0} < {Stop[23:1],0}) and
-*      its own byte-lane handling, that NOTHING HAS EVER RUN on this
-*      hardware.  8-bit costs 768 us against 384, which is still 24 of
-*      the 43 lines in a window and still about 100x better than the CPU
-*      loop, so the speed was never worth the risk.
-*   2. THE CONTROL REGISTER IS CLEARED FIRST.  The reference disables the
-*      DMA after every transfer; doing it before the next one is the same
-*      thing for a driver that never sees the end, and it means the start
-*      edge is always made from a known-idle register rather than from
-*      whatever the last call left behind.
-*   3. NO RASTER GUARD.  It was built against a hazard read out of the
-*      RTL, and the reference is direct evidence that the hazard does not
-*      bite: a full-size fill armed at arbitrary moments, repeatedly,
-*      with no trouble.  The reasoning is kept in
-*      docs/bmline-bmclear-plan.md section 2 in case it is needed again.
-*
-* THE START BIT IS EDGE-TRIGGERED (Fire_Transfer[1:0] == 2'b01), so the
-* control register is written twice: once with the mode and the start bit
-* CLEAR, then once with it set.
-*
-* The count is NOT three consecutive registers.  Count1D is
-* {Y_Size[7:0], X_Size}, so its three bytes live at $FECF, $FECC and
-* $FECD - which is what the DMA_SIZE_1D_* aliases in wildbits.d say.
-* NOTE that the reference's map is NOT this one - it puts the destination
-* at $FEC8/9/A and the size at $FECC/D/E - and this one is right for
-* rc16: it is what TinyVKY_DMA_Reg_Block.v assembles the address from,
-* and "dma dst $1C5000" read back correctly on K2 hardware.  So the map
-* changed between the core the reference ran on and this one, and only
-* the SEQUENCE is being copied from it, not the addresses.
-*******************************************************************
-DmaFill             clr       DMA.Base+DMA_CTRL_REG ; start from a known-idle register
+                    tst       DMA_STATUS_REG-BcY,y
+                    bmi       bcerr@    ; the last fill is still running
+                    clr       DMA_CTRL_REG-BcY,y ; start from idle
+                    ldd       #BmPixels&$FFFF
+                    std       DMA_SIZE_1D_M-BcY,y
+                    lda       #BmPixels/65536
+                    sta       DMA_SIZE_1D_H-BcY,y
+                    ldd       R$X,x     ; a = flags, b = the fill value
+                    stb       DMA_FILL_BYTE-BcY,y
+                    stb       DMA_FILL_16_H-BcY,y
+                    stb       DMA_FILL_16_L-BcY,y
                     ldb       #DMA_CTRL_Enable+DMA_CTRL_Fill
-                    lda       7,x       ; the width flag
-                    bita      #1
-                    beq       dfmode@   ; 8-bit, the reference's own mode
-* 16-bit masks address bit 0, so an odd destination would take the byte
-* BEFORE the bitmap with it - and SS.BmDef allows any offset, so that is
-* reachable.  An odd destination is quietly done 8-bit rather than
-* refused: the caller asked for speed, not for a different result.
-                    lda       2,x
-                    bita      #1
-                    bne       dfmode@
+                    lsra                ; bit 0 = 16-bit
+                    bcc       bc8@
                     orb       #DMA_CTRL_16Bit
-dfmode@             stb       DMA.Base+DMA_CTRL_REG ; the mode, start bit clear
-                    bitb      #DMA_CTRL_16Bit
-                    beq       df8@
-                    lda       6,x       ; 16-bit: the value in BOTH halves
-                    sta       DMA.Base+DMA_FILL_16_H
-                    sta       DMA.Base+DMA_FILL_16_L
-                    bra       dfadr@
-df8@                lda       6,x
-                    sta       DMA.Base+DMA_DATA_2_WRITE
-dfadr@              lda       ,x
-                    sta       DMA.Base+DMA_DEST_ADDR_H
-                    lda       1,x
-                    sta       DMA.Base+DMA_DEST_ADDR_M
-                    lda       2,x
-                    sta       DMA.Base+DMA_DEST_ADDR_L
-                    lda       3,x
-                    sta       DMA.Base+DMA_SIZE_1D_H
-                    lda       4,x
-                    sta       DMA.Base+DMA_SIZE_1D_M
-                    lda       5,x
-                    sta       DMA.Base+DMA_SIZE_1D_L
-* THE ARMING LINE.  11,x is 0 for free-running - every caller but
-* dmafilltest - or a raster line to wait for.  DMA_ArmWrap in wildbits.d
-* carries the argument for both the two phases and the ceiling; the short
-* version is that this is safe HERE and only here, because the start bit
-* below has not been written yet and so nothing can halt the CPU while it
-* turns.
-                    lda       11,x
-                    beq       dfgo@
-                    pshs      b         ; the control byte, start bit still clear
-                    clra
-                    ldb       11,x
-                    pshs      d         ; ,s = the requested line, 16-bit
-                    ldy       #DMA_ArmWrap
-dfbef@              lbsr      DmaLine
-                    cmpd      ,s
-                    blo       dfat@     ; before the target: now wait for it
-                    leay      -1,y
-                    bne       dfbef@
-                    bra       dfarm@
-dfat@               ldy       #DMA_ArmWrap
-dfat2@              lbsr      DmaLine
-                    cmpd      ,s
-                    bhs       dfarm@
-                    leay      -1,y
-                    bne       dfat2@
-dfarm@              leas      2,s       ; drop the requested line
-                    puls      b         ; the control byte again
-* READ THE LINE AS LATE AS IT CAN BE READ - the next thing written is the
-* start bit - and leave it in 11,x for the caller.  A line past 255 comes
-* back as $FF: the scale this is reported on is one byte, and every line
-* the window question is about is far below 255.
-dfgo@               pshs      b         ; the control byte
-                    lbsr      DmaLine
+bc8@                stb       >gr.b3    ; the control byte
+                    lda       R$Y+1,x
+                    lbsr      BmGetAddr ; a = block, x = offset
+                    ldb       #E$WUndef
                     tsta
-                    beq       dfrec@
-                    ldb       #$FF
-dfrec@              stb       11,x
-                    puls      b
-                    orb       #DMA_CTRL_Start_Trf
-                    stb       DMA.Base+DMA_CTRL_REG
-                    clrb                ; and CLRB clears the carry
-                    rts
-
-*******************************************************************
-* DmaLine - the raster line in D, 0 to VTOTAL (524 at 60 Hz, 448 at 70).
-*   X and Y kept.
-*
-* $FFDA is HLineCount[11:8] and $FFDB is [7:0].  The middle two of these
-* four read-back registers were documented the wrong way round in
-* wildbits.d until 2026-09-21; nothing had used them, so the swap was
-* dormant.  TinyVickyControl_Registers.v:151-154 is the whole map.
-*
-* It is the WHOLE FRAME's line, counting from 0 at the top of vertical
-* blanking - not the visible line - which is the number DMA_ArmLine and
-* the transfer window are both measured in.
-*******************************************************************
-DmaLine             lda       TXT.Base+VKY_LINE_Y_POS_HI
-                    anda      #$0F
-                    ldb       TXT.Base+VKY_LINE_Y_POS_LO
-                    rts
+                    beq       bcerr@    ; no blocks: nothing to fill
+                    lbsr      BmRegAddr ; the destination; x = its bits 15:0
+                    tfr       x,d
+                    lsrb                ; an odd destination is done 8-bit
+                    ldb       >gr.b3
+                    bcc       bcev@
+                    andb      #^DMA_CTRL_16Bit
+bcev@               stb       DMA_CTRL_REG-BcY,y
+                    orb       #DMA_CTRL_Start_Trf ; the start bit is edge-triggered
+                    stb       DMA_CTRL_REG-BcY,y
+                    lda       >gr.PDRGS+R$X
+                    bita      #DmaWt.Mask<<DmaWt.Shift
+                    beq       bcok@     ; mode 0: started, don't wait
+                    ldx       #DmaDly12 ; about 40 ms
+bcwait@             lda       DMA_STATUS_REG-BcY,y
+                    bpl       bcok@     ; done
+                    leax      -1,x
+                    bne       bcwait@
+                    ldb       #E$DevBsy ; never finished: the engine is dead
+bcerr@              coma
+                    jmp       >GrfMod+SysRet
+bcok@               lbra      StatOK
 
 *******************************************************************
 * SetStat SS.BmLine ($E7) - draw a BATCH of lines into a bitmap with the
@@ -3145,24 +2617,17 @@ DispRegs            fcb       Mstr_Ctrl_Text_Mode_En,$00
 *      body.  A later one inherits from the live terminal (InhRuns), then
 *      PushCore puts the live font, sprite bank 0 and CLUTs in its buffer
 *      (the TermSave* switches) and the buffer's text is blanked in V.FBCol.
-* Log for the MAME dump: $12F5 = V.TermLive, $12F6 = gr.TermCnt,
-*   $12F7 = 'K' or 'E', $12F8 = error, $12EC = a later terminal's buffer.
 * Exit: B = 0, or carry + E$DevBsy / F$AlHRAM's error.
 *******************************************************************
+* The mouse and sprite rows are reached from the terminal entry, which
+* needs all three tables to have the same row size (the other two are
+* checked in wildbits_vtio.d).
+                    ifne      gr.TermSz-8
+                    error     gr.TermTbl rows are not 8 bytes
+                    endc
 GFTermNew           lda       >gr.b1
                     cmpa      #G.TermMax
                     lbhs      TNBusy
-* A new terminal's mouse row starts at the defaults: an id is reused after
-* GF.TermGone, and its old SS.MsCfg owner may not have exited yet.
-                    ldb       #8
-                    mul                 ; d = id * 8
-                    ldy       #gr.MsTbl
-                    leay      d,y
-                    ldb       #8
-tnms@               clr       ,y+
-                    decb
-                    bne       tnms@
-                    lda       >gr.b1
                     ldb       #gr.TermSz
                     mul
                     ldx       #gr.TermTbl
@@ -3170,6 +2635,13 @@ tnms@               clr       ,y+
                     lda       T.Flags,x
                     bita      #T.Init
                     lbne      TNBusy
+* A new terminal's mouse row starts at the defaults: an id is reused after
+* GF.TermGone, and its old SS.MsCfg owner may not have exited yet.
+                    leay      gr.MsTbl-gr.TermTbl,x
+                    ldb       #8
+tnms@               clr       ,y+
+                    decb
+                    bne       tnms@
                     pshs      x
                     ldd       #2
                     os9       F$AlHRAM  ; d = first block of the 16K buffer
@@ -3204,12 +2676,7 @@ tnms@               clr       ,y+
                     puls      x
 * It has registered no sprite table.  A row is never inherited: it names
 * another process's memory.
-                    lda       >gr.b1
-                    ldb       #SB.Size
-                    mul
-                    ldy       #gr.SprTbl
-                    leay      d,y
-                    clr       SB.Flags,y
+                    clr       gr.SprTbl-gr.TermTbl+SB.Flags,x
 * Defaults.  80x60 is also what GF.InitDisp's DispRegs program.
                     clr       V.WriteState,u ; escape collector idle
                     ldb       #$10
@@ -3258,7 +2725,6 @@ tnclr@              clr       ,y+
                     lda       #T.Init+T.Live
                     sta       T.Flags,x
                     inc       >gr.TermCnt
-                    lbsr      TNLog
                     lbra      GFInitDisp
 * A later terminal matches the live one.  Its statics go in slot 1 (the
 * $A0xx alias less $8000) beside the new ones in slot 5; one block in both
@@ -3309,9 +2775,6 @@ inhdone@            puls      cc
 * PushCore remaps slots 1/2 and exits U = gr.U5.  Its text and colour
 * copies into the new buffer are blanked straight after.
 TNPush              lbsr      PushCore
-                    ldx       ,s
-                    ldb       T.Block,x
-                    stb       $12EC
                     lda       #C$SPAC   ; fill glyph
                     ldb       V.FBCol,u ; fill colour, as inherited
                     lbsr      BlankCore
@@ -3319,21 +2782,10 @@ TNPush              lbsr      PushCore
                     lda       #T.Init
                     sta       T.Flags,x ; open: switchable from here on
                     inc       >gr.TermCnt
-                    bsr       TNLog
                     clrb
                     jmp       >GrfMod+SysRet
-TNLog               lda       V.TermLive,u
-                    sta       $12F5
-                    lda       >gr.TermCnt
-                    sta       $12F6
-                    lda       #'K
-                    sta       $12F7
-                    rts
 TNBusy              ldb       #E$DevBsy
-TNErr               stb       $12F8
-                    lda       #'E
-                    sta       $12F7
-                    coma                ; carry: the error in B
+TNErr               coma                ; carry: the error in B
                     jmp       >GrfMod+SysRet
 * Runs inherited from the live terminal's statics: offset, length.
 InhRuns             fcb       V.WWidth,V.MouseVect-V.WWidth size, V.ScreenSize, colours, keydrv/mouse ptrs
@@ -3792,9 +3244,7 @@ SSTermSel           ldd       R$X,x
                     sta       >gr.SwitchReq
 ok@                 clrb
                     jmp       >GrfMod+SysRet
-bad@                comb
-                    ldb       #E$IllArg
-                    jmp       >GrfMod+SysRet
+bad@                lbra      BmBad
 
 * GetStat SS.MsCfg - R$X = this terminal's mouse configuration (MC.* bits),
 *   high byte the mouse speed (1-8, 0 = no mouse).
@@ -3830,9 +3280,7 @@ def@                clr       MT.Cfg,y
                     clr       MT.CfgID,y
 ok@                 clrb
                     jmp       >GrfMod+SysRet
-bad@                comb
-                    ldb       #E$IllArg
-                    jmp       >GrfMod+SysRet
+bad@                lbra      BmBad
 * High byte 1-MS.SpdMax: the speed, for the whole machine and kept until it
 * is set again; the low byte is ignored, so setting the speed does not touch
 * this terminal's setting or its owner.
@@ -4066,9 +3514,7 @@ SRDereg             lbsr      SprRow    ; y = this terminal's row
                     clrb
                     jmp       >GrfMod+SysRet
 SRBad1              leas      1,s
-SRBad               comb
-                    ldb       #E$IllArg
-                    jmp       >GrfMod+SysRet
+SRBad               lbra      BmBad
 
 *******************************************************************
 * SetStat SS.SprPush - put part of the registered table on screen.
@@ -4130,9 +3576,7 @@ SSSprPush           lbsr      SprRow    ; y = this terminal's row
                     sta       >gr.SprDirty
 SPOK                clrb
                     jmp       >GrfMod+SysRet
-SPBad               comb
-                    ldb       #E$IllArg
-                    jmp       >GrfMod+SysRet
+SPBad               lbra      BmBad
 SPNone              comb
                     ldb       #E$NotRdy
                     jmp       >GrfMod+SysRet
@@ -4280,32 +3724,14 @@ SSTsSet             ldb       R$Y+1,x   ; tile set #
                     leay      b,y       ; y -> V.TSn
                     lda       R$Y,x     ; cfg
                     sta       ,y
-                    ldb       R$X+1,x   ; b = block
+                    lda       R$X+1,x   ; a = block
                     bne       tsad@
                     clr       1,y       ; block 0 clears the set
                     clr       2,y
                     clr       3,y
                     bra       tslv@
-* address = block * $2000 + offset, so ADDR hi = block >> 3, ADDR mid =
-* (block & 7) << 5 with the offset's high byte (<= $1F) in the low bits,
-* and ADDR lo is the offset's low byte unchanged.
-tsad@               tfr       b,a
-                    lsra
-                    lsra
-                    lsra                ; a = block >> 3
-                    sta       1,y       ; addr hi
-                    andb      #7
-                    lslb
-                    lslb
-                    lslb
-                    lslb
-                    lslb                ; b = (block & 7) << 5
-                    lda       R$U,x     ; the offset's high byte
-                    pshs      a
-                    orb       ,s+
-                    stb       2,y       ; addr mid
-                    lda       R$U+1,x
-                    sta       3,y       ; addr lo
+tsad@               ldx       R$U,x     ; x = the offset
+                    lbsr      BmRegAddr ; addr hi, mid, lo at 1,y 2,y 3,y
 tslv@               ldu       >gr.U5
                     tst       V.TermLive,u
                     beq       done@
@@ -4322,9 +3748,7 @@ done@               leas      1,s
                     clrb
                     jmp       >GrfMod+SysRet
 TsOff               leas      1,s
-TsBad               comb
-                    ldb       #E$IllArg
-                    jmp       >GrfMod+SysRet
+TsBad               lbra      BmBad
 
 *******************************************************************
 * SetStat SS.TmSet - define tile map R$Y (0-2) from the caller's 12-byte
@@ -4365,20 +3789,11 @@ loop@               lda       ,u+
                     ldd       -10,y     ; the offset
                     cmpd      #$1FFF
                     bhi       TmOff
-                    ldb       -11,y     ; b = block
+                    lda       -11,y     ; a = block
                     beq       tmz@
-                    tfr       b,a
-                    lsra
-                    lsra
-                    lsra                ; a = block >> 3
-                    andb      #7
-                    lslb
-                    lslb
-                    lslb
-                    lslb
-                    lslb                ; b = (block & 7) << 5
-                    orb       -10,y     ; in the offset's high byte
-                    std       -11,y     ; addr hi and ADDR mid
+                    ldx       -10,y     ; x = the offset
+                    leay      -12,y     ; y -> the record: addr at 1,y 2,y 3,y
+                    lbsr      BmRegAddr
                     bra       tmlv@
 * Block 0 is address 0.  A record of twelve zeroes is how a program turns
 * a map off, so this must not be an error.
@@ -4403,9 +3818,7 @@ done@               leas      1,s
                     clrb
                     jmp       >GrfMod+SysRet
 TmOff               leas      1,s
-TmBad               comb
-                    ldb       #E$IllArg
-                    jmp       >GrfMod+SysRet
+TmBad               lbra      BmBad
 
 *******************************************************************
 * SetStat SS.TmScrl - scroll tile map R$Y (0-2).
@@ -4511,15 +3924,7 @@ SSClutWrite         lda       R$Y,x     ; clut #
                     puls      u
                     tst       ,s        ; live?
                     beq       ClutDone  ; no - PullBuf programs it on the switch
-ClutLive            pshs      cc
-                    orcc      #IntMasks
-                    lda       #EDIT_LUT_1+ACT_LUT_1
-                    sta       MMU_MEM_CTRL
-                    clra
-                    ldb       #FONT_BLK
-                    stb       MMU_SLOT_3 ; font_BLK at $6000
-                    std       >gr.DATImg+6
-                    puls      cc
+ClutLive            bsr       FontS3    ; font_BLK at $6000
                     ldd       2,s
                     addd      #$6000+GRPH_LUT0_OFF
                     tfr       d,y
@@ -4529,9 +3934,17 @@ ClutDone            leas      6,s
                     clrb
                     jmp       >GrfMod+SysRet
 ClutOff             leas      6,s
-ClutBad             comb
-                    ldb       #E$IllArg
-                    jmp       >GrfMod+SysRet
+ClutBad             lbra      BmBad
+* FontS3 - map FONT_BLK into slot 3 ($6000).  D clobbered.
+FontS3              pshs      cc
+                    orcc      #IntMasks
+                    lda       #EDIT_LUT_1+ACT_LUT_1
+                    sta       MMU_MEM_CTRL
+                    clra
+                    ldb       #FONT_BLK
+                    stb       MMU_SLOT_3
+                    std       >gr.DATImg+6
+                    puls      cc,pc
 
 *******************************************************************
 * SetStat SS.MsPtr - this terminal's mouse pointer image.
@@ -4573,9 +3986,7 @@ live@               tst       ,s+       ; live?
 done@               clrb
                     jmp       >GrfMod+SysRet
 bad@                leas      1,s
-ill@                comb
-                    ldb       #E$IllArg
-                    jmp       >GrfMod+SysRet
+ill@                lbra      BmBad
 
 *******************************************************************
 * GetStat SS.BmBlk - bitmap R$Y (0-2): R$X = first block (0 = not
@@ -4607,12 +4018,7 @@ ill@                comb
 * the per-line stride is a hard-wired 320 - so the mode costs no extra
 * memory and is a display attribute, not an allocation parameter.
 *******************************************************************
-GSBmBlk             ldd       R$Y,x     ; bitmap #
-                    cmpd      #2
-                    lbhi      BmBad
-                    lslb                ; two mirror bytes per bitmap
-                    leay      V.BM0Cl_En,u
-                    leay      b,y       ; y -> V.BMxCl_En, V.BMxBlk at 1,y
+GSBmBlk             lbsr      BmArg     ; y -> V.BMxCl_En, V.BMxBlk at 1,y
                     lda       ,y
                     sta       R$A,x
                     clra
@@ -4621,27 +4027,12 @@ GSBmBlk             ldd       R$Y,x     ; bitmap #
                     lbra      StatOK
 
 * GetStat SS.BmClear - R$X = 0 idle, 1 a fill is still outstanding.
-*   The companion to the SetStat, which is asynchronous: a program that
-*   means to write pixels into the bitmap itself must wait for this to
-*   read 0 or have them erased.  It is also the core check - see the
-*   SetStat's header for why a fill that never finishes is the safe
-*   failure and not a corrupting one.
 GSBmClear           clra
                     ldb       DMA.Base+DMA_STATUS_REG
-                    andb      #$80
-                    beq       GSBmClrX
-                    ldb       #1
-GSBmClrX            std       R$X,x
-* And hand back the destination the ENGINE is holding, not the driver's
-* idea of it, read through the permuted read map (see DMA_DEST_RD_* in
-* wildbits.d).  R$Y = the high byte, R$U = mid:low.  Diagnostic: it is
-* the only way to see what actually reached the registers.
-                    clra
-                    ldb       DMA.Base+DMA_DEST_RD_H
-                    std       R$Y,x
-                    lda       DMA.Base+DMA_DEST_RD_M
-                    ldb       DMA.Base+DMA_DEST_RD_L
-                    std       R$U,x
+                    rolb                ; the busy bit into the carry
+                    rolb                ; and into bit 0
+                    andb      #1
+                    std       R$X,x
                     lbra      StatOK
 
 * GetStat SS.BmLine - R$X = the pixels still queued in the line engine's
@@ -4680,25 +4071,6 @@ SysRet
 
 * Add your F256-specific helper routines here
 
-;;; y=DAT Image Address
-;;; x=logical address in process
-;;; find the block where x is and map it into Slot 1
-GMapAddr2Blk        pshs      cc,d,x    ; x=address in process;y=Process DAT
-                    tfr       x,d
-                    lsra
-                    lsra
-                    lsra
-                    lsra
-                    anda      #%0001110
-                    inca
-                    lda       a,y
-                    orcc      #IntMasks ; irq return clears EDIT_LUT: select and write masked
-                    ldb       #EDIT_LUT_1+ACT_LUT_1
-                    stb       MMU_MEM_CTRL
-                    sta       MMU_SLOT_1
-                    clr       gr.DATImg+2
-                    sta       gr.DATImg+3
-                    puls      cc,d,x,pc
 
 
 *******************************************************************
