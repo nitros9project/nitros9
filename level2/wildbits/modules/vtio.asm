@@ -224,7 +224,6 @@ swx@                rts
 * First INIZ (/term): hardware + InitTerm (IT.WND=0). Old Write still owns TEXT_RAM_BLK.
 * Later named INIZ (/vtN): skip hardware, InitTerm only.
 * Factory INIZ (/vt, IT.WND=$FF): skip hardware and InitTerm; SS.Open binds.
-* GF.TermNew's log (read by the MAME dump): $12F5=active $12F6=cnt $12F7=K/E $12F8=err
 Init
                     pshs      y
                     lda       >gr.FirstInitDone
