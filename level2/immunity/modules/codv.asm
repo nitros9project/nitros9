@@ -91,6 +91,14 @@ start               lbra      Init
                     bne       Spc1
                     tst       >WGlobal+G.CrDvFl ; are we the displayed device?
                     beq       NoOp
+* VTIO's interrupt routine can ask for this while Init is still setting up
+* the CoCoDV (CLEAR let go with only one screen), and SetVid would change
+* $FF22 in the middle of a transfer. The "co-module found" flag is set at
+* the end of Init, and DVSetup ends with SetVid itself.
+                    ldx       <D.CCMem
+                    lda       <G.BCFFlg,x
+                    bita      #$02      ; still setting up the CoCoDV?
+                    beq       NoOp      ; yes, leave $FF22 alone
                     lbra      SetVid
 Spc1                deca
                     bne       NoOp
