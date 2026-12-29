@@ -44,6 +44,11 @@ PADUP = bash -o igncr ../smartpad256 bootfile
 #     the Windows Store alias stub) - installed 2026-08-29, spare
 #     copy: wildbits-buildkit\pyshim-python3. runb is integrity-pinned
 #     by RUNB_SHA256 in wildbits.mak.
+#
+# Windows may resolve python3 to the Store alias. Honor an explicit PYTHON
+# for both the utilpak size check and the recursive BASIC09 build.
+PYTHON ?= python
+export PYTHON
 
 # 1) DriveWire in the boot: dwio_serial + pipes + rbdw/x0-x3.
 #    sc16550/t0 deliberately NOT included: OS9Boot had to stay under

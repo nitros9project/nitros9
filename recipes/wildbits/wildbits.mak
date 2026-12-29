@@ -3,6 +3,7 @@ RECIPE ?= wildbits
 MODDIR = .mods
 include ../../rules.mak
 -include recipe.mak
+PYTHON ?= python3
 
 vpath %.asm $(LANGUAGES)/basic09
 
@@ -423,7 +424,7 @@ endif
 ifeq ($(LEVEL),2)
 $(MODDIR)/utilpak1: $(addprefix $(MODDIR)/,$(UTILPAK1_MODS)) $(NITROS9DIR)/scripts/check-utilpak-size.py | $(MODDIR)
 	$(MERGE) $(addprefix $(MODDIR)/,$(UTILPAK1_MODS)) >$@.tmp
-	python3 $(NITROS9DIR)/scripts/check-utilpak-size.py $@.tmp
+	$(PYTHON) $(NITROS9DIR)/scripts/check-utilpak-size.py $@.tmp
 	$(MOVE) $@.tmp $@
 endif
 
