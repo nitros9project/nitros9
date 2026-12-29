@@ -41,7 +41,9 @@ DRVTYP              set       $20
 BLOCK               set       $78       FEU drive starting block number
 TRACKS              set       40
 DNum                set       0
+                    IFEQ      Level-1   Only Level 2 rbmem can program Flash
 modes               set       DIR.+SHARE.+PREAD.+PEXEC.+READ.+EXEC.
+                    ENDC
 
                     ENDC
                     ENDC
