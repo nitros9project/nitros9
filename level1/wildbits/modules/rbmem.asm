@@ -34,8 +34,8 @@
 
                     use       defsfile
 
-* If 1, during Init the Flash ID is shown on the Wildbits text screen in the upper right corner.
-fDEBUG              equ       0
+* If 1, during Init the Flash ID is shown on the Wildbits text screen in the bottom right corner (80x30).
+fDEBUG              equ       1
 MAXDRIVES           equ       4
 MMU_SLOT            equ       2
 MMU_WINDOW          equ       $2000*MMU_SLOT
@@ -116,7 +116,7 @@ t@
 
                 ifgt Level-1
                     lbsr      ReadFlashID         If compatible Flash ID is seen, isFlash is set to 1 or 128
-                    lbsr      ShowFlashID         Print the 4-character Flash ID in the upper/right of the screen
+                    lbsr      ShowFlashID         Print the 4-character Flash ID in the bottom right of the 80x30 screen
                     lbsr      AskForCache         OS-9 Level II - only call to request a free 8K block of RAM
                     stb       CacheBlock,u        Save the block #
                 else
@@ -233,7 +233,7 @@ Write               lda       >MMU_WORKSLOT       Get the contents of working sl
                 ifgt Level-1
                     pshs      y,x,d
                     lbsr      ReadFlashID         If compatible Flash ID is seen, isFlash is set to 1 or 128
-                    lbsr      ShowFlashID         Print the 4-character Flash ID in the upper/right of the screen
+                    lbsr      ShowFlashID         Print the 4-character Flash ID in the bottom right of the 80x30 screen
                     puls      x,y,d
                 endc
                     lbsr      CalcMMUBlock        Calculate the MMU Block & the offset for the sector
@@ -414,11 +414,11 @@ ShowFlashID         lda       #fDEBUG
                     lsra
                     lsra
                     bsr       Bin2AscHex
-                    sta       >MMU_WINDOW+(15*80)+76
+                    sta       >MMU_WINDOW+(29*80)+76
                     tfr       x,d
                     anda      #$0f
                     bsr       Bin2AscHex
-                    sta       >MMU_WINDOW+(15*80)+77
+                    sta       >MMU_WINDOW+(29*80)+77
                     tfr       x,d
                     tfr       b,a
                     lsra                          Do cheap binary to 4-digit HEX ASCII string
@@ -426,12 +426,12 @@ ShowFlashID         lda       #fDEBUG
                     lsra
                     lsra
                     bsr       Bin2AscHex
-                    sta       >MMU_WINDOW+(15*80)+78
+                    sta       >MMU_WINDOW+(29*80)+78
                     tfr       x,d
                     tfr       b,a
                     anda      #$0f
                     bsr       Bin2AscHex
-                    sta       >MMU_WINDOW+(15*80)+79
+                    sta       >MMU_WINDOW+(29*80)+79
                     puls      b
                     stb       >MMU_WORKSLOT
                     puls      cc                  Does this restore CPU interrupt masks?
