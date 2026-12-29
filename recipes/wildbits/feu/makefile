@@ -5,7 +5,7 @@ vpath %.asm $(NITROS9DIR)/level1/$(PORT)/feu
 vpath %.as $(NITROS9DIR)/level1/$(PORT)/feu
 include ../../rules.mak
 
-ifeq ($(PLATFORM), jr2)
+ifneq ($(filter jr jr2,$(PLATFORM)),)
   KEYSUB = keydrv_ps2
 else
   KEYSUB = keydrv_k2
