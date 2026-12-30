@@ -14,6 +14,12 @@ endif
 
 DSKIMAGE = feu_wildbits$(PLATFORM).dsk
 
+ifeq ($(PLATFORM),jr)
+  AFLAGS += -Djr
+  # Use single-sector segments on the 160-sector Jr flash disk.
+  F0_ALLOC = -sa1
+endif
+
 AFLAGS += -I.
 AFLAGS += -I$(L1MD)/kernel -I$(L1PMD)
 LFLAGS += -L $(LIBDIR) -lwildbitsl$(LEVEL) -lnet -lalib
@@ -134,7 +140,7 @@ booter.zip: booter
 FEU_FILES = $(foreach file,$(NITROS9DIR)/level1/$(PORT)/feu/feu/*,$(file))
 
 f0.dsk: startup $(addprefix $(MODDIR)/,$(F0_CMDS))
-	$(OS9FORMAT) -q -t10 -st16 $@ -n"FEU"
+	$(OS9FORMAT) -q $(F0_ALLOC) -t10 -st16 $@ -n"FEU"
 	$(MAKDIR) $@,CMDS
 	$(OS9COPY) $(addprefix $(MODDIR)/,$(F0_CMDS)) $@,CMDS
 	$(OS9ATTR_EXEC) $(foreach file,$(F0_CMDS),$@,CMDS/$(file))
