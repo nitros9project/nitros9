@@ -2012,7 +2012,11 @@ machsep             fcc " - "
 machnames           fcb MID_K2
                     fcc "K2"
                     fcb 0,MID_JR2
+                    ifdef jr                Jr socket core also reports MID_JR2
+                    fcc "F256Jr"
+                    else
                     fcc "Jr2"
+                    endc
                     fcb 0,MID_K
                     fcc "F256K"
                     fcb 0,MID_JR
