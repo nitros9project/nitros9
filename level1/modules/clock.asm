@@ -96,7 +96,8 @@ FSTime              equ       *
                     beq       around@             branch if it doesn't exist
                     clra                          clear carry
                     jmp       $06,x               and call SetTime entry point
-around@             rts
+around@             clrb
+                    rts
 
 *--------------------------------------------------
 *
