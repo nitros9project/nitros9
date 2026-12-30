@@ -191,6 +191,9 @@ Read                lda       >MMU_WORKSLOT       Save the MMU block number
                 endc
                     orcc      #IntMasks
                 ifgt Level-1
+                ifdef jr                         Original Jr has fixed flash and no FLASHDIS RAM
+                    bra       readram@           Copy directly to PD.BUF using the existing TfrSect
+                endc
                     lda       FlashBlock,u
                     cmpa      #$40                $40-$9F: onboard Flash and cartridge
                     blo       readram@
