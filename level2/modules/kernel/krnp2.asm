@@ -187,6 +187,13 @@ krnp2               lda       #'2       ; debug: signal that we made it into krn
                   ENDC
 *[[[ Wildbits PORT
                   IFNE    wildbits ; begin conditional assembly for wildbits
+                  IFDEF   jr        ; original F256 Jr only
+                    ldb       #RAMBlks  ; 64 blocks of 8 KiB on the Jr socket core
+                    stb       <D.MemSz  ; report 512 KiB to Level 2
+                    ldx       <D.BlkMap ; preserve the reservations made by Krn
+                    abx                 ; first byte past block $3F
+                    stx       <D.BlkMap+2 ; limit both low and high RAM allocations
+                  ELSE
 * Grow the memory block map to all 256 blocks (end = $0300) and mark the gaps NotRAM.
 * Longview RAM: $00-$FB; $FC-$FF are devices. Include $40-$9F when FLASHDIS (MMU_IO_CTRL
 * bit 7 reads 1): set it and skip that gap. Nothing has been forked yet.
@@ -211,6 +218,7 @@ blkdone@            clrb                ; 256 blocks (B = 0 is how the CoCo 2 MB
                     stb       <D.MemSz  ; # of 8KB blocks, for anything that asks
                     leax      >$0100,x  ; map end = start + 256 entries ($0300)
                     stx       <D.BlkMap+2 ; save the memory block map end pointer
+                  ENDC              ; original Jr versus larger Wildbits machines
                   ENDC
 *]]] Wildbits PORT
 * Change to default directory
