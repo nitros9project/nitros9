@@ -50,6 +50,17 @@ PADUP = bash -o igncr ../smartpad256 bootfile
 PYTHON ?= python
 export PYTHON
 
+# Native Windows Make cannot launch the Cygwin os9.lnk shortcut directly.
+ifneq ($(wildcard /cygwin64/usr/local/bin/ToolShed/os9.exe),)
+OS9 := /cygwin64/usr/local/bin/ToolShed/os9.exe
+OS9ATTR := $(subst os9 attr,$(OS9) attr,$(OS9ATTR))
+OS9FORMAT_SD := $(subst os9 format,$(OS9) format,$(OS9FORMAT_SD))
+endif
+
+# GnuWin32 make drops empty environment values. Restore only missing
+# Git config values for metadata reads, keeping all populated entries.
+BUILDINFO_ENV = $(foreach key,$(filter GIT_CONFIG_KEY_%,$(.VARIABLES)),$(if $($(subst _KEY_,_VALUE_,$(key))),,$(subst _KEY_,_VALUE_,$(key))=))
+
 # 1) DriveWire in the boot: dwio_serial + pipes + rbdw/x0-x3.
 #    sc16550/t0 deliberately NOT included: OS9Boot had to stay under
 #    32,256 bytes (the booter loads it at $FE00-minus-size; below
