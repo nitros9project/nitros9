@@ -236,7 +236,7 @@ $(MODDIR)/init: buildinfo
 
 buildinfo:
 	@printf ' fcc "%s"\n' '$(NOS9SUFFIX)' > "buildsuffix"
-	@if test -n "$$SOURCE_DATE_EPOCH"; then \
+	@$(if $(strip $(BUILDINFO_ENV)),export $(BUILDINFO_ENV);) if test -n "$$SOURCE_DATE_EPOCH"; then \
 		BUILDDATE="$$( $(BUILD_DATE) +%Y-%m-%d)" || exit 1; \
 	else \
 		BUILDDATE="$$(git log -1 --format=%as)"; \
