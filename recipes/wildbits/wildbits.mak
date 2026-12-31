@@ -161,7 +161,7 @@ BASIC09 = basic09 runb inkey syscall wild
 BASIC09_FILES = $(wildcard $(LANGUAGES)/basic09/samples/*)
 BASIC09_BIN = $(LANGUAGES)/basic09/basic09_wildbits
 RUNB_BIN = $(LANGUAGES)/basic09/runb_6809
-RUNB_SHA256 = 20ff5a997ec0e55f6aec1e37d92be49062d6c35a66e4b5404d9e680fc0783bbb
+RUNB_SHA256 = f3e1e77125c5bbd70e5db92b4a2de463415519e8d9ecc5d8e22d2b57f32db778
 ifeq ($(LEVEL),2)
 # basic09-l2 (nitros9-languages wildbits/basic09-l2): the editor, its runtime,
 # compiler and overlay, the help browser and farmem; the help file goes in SYS
@@ -173,7 +173,7 @@ BASIC09_L2_HLP = $(BASIC09_L2_DIR)/basic09-l2.hlp
 BASIC09_L2_FILES = $(wildcard $(BASIC09_L2_DIR)/examples/*.b09)
 CMDS += $(BASIC09_L2)
 RUNB_BIN = $(BASIC09_L2_DIR)/runb-l2
-RUNB_SHA256 = 6924770005ae92c24a27602d1e3cf146c94b2a3d4c98b7c2e1e8225e4db33d40
+RUNB_SHA256 = 5d84e36319738f18dc237ae15faad310624e4861490b275b862c3eb79a75dc18
 endif
 STARTUP = $(LEVEL2)/wildbits/startup
 WIZFITOOL = $(LEVEL2)/wildbits/cmds/wizfitool.b09
