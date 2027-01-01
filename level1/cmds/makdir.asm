@@ -15,117 +15,132 @@
 *   5      ????/??/??  Alan DeKok
 * Makes multiple directories from a single pathlist.
 
- nam Makdir
- ttl Create directory file
+                    nam       Makdir
+                    ttl       Create directory file
 
- ifp1
- use defsfile
- endc
+                    ifp1
+                    use       defsfile        ; the system definitions
+                    endc
 
-tylg set Prgrm+Objct
-atrv set ReEnt+rev
-rev set $00
-edition set 5
+tylg                set       Prgrm+Objct
+atrv                set       ReEnt+rev
+rev                 set       $00
+edition             set       5
 
- mod eom,name,tylg,atrv,start,size
+                    mod       eom,name,tylg,atrv,start,size ; module header
 
- org 0
-param rmb 2 parameter area
-mflag rmb 1 made a directory yet from this pathlist?
- rmb 200 stack space
-size equ .
+                    org       0               ; the data area
 
-name fcs /MakDir/
- fcb edition
+* the data area
+param               rmb       2               ; the start of the pathname being worked on
+mflag               rmb       1               ; zero once a directory has been made for this pathname
+                    rmb       200             ; room for the stack
+size                equ       .               ; the size of the data area
 
-Sk.1 leax 1,x go on to the next character
-Skip lda ,x get a character
- cmpa #C$SPAC space?
- beq Sk.1 if so, skip it
- rts
+* the module name and edition
+name                fcs       /MakDir/        ; the module name
+                    fcb       edition         ; the edition number
 
-* Any pathnames at all?
-* Exit with error if none
-Start bsr Skip skip the first bit, if applicable
- cmpa #C$SPAC is it a CR?
- bne start2 no, go ahead and make directories
- comb set carry
- ldb #E$BPNam a CR is a bad pathname...
- bra Exit and go exit
+* skip the spaces at X. Returns with X at the next other character and
+* that character in A
+Sk.1                leax      1,x             ; step past the space
+Skip                lda       ,x              ; get the next character
+                    cmpa      #C$SPAC         ; is it a space
+                    beq       Sk.1            ; branch if so to skip it
+                    rts                       ; return with the character in A
 
-* skip leading spaces or '/' and setup pointers
-start1 bsr Skip skip any non-zero characters, if applicable
-start2 ldb #$FF a non-zero value
- stb <mflag we haven't made a directory from this pathname yet
- stx <param save in the parameter area
- cmpa #PDELIM leading slash?
- bne S.020 if not, go get the name
+* the program entry. X points at the parameters. The test for an empty
+* line compares with a space, which Skip never returns, so it never
+* succeeds. An empty line is caught later, when no directory can be
+* made with an empty name
+Start               bsr       Skip            ; move to the first name
+                    cmpa      #C$SPAC         ; never true as the spaces have been skipped
+                    bne       start2          ; always taken
+                    comb                      ; report an error
+                    ldb       #E$BPNam        ; a bad pathname
+                    bra       Exit            ; exit with the error
 
-* find the pseudo-end of the pathname, stopping at space, cr, '/'
-S.010 leax 1,x
-S.020 lda ,x
- cmpa #C$SPAC space?
- beq S.030
- cmpa #C$CR cr?
- beq S.030
- cmpa #PDELIM slash?
- bne S.010 if none of these, then skip this character
+* start on the next pathname. Each directory along the path is made if
+* it does not exist yet, so that a/b/c can make all three
+start1              bsr       Skip            ; move to the next name
+start2              ldb       #$FF            ; a value that is not zero
+                    stb       <mflag          ; no directory made for this pathname yet
+                    stx       <param          ; save the start of the pathname
+                    cmpa      #PDELIM         ; does the name start with a slash
+                    bne       S.020           ; branch if not
 
-* force the pathname to be a subset of the full pathname
-S.030 pshs a,x save byte found, where we found it
- lda #C$CR force it to be a CR
- sta ,x
+* find the end of the next part of the pathname. A slash at the very
+* start is stepped over
+S.010               leax      1,x             ; step to the next character
+S.020               lda       ,x              ; get the character
+                    cmpa      #C$SPAC         ; is it a space
+                    beq       S.030           ; branch if so as the pathname ends here
+                    cmpa      #C$CR           ; is it the end of the line
+                    beq       S.030           ; branch if so as the pathname ends here
+                    cmpa      #PDELIM         ; is it a slash
+                    bne       S.010           ; loop until the end of this part
 
-*try to open it for reading, i.e. does it already exists?
- ldx <param get the start address of this pathname
- lda #DIR.+READ. open the directory for reading
- os9 I$Open check if the directory already exists
- bcs S.040 if there was an error opening it, go make it
- os9 I$Close close the path to the file
- bra S.050 skip making this directory
+* put a carriage return in place of the character found, so that the
+* pathname ends here for now
+S.030               pshs      a,x             ; save the character and its place
+                    lda       #C$CR           ; a carriage return
+                    sta       ,x              ; end the pathname here
 
-* The partial pathname doesn't exist, so create it
-S.040 ldx <param get the start address of this pathname
- ldb #^SHARE. everything but SHARE.
- os9 I$MakDir
- bcs Error
- clr <mflag clear the flag: we've successfully made a directory
+* see if the directory is there already
+                    ldx       <param          ; point at the start of the pathname
+                    lda       #DIR.+READ.     ; open it as a directory
+                    os9       I$Open          ; try to open the directory
+                    bcs       S.040           ; branch if that failed to try to make it
+                    os9       I$Close         ; close it again
+                    bra       S.050           ; go on as it need not be made
 
-* make pathname full again, and continue
-S.050 puls a,x restore byte, address
- sta ,x restore it
- cmpa #PDELIM was it a slash?
- beq S.010 yes, make pathname full again, and find next one
+* make the directory
+S.040               ldx       <param          ; point at the start of the pathname
+                    ldb       #^SHARE.        ; every attribute but the one for a file that cannot be shared
+                    os9       I$MakDir        ; make the directory
+                    bcs       Error           ; branch if that failed
+                    clr       <mflag          ; a directory has been made for this pathname
 
-* searched this pathname, have we made a directory from it?
- tst <mflag have we made a directory?
- bne CEF if not, error out with fake E$CEF
+* put the character back and go on with the next part of the pathname
+S.050               puls      a,x             ; get the character and its place
+                    sta       ,x              ; put it back
+                    cmpa      #PDELIM         ; was it a slash
+                    beq       S.010           ; branch if so to do the next part
 
-* check for end/continue flag
- cmpa #C$SPAC was it a space?
- beq start1 yup, go get another pathname to create
+* the pathname is complete. It is an error if all of it was there
+* already
+                    tst       <mflag          ; was a directory made for it
+                    bne       CEF             ; branch if not
 
-ClnExit clrb no error
-Exit os9 F$Exit and exit
+                    cmpa      #C$SPAC         ; is there more on the line
+                    beq       start1          ; branch if so to do the next pathname
 
-CEF comb set carry
- ldb #E$CEF we've just tried to create an existing file
-Error pshs b,cc save error code
+ClnExit             clrb                      ; no error
+Exit                os9       F$Exit          ; end the program
 
- lda #2 to STDERR
- leax EMsg,pc to error found string
- ldy #Elen
- os9 I$Write
+* report the error with the pathname. The pathname is written up to
+* the carriage return, which is at the end of the part that failed.
+* When all of it was there already that is the end of the line, so any
+* names after it are shown as well
+CEF                 comb                      ; report an error
+                    ldb       #E$CEF          ; the file already exists
+Error               pshs      b,cc            ; save the error code and the carry
 
- ldx <param get pathname we're trying to open
- ldy #200 a _very_ long pathname
- os9 I$WritLn we're sure that the name ends in a CR...
- puls b,cc restore error code, condition
- bra Exit
+                    lda       #2              ; write to standard error
+                    leax      EMsg,pcr        ; point at the message
+                    ldy       #Elen           ; the length of the message
+                    os9       I$Write         ; write the message
 
-EMsg fcc /makdir: error creating /
-ELen equ *-EMsg
+                    ldx       <param          ; point at the pathname
+                    ldy       #200            ; more than any pathname needs
+                    os9       I$WritLn        ; write the pathname
+                    puls      b,cc            ; get the error code and the carry
+                    bra       Exit            ; exit with the error
 
- emod
-eom equ *
- end
+* the error message
+EMsg                fcc       /makdir: error creating / ; comes before the pathname
+ELen                equ       *-EMsg          ; the length of the message
+
+                    emod                      ; module CRC
+eom                 equ       *               ; the end of the module
+                    end                       ; end of the source

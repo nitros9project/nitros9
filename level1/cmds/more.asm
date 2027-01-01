@@ -37,239 +37,274 @@
 *   3      2026/05/21  Codex
 * Annotated source, normalized comments, and optimized command size.
 
-                  IFP1
-                    use       defsfile  ; pull in OS-9 and project symbols
-                  ENDC
+                    ifp1
+                    use       defsfile        ; the system definitions
+                    endc
 
 * Terminal specific equates:
-XSIZE               equ       80        ; default terminal width if SS.ScSiz is unsupported
-YSIZE               equ       24        ; default terminal height if SS.ScSiz is unsupported
-DELNE               equ       $3        ; terminal delete-line control byte
-REVON               equ       $1f20     ; os-9 window reverse-video-on sequence
-REVOFF              equ       $1f21     ; os-9 window reverse-video-off sequence
+XSIZE               equ       80              ; the width to use if SS.ScSiz is not known
+YSIZE               equ       24              ; the height to use if SS.ScSiz is not known
+DELNE               equ       $3              ; clear the line that the cursor is on
+REVON               equ       $1f20           ; turn reverse video on
+REVOFF              equ       $1f21           ; turn reverse video off
 
-                    mod       Size,Name,Prgrm+Objct,ReEnt+1,Start,Fin ; define the program module header
+                    mod       Size,Name,Prgrm+Objct,ReEnt+1,Start,Fin ; module header
 
-Name                fcs       /more/    ; compressed module name
-                    fcb       2         ; module edition
+Name                fcs       /more/          ; the module name
+                    fcb       2               ; the edition number
 
-Path                rmb       1         ; current input path, or zero for standard input
-Response            rmb       1         ; one-character response from the --More-- prompt
-XH                  rmb       1         ; wrap/truncate column limit, or zero when wrapping
-XL                  rmb       1         ; window width minus one
-YH                  rmb       1         ; remaining output-line counter for current screen
-YL                  rmb       1         ; window height minus two
-LFlag               rmb       1         ; nonzero when -l file headers are enabled
-FilePtr             rmb       2         ; saved command-line pointer after opening a file
-Buffer              rmb       250       ; input line buffer used by I$ReadLn
-FileBuf             rmb       60        ; header filename buffer written by I$WritLn
-Stack               rmb       200       ; program stack area
+* the data area
+Path                rmb       1               ; the path being read or zero for standard input
+Response            rmb       1               ; the key pressed at the prompt
+XH                  rmb       1               ; the column to cut lines at or zero to keep them whole
+XL                  rmb       1               ; the width of the screen less one
+YH                  rmb       1               ; the lines still to show before the prompt
+YL                  rmb       1               ; the height of the screen less two
+LFlag               rmb       1               ; not zero if the name of each file is shown
+FilePtr             rmb       2               ; where the parameters go on after the file name
+Buffer              rmb       250             ; the line being shown
+FileBuf             rmb       60              ; the file name for the heading
+Stack               rmb       200             ; room for the stack
 
-* I make the Parms buffer large in case the wildcard expansion is long,
-* else the system crashes.  You can alternately use the shell's memory
-* modifier (i.e. #4k) to insure a big buffer.
-Parms               rmb       4096      ; parameter buffer reserved for expanded command lines
+* this is large as the shell can expand a wildcard to a long list of
+* names. Use the memory modifier of the shell, such as #4k, if it
+* needs more
+Parms               rmb       4096            ; room for the parameters
 
-Fin                 equ       .         ; end of direct-page storage
+Fin                 equ       .               ; the size of the data area
 
-Message             fdb       REVON     ; reverse video on
-                    fcc       /--More--/          ; prompt text shown between screenfuls
-                    fdb       REVOFF    ; reverse video off
-MessLen             equ       *-Message ; prompt sequence length
+* the prompt and the heading of a file
+Message             fdb       REVON           ; turn reverse video on
+                    fcc       /--More--/      ; the prompt
+                    fdb       REVOFF          ; turn reverse video off
+MessLen             equ       *-Message       ; the length of the prompt
 
-Header              fdb       C$LF      ; start file header on a new line
-CR                  fcb       C$CR      ; carriage return used for output and truncation
-                    fcc       /****** File: /     ; file header prefix
-HeadLen             equ       *-Header  ; file header prefix length
+* the high byte of the first word is a null, which does not show
+Header              fdb       C$LF            ; start on a new line
+CR                  fcb       C$CR            ; end of the line
+                    fcc       /****** File: / ; the text before the file name
+HeadLen             equ       *-Header        ; the length of the heading
 
+DelLine             fcb       DELNE           ; clear the prompt
 
-DelLine             fcb       DELNE     ; delete line char
-****** SUBROUTINES
-GetSize             pshs      x         ; preserve command-line pointer while probing stdout
-                    lda       #1        ; use stdout for the screen-size query
-                    ldb       #SS.ScSiz ; request screen-size status
-                    os9       I$GetStt  ; find the X and Y size of window
-                    bcs       ChekErr   ; fall back to terminal defaults if GetStat failed
-                    stx       XH        ; save the X value
-                    sty       YH        ; save the Y value
-                    clr       XH        ; clear high-order byte of X
-                    dec       XL        ; decrement the X value
-                    dec       YL        ; decrement the Y value
-                    dec       YL        ; and dec Y again
-GetSiz2             puls      x         ; restore command-line pointer
-                    lda       YL        ; load the initial screen-line count
-                    sta       YH        ; prime remaining-line counter
-                    rts                 ; return with screen dimensions cached
+* get the size of the screen and set the number of lines for the first
+* screen. X is kept. XH and XL take the width as a pair, and so do YH
+* and YL the height
+GetSize             pshs      x               ; save the pointer to the parameters
+                    lda       #1              ; ask the device of standard output
+                    ldb       #SS.ScSiz       ; for the size of its screen
+                    os9       I$GetStt        ; get it
+                    bcs       ChekErr         ; branch if that failed
+                    stx       XH              ; save the width
+                    sty       YH              ; save the height
+                    clr       XH              ; do not cut lines unless an option says so
+                    dec       XL              ; keep the last column free
+                    dec       YL              ; keep a line for the prompt
+                    dec       YL              ; and one more
+GetSiz2             puls      x               ; point at the parameters again
+                    lda       YL              ; get the number of lines
+                    sta       YH              ; show that many before the prompt
+                    rts                       ; return to the caller
 
-ChekErr             cmpb      #E$UnkSvc ; test whether the status call is unsupported
-                    lbne      Error     ; dealing with a terminal, not a hardware
-                    lda       #XSIZE    ; window.  We'll assume 80x24 as the
-                    sta       XL        ; terminal size.
-                    lda       #YSIZE    ; use the default terminal height
-                    sta       YL        ; save fallback height
-                    clr       XH        ; disable line truncation unless -w is used
-                    bra       GetSiz2   ; restore X and initialize line counter
+* a device that does not know the size of its screen gets the usual
+* size of a terminal
+ChekErr             cmpb      #E$UnkSvc       ; is the size just not known
+                    lbne      Error           ; branch if not to leave with the error
+                    lda       #XSIZE          ; take the usual width
+                    sta       XL              ; save it
+                    lda       #YSIZE          ; take the usual height
+                    sta       YL              ; save it
+                    clr       XH              ; do not cut lines unless an option says so
+                    bra       GetSiz2         ; go on with that size
 
-********* PROGRAM ENTRY
-Start               pshs      x         ; put away X temporarily,
-                    leax      IntSvc,pc ; point to the interrupt service routine
-                    os9       F$Icpt    ; and make the system aware of it
-                    puls      x         ; then get X back for processing
-                    clr       Path      ; clear the path and assume stdin
-                    clr       LFlag     ; clear file-header option flag
-                    bsr       GetSize   ; cache screen or terminal size
+* the start of the program. X points at the parameters
+Start               pshs      x               ; save the pointer to the parameters
+                    leax      IntSvc,pcr      ; point at the signal handler
+                    os9       F$Icpt          ; use it for all signals
+                    puls      x               ; point at the parameters again
+                    clr       Path            ; read standard input if there are no names
+                    clr       LFlag           ; do not show the names
+                    bsr       GetSize         ; get the size of the screen
 
-Parse               lda       ,x+       ; parse the next command-line character
-                    cmpa      #C$SPAC   ; check for leading or inter-argument space
-                    beq       Parse     ; skip spaces between command-line items
-                    cmpa      #'-       ; check for an option marker
-                    beq       GetOpt    ; parse option letter after '-'
-                    cmpa      #C$CR     ; check for end of command line
-                    bne       TestFlag  ; treat non-CR as a pathlist start
-                    tst       Path      ; see whether stdin was already consumed
-                    bne       Done      ; exit after the final explicit file
-                    bra       Cycle     ; page standard input when no filenames are present
+* take the next word of the parameters, which is an option or a file
+* name. X points at it
+Parse               lda       ,x+             ; get a character
+                    cmpa      #C$SPAC         ; is it a space
+                    beq       Parse           ; branch if so to skip it
+                    cmpa      #'-             ; does an option start here
+                    beq       GetOpt          ; branch if so
+                    cmpa      #C$CR           ; is it the end of the line
+                    bne       TestFlag        ; branch if not as this is a file name
+                    tst       Path            ; was a file shown
+                    bne       Done            ; branch if so as all are done
+                    bra       Cycle           ; show standard input
 
-GetOpt              lda       ,x+       ; fetch option character
-                    cmpa      #C$SPAC   ; a bare '-' followed by space ends this option
-                    beq       Parse     ; resume parsing at the next argument
-                    anda      #$DF      ; force option letter to uppercase
-                    cmpa      #'L       ; test for file-header option
-                    bne       IsItW     ; if not -l, check for -w
-                    com       LFlag     ; toggle header display flag
-                    bra       Parse     ; continue command-line parsing
-IsItW               cmpa      #'W       ; test for no-wrap option
-                    bne       Done      ; unknown option exits successfully
-                    lda       XL        ; load usable screen width
-                    deca                ; reserve one more column before truncation
-                    sta       XH        ; enable truncation at width minus two
-                    bra       Parse     ; continue command-line parsing
+* take an option. An unknown one ends the program without a message
+GetOpt              lda       ,x+             ; get the letter of the option
+                    cmpa      #C$SPAC         ; is there no letter
+                    beq       Parse           ; branch if so to skip it
+                    anda      #$DF            ; make it upper case
+                    cmpa      #'L             ; is it the option to show the names
+                    bne       IsItW           ; branch if not
+                    com       LFlag           ; switch that on or off
+                    bra       Parse           ; take the next word
 
-TestFlag            leax      -1,x      ; back up X to the start of the pathlist
-                    tst       LFlag     ; flag is set (to display the file
-                    bne       TestF2    ; header)  If so, we print it, else
-                    bsr       OpenFile  ; open the filename at X
-                    bra       ReadLine  ; start paging the opened file
-TestF2              bsr       PutHead   ; we continue with reading...
-                    bsr       OpenFile  ; open the file after printing its header
-                    dec       YH        ; decrement counter twice to take into
-                    dec       YH        ; account the header (two lines)
-                    lda       YH        ; see if the count is less than 1
-                    cmpa      #1        ; test whether the header filled the screen
-                    blt       ShowMess  ; if so, time to show prompt
-                    bra       ReadLine  ; else read the line
+IsItW               cmpa      #'W             ; is it the option to cut long lines
+                    bne       Done            ; branch if not to leave
+                    lda       XL              ; get the width less one
+                    deca                      ; keep another column free
+                    sta       XH              ; cut the lines there
+                    bra       Parse           ; take the next word
 
-OpenFile            lda       #Read.    ; prepare for reading
-                    os9       I$Open    ; open the file
-                    bcs       Error     ; exit on error
-                    stx       FilePtr   ; save X for later use
-                    sta       Path      ; ...else save the path
-                    rts                 ; return with input path selected
+* show the file whose name starts at the character before X
+TestFlag            leax      -1,x            ; point at the start of the name
+                    tst       LFlag           ; is the name to be shown
+                    bne       TestF2          ; branch if so
+                    bsr       OpenFile        ; open the file
+                    bra       ReadLine        ; show it
 
-PutHead             pshs      x         ; preserve path pointer while printing the header
-                    leax      Header,pcr ; for the file we are working on.
-                    ldy       #HeadLen  ; write only the fixed header prefix
-                    lda       #1        ; select standard output
-                    os9       I$Write   ; emit the header prefix
-                    bcs       Error     ; exit on write error
-                    ldx       ,s        ; reload original command-line path pointer
-                    bsr       SaveFile  ; copy current filename into FileBuf
-                    lda       #1        ; select standard output
-                    leax      FileBuf,u ; point to CR-terminated filename buffer
-                    ldy       #60       ; limit header filename output to FileBuf size
-                    os9       I$WritLn  ; write filename line
-                    bcs       Error     ; exit on write error
-                    puls      x         ; restore command-line path pointer
-                    rts                 ; return with X still at path start
+TestF2              bsr       PutHead         ; show the heading
+                    bsr       OpenFile        ; open the file
+                    dec       YH              ; the heading took
+                    dec       YH              ; two lines
+                    lda       YH              ; get the lines left for the file
+                    cmpa      #1              ; is there room for one
+                    blt       ShowMess        ; branch if not to wait for a key
+                    bra       ReadLine        ; show the file
 
-SaveFile            leay      FileBuf,u ; point Y at filename copy buffer
-SaveF2              lda       ,x+       ; copy next filename character
-                    cmpa      #C$SPAC   ; treat command-line space as filename terminator
-                    bne       SaveF3    ; keep non-space character unchanged
-                    lda       #C$CR     ; convert delimiter space to line terminator
-SaveF3              sta       ,y+       ; store character in header filename buffer
-                    cmpa      #C$CR     ; stop when the copied name is terminated
-                    bne       SaveF2    ; continue copying filename characters
-                    rts                 ; return with FileBuf ready for I$WritLn
+* open the file at X. The program ends if that fails
+OpenFile            lda       #READ.          ; the file is only read
+                    os9       I$Open          ; open it
+                    bcs       Error           ; branch if that failed
+                    stx       FilePtr         ; save where the parameters go on
+                    sta       Path            ; save its path
+                    rts                       ; return to the caller
 
-Done                clrb                ; return success status
-Error               os9       F$Exit    ; exit process with B as status
+* show the heading for the file name at X, which is kept
+PutHead             pshs      x               ; save the pointer to the name
+                    leax      Header,pcr      ; point at the text before the name
+                    ldy       #HeadLen        ; get its length
+                    lda       #1              ; write to standard output
+                    os9       I$Write         ; write it
+                    bcs       Error           ; branch if that failed
+                    ldx       ,s              ; point at the name
+                    bsr       SaveFile        ; copy it to the buffer
+                    lda       #1              ; write to standard output
+                    leax      FileBuf,u       ; point at the copy
+                    ldy       #60             ; write no more than the buffer holds
+                    os9       I$WritLn        ; write the name and end the line
+                    bcs       Error           ; branch if that failed
+                    puls      x               ; point at the name again
+                    rts                       ; return to the caller
 
-Cycle               lda       YL        ; get the low order byte
-                    sta       YH        ; and use the high as a counter
-                    bsr       PutCR     ; separate screenfuls with a carriage return
+* copy the file name at X to FileBuf and put a carriage return after
+* it. The length is not checked, so a name of 60 characters or more
+* runs into the stack area
+SaveFile            leay      FileBuf,u       ; point at the buffer
+SaveF2              lda       ,x+             ; get a character
+                    cmpa      #C$SPAC         ; is it the space after the name
+                    bne       SaveF3          ; branch if not
+                    lda       #C$CR           ; end the line there
+SaveF3              sta       ,y+             ; put it in the buffer
+                    cmpa      #C$CR           ; was that the end
+                    bne       SaveF2          ; branch if not
+                    rts                       ; return to the caller
 
-ReadLine            lda       Path      ; get the path
-                    ldy       #250      ; max chars read = 250
-                    leax      Buffer,u  ; point to the buffer
-                    os9       I$ReadLn  ; and read the line
-                    bcs       EOF       ; if error, check for EOF
-                    tst       XH        ; is high order byte set?
-                    beq       WriteOut  ; continue normally when no truncation is active
-                    pshs      x         ; else move to the truncation
-                    ldb       XH        ; column and place a CR there
-                    abx                 ; to end the line early.
-                    lda       #C$CR     ; load a carriage return terminator
-                    sta       ,x        ; truncate the line at selected column
-                    puls      x         ; restore buffer start for output
+* leave the program, at Error with the error code in B
+Done                clrb                      ; there was no error
+Error               os9       F$Exit          ; leave the program
 
-WriteOut            lda       #1        ; prepare to write to stdout
-                    os9       I$WritLn  ; write the current line
-                    bcs       Error     ; if error, leave
-                    dec       YH        ; else decrement the counter
-                    bne       ReadLine  ; if not 0, more lines to show
+* show another screen of lines
+Cycle               lda       YL              ; get the number of lines
+                    sta       YH              ; show that many before the prompt
+                    bsr       PutCR           ; start on a new line
 
-ShowMess            leax      Message,pc ; prepare to show message
-                    ldy       #MessLen  ; use full prompt sequence length
-                    lda       #2        ; to stderr...
-                    os9       I$Write   ; write it!
-                    bcs       Error     ; exit on prompt write error
-                    lda       #2        ; now get response
-                    ldy       #1        ; of one character
-                    leax      Response,u ; from stderr
-                    os9       I$Read    ; read one prompt-response character
-                    bcs       Error     ; exit on prompt read error
-                    bsr       KillLine  ; remove the prompt from the display
-                    bra       TestInp   ; decode the user's response
+* show lines until the file ends or the screen is full. A line that is
+* wider than the screen still counts as one
+ReadLine            lda       Path            ; get the path of the file
+                    ldy       #250            ; read no more than the buffer holds
+                    leax      Buffer,u        ; point at the buffer
+                    os9       I$ReadLn        ; read a line
+                    bcs       EOF             ; branch if there was none
+                    tst       XH              ; are long lines cut
+                    beq       WriteOut        ; branch if not
+                    pshs      x               ; save the pointer to the line
+                    ldb       XH              ; get the column to cut at
+                    abx                       ; point at it
+                    lda       #C$CR           ; end the line
+                    sta       ,x              ; there
+                    puls      x               ; point at the line again
 
-PutCR               leax      CR,pc     ; point to the carriage return byte
-                    lda       #1        ; select standard output
-                    bra       PutChar   ; write one byte and return
+WriteOut            lda       #1              ; write to standard output
+                    os9       I$WritLn        ; write the line
+                    bcs       Error           ; branch if that failed
+                    dec       YH              ; count down the lines
+                    bne       ReadLine        ; branch if there is room for more
 
-KillLine            lda       #2        ; send a delete line char
-                    leax      DelLine,pc ; to clean the prompt.
-PutChar             ldy       #1        ; write exactly one control byte
-                    os9       I$Write   ; send CR or delete-line sequence
-                    bcs       Error     ; exit on write error
-                    rts                 ; return after successful one-byte write
+* show the prompt and wait for a key. Both use standard error, as
+* standard input and output may be files
+ShowMess            leax      Message,pcr     ; point at the prompt
+                    ldy       #MessLen        ; get its length
+                    lda       #2              ; write to standard error
+                    os9       I$Write         ; write it
+                    bcs       Error           ; branch if that failed
+                    lda       #2              ; read from standard error
+                    ldy       #1              ; one character
+                    leax      Response,u      ; to this place
+                    os9       I$Read          ; read the key
+                    bcs       Error           ; branch if that failed
+                    bsr       KillLine        ; clear the prompt
+                    bra       TestInp         ; see which key it is
 
-EOF                 cmpb      #E$EOF    ; check for end-of-file
-                    bne       Error     ; exit with error if not EOF
-EOF2                lda       Path      ; else close the path
-                    os9       I$Close   ; close current input path
-                    tst       Path      ; see whether the path was stdin
-                    beq       Done      ; exit after consuming standard input
-                    ldx       FilePtr   ; resume parsing after the file path just read
-                    lbra      Parse     ; command line.
+* start a new line on standard output
+PutCR               leax      CR,pcr          ; point at a carriage return
+                    lda       #1              ; write to standard output
+                    bra       PutChar         ; go and write it
 
-TestInp             lda       Response  ; test the response at prompt
-                    cmpa      #C$CR     ; is it cr?
-                    beq       OneLine   ; yep, go up one line
-                    anda      #$DF      ; else mask uppercase
-                    cmpa      #'Q       ; is it Q?
-                    beq       IntSvc    ; kill prompt and exit on Q
-                    cmpa      #'N       ; is it N?
-                    lbne      Cycle     ; nope, must be space or other char
-                    bsr       KillLine  ; else Kill the prompt
-                    bra       EOF2      ; and get next file
+* clear the prompt
+KillLine            lda       #2              ; write to standard error
+                    leax      DelLine,pcr     ; point at the code to clear a line
 
-IntSvc              bsr       KillLine  ; handle interrupt or quit by clearing prompt
-                    lbra      Done      ; exit successfully after break or Q
+* write the character at X to the path in A
+PutChar             ldy       #1              ; write one character
+                    os9       I$Write         ; write it
+                    bcs       Error           ; branch if that failed
+                    rts                       ; return to the caller
 
-OneLine             lda       #1        ; go here if <ENTER> was pressed
-                    sta       YH,u      ; to increment only one line
-                    lbra      ReadLine  ; read and output one additional line
+* the line could not be read. At the end of the file go on to the next
+* one
+EOF                 cmpb      #E$EOF          ; was it the end of the file
+                    bne       Error           ; branch if not to leave with the error
+EOF2                lda       Path            ; get the path of the file
+                    os9       I$Close         ; close it
+                    tst       Path            ; was it standard input
+                    beq       Done            ; branch if so as there is no other file
+                    ldx       FilePtr         ; point past the name in the parameters
+                    lbra      Parse           ; take the next word
 
-                    emod      ;         end module and emit CRC
-Size                equ       *         ; final module size
-                    end       ;         end assembly source
+* act on the key. The return key shows one more line, Q leaves, N goes
+* on to the next file and any other key shows another screen
+TestInp             lda       Response        ; get the key
+                    cmpa      #C$CR           ; is it the return key
+                    beq       OneLine         ; branch if so
+                    anda      #$DF            ; make it upper case
+                    cmpa      #'Q             ; is it the key to leave
+                    beq       IntSvc          ; branch if so
+                    cmpa      #'N             ; is it the key for the next file
+                    lbne      Cycle           ; branch if not to show another screen
+                    bsr       KillLine        ; clear the prompt
+                    bra       EOF2            ; close this file and go on
+
+* leave the program. This is the signal handler as well, so the break
+* key ends the program in the same way
+IntSvc              bsr       KillLine        ; clear the prompt
+                    lbra      Done            ; leave the program
+
+* show one more line
+OneLine             lda       #1              ; one line
+                    sta       YH,u            ; then the prompt again
+                    lbra      ReadLine        ; show it
+
+                    emod                      ; module CRC
+Size                equ       *               ; the end of the module
+                    end                       ; end of the source

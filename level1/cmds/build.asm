@@ -63,7 +63,7 @@
 * Disassembled 98/09/10 23:19:12 by Disasm v1.6 (C) 1988 by RML
 
                     ifp1
-                    use       defsfile
+                    use       defsfile        ; the system definitions
                     endc
 
 tylg                set       Prgrm+Objct
@@ -71,46 +71,47 @@ atrv                set       ReEnt+rev
 rev                 set       $00
 edition             set       6
 
-                    mod       eom,name,tylg,atrv,start,size
+                    mod       eom,name,tylg,atrv,start,size ; module header
 
-fpath               rmb       1
-linebuff            rmb       128
-stack               rmb       450
-size                equ       .
+fpath               rmb       1               ; the path to the new file
+linebuff            rmb       128             ; the line that was typed
+stack               rmb       450             ; room for the stack
+size                equ       .               ; the size of the data area
 
-name                fcs       /Build/
-                    fcb       edition
+name                fcs       /Build/         ; module name
+                    fcb       edition         ; edition number
 
-*start    ldd   #(WRITE.*256)+PREAD.+UPDAT.  Level One edition 5 line
-start               ldd       #(WRITE.*256)+UPDAT.
-                    os9       I$Create            create file
-                    bcs       Exit                branch if error
-                    sta       <fpath              else save path to file
-InpLoop             lda       #1                  stdout
-                    leax      <Prompt,pcr         point to prompt
-                    ldy       #PromptL            and size of prompt
-                    os9       I$WritLn            write line
-                    clra                          stdin
-                    leax      linebuff,u          point to line buffer
-                    ldy       #128                and max read size
-                    os9       I$ReadLn            read line
-                    bcs       Close               branch if error
-                    cmpy      #$0001              1 byte read?
-                    beq       Close               if so, must be CR, exit
-                    lda       <fpath              else get file path
-                    os9       I$WritLn            write line to file
-                    bcc       InpLoop             branch if ok
-                    bra       Exit                else exit
-Close               lda       <fpath              get file path
-                    os9       I$Close             close it
-                    bcs       Exit                branch if erro
-                    clrb                          else clear carry
-Exit                os9       F$Exit              and exit normally
+* edition 5 for Level One also gave others read permission:
+*                    ldd       #(WRITE.*256)+PREAD.+UPDAT.
+start               ldd       #(WRITE.*256)+UPDAT. ; open it to write with read and write permission for the owner
+                    os9       I$Create        ; create the file
+                    bcs       Exit            ; exit if that failed
+                    sta       <fpath          ; save the path
+InpLoop             lda       #1              ; standard output
+                    leax      <Prompt,pcr     ; point at the prompt
+                    ldy       #PromptL        ; all of it
+                    os9       I$WritLn        ; print it
+                    clra                      ; standard input
+                    leax      linebuff,u      ; point at the line buffer
+                    ldy       #stack-linebuff ; as many characters as it holds
+                    os9       I$ReadLn        ; read a line
+                    bcs       Close           ; finish at the end of the input or after any other error
+                    cmpy      #$0001          ; is there only a carriage return
+                    beq       Close           ; finish if so
+                    lda       <fpath          ; get the path to the file
+                    os9       I$WritLn        ; write the line
+                    bcc       InpLoop         ; go back for the next one if that worked
+                    bra       Exit            ; exit with the error
 
-Prompt              fcc       "? "
-PromptL             equ       *-Prompt
+Close               lda       <fpath          ; get the path to the file
+                    os9       I$Close         ; close it
+                    bcs       Exit            ; exit if that failed
+                    clrb                      ; no error
+Exit                os9       F$Exit          ; exit with the status in B
 
-                    emod
-eom                 equ       *
-                    end
+Prompt              fcc       "? "            ; ask for a line
+PromptL             equ       *-Prompt        ; the length of the prompt
 
+                    emod                      ; module CRC
+eom                 equ       *               ; the end of the module
+                    end                       ; end of the source

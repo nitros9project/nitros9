@@ -12,62 +12,71 @@
 * Stack and param space reserved.
 * From Tandy OS-9 Level One VR 02.00.00.
 
- nam List
- ttl List a text file
+                    nam       List
+                    ttl       List a text file
 
- ifp1
- use defsfile
- endc
+                    ifp1
+                    use       defsfile        ; the system definitions
+                    endc
 
-tylg set Prgrm+Objct
-atrv set ReEnt+rev
-rev set $00
-edition set 5
+tylg                set       Prgrm+Objct
+atrv                set       ReEnt+rev
+rev                 set       $00
+edition             set       5
 
- mod eom,name,tylg,atrv,start,size
+                    mod       eom,name,tylg,atrv,start,size ; module header
 
-BUFSIZ set 200
+BUFSIZ              set       200             ; the most to read at a time
 
- org 0
-filepath rmb 1 input path number
-parmptr rmb 2 paramter ptr
-readbuff rmb BUFSIZ reserve buffer
- rmb 250 reserve stack
- rmb 200 room for parameter list
-size equ .
+                    org       0               ; the data area
 
-name fcs /List/
- fcb edition
+* the data area
+filepath            rmb       1               ; the path to the file
+parmptr             rmb       2               ; the next file name in the parameters
+readbuff            rmb       BUFSIZ          ; the line of text
+                    rmb       250             ; room for the stack
+                    rmb       200             ; room for the parameters
+size                equ       .               ; the size of the data area
 
-start stx <parmptr save parameter pointer
- lda #READ. read access mode
- os9 I$Open open file
- bcs LIST50 branch if error
- sta <filepath else save path to file
- stx <parmptr and updated parm pointer
- 
-LIST20 lda <filepath get path
- leax readbuff,u point X to read buffer
- ldy #200 read up to 200 bytes
- os9 I$ReadLn read it!
- bcs LIST30 branch if error
- lda #1 standard output
- os9 I$WritLn write line to stdout
- bcc LIST20 branch if ok
- bra LIST50 else exit
- 
-LIST30 cmpb #E$EOF did we get an EOF error?
- bne LIST50 exit if not
- lda <filepath else get path
- os9 I$Close and close it
- bcs LIST50 branch if error
- ldx <parmptr get param pointer
- lda ,x get char
- cmpa #C$CR end of command line?
- bne start branch if not
- clrb else clear carry
-LIST50 os9 F$Exit and exit
+* the module name and edition
+name                fcs       /List/          ; the module name
+                    fcb       edition         ; the edition number
 
- emod
-eom equ *
- end
+* the program entry. X points at the parameters. Copy each file named
+* there to standard output. I$Open leaves X at the next name or at the
+* end of the line
+start               stx       <parmptr        ; save the place in the parameters
+                    lda       #READ.          ; open the file for reading
+                    os9       I$Open          ; open the file
+                    bcs       LIST50          ; exit with the error if that failed
+                    sta       <filepath       ; save the path number
+                    stx       <parmptr        ; save the place of the next name
+
+* copy the file one line at a time. A line longer than the buffer
+* comes in pieces, which are written one after the other
+LIST20              lda       <filepath       ; the path to the file
+                    leax      readbuff,u      ; point at the buffer
+                    ldy       #BUFSIZ         ; the most to read
+                    os9       I$ReadLn        ; read a line
+                    bcs       LIST30          ; branch at the end of the file or on an error
+                    lda       #1              ; write to standard output
+                    os9       I$WritLn        ; write the line
+                    bcc       LIST20          ; loop while there is no error
+                    bra       LIST50          ; exit with the error
+
+* go on with the next file at the end of this one
+LIST30              cmpb      #E$EOF          ; was it the end of the file
+                    bne       LIST50          ; exit with the error if not
+                    lda       <filepath       ; the path to the file
+                    os9       I$Close         ; close the file
+                    bcs       LIST50          ; exit with the error if that failed
+                    ldx       <parmptr        ; point at the next name
+                    lda       ,x              ; get its first character
+                    cmpa      #C$CR           ; is it the end of the line
+                    bne       start           ; branch if not to list the next file
+                    clrb                      ; no error
+LIST50              os9       F$Exit          ; end the program
+
+                    emod                      ; module CRC
+eom                 equ       *               ; the end of the module
+                    end                       ; end of the source

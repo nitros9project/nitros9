@@ -8,36 +8,40 @@
 * Prehistoric.
 * From Tandy OS-9 Level One VR 02.00.00.
 
- nam Load
- ttl Load a module
+                    nam       Load
+                    ttl       Load a module
 
- ifp1
- use defsfile
- endc
+                    ifp1
+                    use       defsfile        ; the system definitions
+                    endc
 
-tylg set Prgrm+Objct
-atrv set ReEnt+rev
-rev set $00
-edition set 4
+tylg                set       Prgrm+Objct
+atrv                set       ReEnt+rev
+rev                 set       $00
+edition             set       4
 
- mod eom,name,tylg,atrv,start,size
+                    mod       eom,name,tylg,atrv,start,size ; module header
 
- org 0
- rmb 250 stack room
- rmb 200 room for params
-size equ .
+                    org       0               ; the data area
+                    rmb       250             ; room for the stack
+                    rmb       200             ; room for the parameters
+size                equ       .               ; the size of the data area
 
-name fcs /Load/
- fcb edition
+* the module name and edition
+name                fcs       /Load/          ; the module name
+                    fcb       edition         ; the edition number
 
-start os9 F$Load
- bcs Exit
- lda ,x
- cmpa #C$CR end of line?
- bne start ..no; repeat
- clrb
-Exit os9 F$Exit
+* the program entry. X points at the parameters. Load the modules in
+* each file named there. F$Load looks in the execution directory, and
+* leaves X at the next name or at the end of the line
+start               os9       F$Load          ; load the modules in the file
+                    bcs       Exit            ; exit with the error if that failed
+                    lda       ,x              ; get the next character
+                    cmpa      #C$CR           ; is it the end of the line
+                    bne       start           ; branch if not to load the next file
+                    clrb                      ; no error
+Exit                os9       F$Exit          ; end the program
 
- emod
-eom equ *
- end
+                    emod                      ; module CRC
+eom                 equ       *               ; the end of the module
+                    end                       ; end of the source

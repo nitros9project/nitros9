@@ -17,7 +17,7 @@
                     ttl       Identify 6809 or 6309
 
                     ifp1
-                    use       defsfile
+                    use       defsfile        ; the system definitions
                     endc
 
 tylg                set       Prgrm+Objct
@@ -25,70 +25,70 @@ atrv                set       ReEnt+Rev
 rev                 set       $00
 edition             set       3
 
-                    org       0
-                    rmb       $0100               for the stack
-size                equ       .
+                    org       0               ; the data area
+                    rmb       $0100           ; room for the stack
+size                equ       .               ; the size of the data area
 
-                    mod       eom,name,tylg,atrv,start,size
+                    mod       eom,name,tylg,atrv,start,size ; module header
 
-name                fcs       /CPUType/
-                    fcb       edition
+name                fcs       /CPUType/       ; module name
+                    fcb       edition         ; edition number
 
-c.6809              fcc       /CPU: 6809/
-                    fcb       C$CR
+c.6809              fcc       /CPU: 6809/     ; the message for a 6809
+                    fcb       C$CR            ; end of the message
 
-c.6309              fcc       /CPU: 6309, running in /
-L6309               equ       *-c.6309
+c.6309              fcc       /CPU: 6309, running in / ; the first half of the message for a 6309
+L6309               equ       *-c.6309        ; its length
 
-m.6809              fcc       /6809 mode./
-                    fcb       C$CR
+m.6809              fcc       /6809 mode./    ; the second half in emulation mode
+                    fcb       C$CR            ; end of the message
 
-m.6309              fcc       /6309 native mode./
-                    fcb       C$CR
+m.6309              fcc       /6309 native mode./ ; the second half in native mode
+                    fcb       C$CR            ; end of the message
 
-* Entry of program
-* First, let's determine if we have a 6309 or 6809
-Start               ldd       #$FFFF              make sure D is non-zero
-                    leax      <c.6809,pc          default to 6809 cpu
-                    fdb       $104F               (CLRD) execs as pseudo-NOP ($10), and CLRA on 6809
-                    tstb                          is this a 6309?
-                    bne       print               no, print 6809 cpu and exit
-is.6309             leax      <c.6309,pc          yes, print 6309 message
-                    ldy       #L6309
-                    lda       #1                  to STDOUT
-                    os9       I$Write             dump it out
+* the start of the program
+* find out whether this is a 6309 or a 6809
+Start               ldd       #$FFFF          ; make sure that D is not zero
+                    leax      <c.6809,pc      ; point at the message for a 6809
+                    fdb       $104F           ; CLRD on a 6309 but a 6809 ignores the first byte and does only CLRA
+                    tstb                      ; is B still not zero
+                    bne       print           ; branch if so as this is a 6809
+is.6309             leax      <c.6309,pc      ; point at the message for a 6309
+                    ldy       #L6309          ; all of it
+                    lda       #1              ; standard output
+                    os9       I$Write         ; print the first half
 
-* This code is executed only if we have a 6309
-* Determine if we are in native mode or not
-                    pshs      cc,dp,x,y,u         save all registers but D
-                    fdb       $1038               (PSHSW)
-                    leay      <native,pc          native mode PC
-                    leax      <emulate,pc         emulation mode PC
-                    pshs      x,y                 save them
-                    pshs      cc,d,dp,x,y,u       and the rest of the registers, too.
-                    orcc      #Entire             set the entire bit in CC
-                    rti
+* only a 6309 gets here
+* find out whether it is in native mode by returning from a made up interrupt,
+* which takes 14 bytes from the stack in native mode and 12 in emulation mode
+                    pshs      cc,dp,x,y,u     ; save every register but D
+                    fdb       $1038           ; PSHSW to save W as well
+                    leay      <native,pc      ; the program counter to use in native mode
+                    leax      <emulate,pc     ; the program counter to use in emulation mode
+                    pshs      x,y             ; save them where the return will find them
+                    pshs      cc,d,dp,x,y,u   ; add the rest of a frame for a return from interrupt
+                    orcc      #Entire         ; set the entire bit though the copy of CC above is already saved
+                    rti                       ; native mode takes two more bytes so it returns to the other address
 
-emulate             leas      2,s                 emulation mode: kill native mode PC
-                    clrb                          we're in emulation mode
-                    fcb       $8C                 skip 2 bytes
-native              ldb       #1                  in native mode
-                    puls      u                   restore W
-                    fdb       $1F36               (TFR U,W)
-                    puls      cc,dp,x,y,u         restore all of our other registers
+emulate             leas      2,s             ; drop the address for native mode
+                    clrb                      ; not in native mode
+                    fcb       $8C             ; skip the next two bytes by making them the operand of a compare
+native              ldb       #1              ; in native mode
+                    puls      u               ; get back W
+                    fdb       $1F36           ; TFR U,W to restore it
+                    puls      cc,dp,x,y,u     ; restore the other registers
 
-emumsg              leax      <m.6809,pc          default to 6809
-                    tstb                          are we in native mode?
-                    beq       print               no
-                    leax      <m.6309,pc          get the 6309 message
+emumsg              leax      <m.6809,pc      ; point at the second half for emulation mode
+                    tstb                      ; is this native mode
+                    beq       print           ; branch if not
+                    leax      <m.6309,pc      ; point at the second half for native mode
 
-print               ldy       #$0100              a lot
-                    lda       #1                  to STDOUT
-                    os9       I$WritLn
-                    clrb                          no errors
-                    os9       F$Exit
+print               ldy       #$0100          ; more than the length of any message
+                    lda       #1              ; standard output
+                    os9       I$WritLn        ; print it as far as the carriage return
+                    clrb                      ; no error
+                    os9       F$Exit          ; exit
 
-                    emod
-eom                 equ       *
-                    end
-
+                    emod                      ; module CRC
+eom                 equ       *               ; the end of the module
+                    end                       ; end of the source

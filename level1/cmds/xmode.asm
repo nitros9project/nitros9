@@ -15,869 +15,839 @@
 
 * TMode's smaller option table and code keep several branches in short range.
 * Let LWASM select their widths without changing the larger XMode build.
-                    ifne      TMODE
-                    pragma    autobranchlength
+                    ifne      TMODE           ; only for tmode
+                    pragma    autobranchlength ; let the assembler choose the size of the branches
                     endc
 
-DOHELP              set       0
+DOHELP              set       0               ; 1 to include the help text
 
                     ifp1
-                    use       defsfile
+                    use       defsfile        ; the system definitions
                     endc
 
-BuffSize            equ       34                  max. CHAR string length
-Edtn                equ       2
-MaxSize             equ       $80                 maximum module size
-NameSize            equ       4                   maximum module name length
-rev                 equ       0
+BuffSize            equ       34              ; the longest text that can be shown
+Edtn                equ       2               ; the edition number
+MaxSize             equ       $80             ; the largest module that fits in the buffer
+NameSize            equ       4               ; the longest device name
+rev                 equ       0               ; the revision number
 
-                    org       0
-Count               rmb       1                   number of option bytes
-DataPtr             rmb       2                   current option ptr
-HexIn               rmb       2                   2 byte hex number
-                    ifne      XMODE
-ModAddr             rmb       2                   module address
-ModSize             rmb       2                   module size
-OptEnd              rmb       2                   option table end offset
+                    org       0               ; the data area
+Count               rmb       1               ; the bytes of the option that are left
+DataPtr             rmb       2               ; the next byte of the option
+HexIn               rmb       2               ; the number from the command line
+                    ifne      XMODE           ; only for xmode
+ModAddr             rmb       2               ; the descriptor in memory, or zero for a file
+ModSize             rmb       2               ; the size of the module
+OptEnd              rmb       2               ; the offset of the end of the options in the module
                     endc
-PathNmbr            rmb       1                   file path
-ParmPtr             rmb       2                   next name DataPtr
-TxtPtr              rmb       2                   option name ptr
-Buffer              rmb       BuffSize            miscellaneous output buffer
-ModBuff             rmb       MaxSize             module work copy buffer
-stack               rmb       $0200               stack and parameter space
-MemSize             equ       .
+PathNmbr            rmb       1               ; the path of the file or of the device
+ParmPtr             rmb       2               ; the option that is being read, for an error message
+TxtPtr              rmb       2               ; the entry of the option in the table
+Buffer              rmb       BuffSize        ; a text to write
+ModBuff             rmb       MaxSize         ; a copy of the module or of the path options
+stack               rmb       $0200           ; room for the stack and the parameters
+MemSize             equ       .               ; the size of the data area
 
-                    mod       Size,Name,Prgrm+Objct,ReEnt+rev,Entry,MemSize
+                    mod       Size,Name,Prgrm+Objct,ReEnt+rev,Entry,MemSize ; module header
 
-Name                equ       *
-                    ifne      XMODE
-                    fcc       "X"
+Name                equ       *               ; the module name
+                    ifne      XMODE           ; it has two names
+                    fcc       "X"             ; the first letter of xmode
                     else
-                    fcc       "T"
+                    fcc       "T"             ; the first letter of tmode
                     endc
-                    fcs       "Mode"
-                    fcb       Edtn                edition number
+                    fcs       "Mode"          ; the rest of both
+                    fcb       Edtn            ; the edition number
 
+* the options. Each entry has a space and the name, then the offset of
+* the option, and then its size. If the offset has its sign bit set,
+* it is where the module has the offset of a text. The size zero is
+* for an option that cannot be changed. A byte with its sign bit set
+* ends the table
 OptTable
-                    ifne      XMODE
-                    fcc       " nam"              option name
-                    fcb       Sign+M$Name,NameSize offset to string offset & max. byte count to change
-                    fcc       " mgr"
-                    fcb       Sign+M$FMgr,0       offset to string offset & no changes allowed
-                    fcc       " ddr"
-                    fcb       Sign+M$PDev,0
-                    fcc       " hpn"
-                    fcb       M$Port,1            option offset & byte count
-                    fcc       " hpa"
-                    fcb       M$Port+1,2
+                    ifne      XMODE           ; xmode uses the device descriptor
+                    fcc       " nam"          ; device name
+                    fcb       Sign+M$Name,NameSize ; offset of the offset of the text, and its longest length
+                    fcc       " mgr"          ; file manager name
+                    fcb       Sign+M$FMgr,0   ; offset of the offset of the text, which cannot be changed
+                    fcc       " ddr"          ; device driver name
+                    fcb       Sign+M$PDev,0   ; offset of the offset of the text, which cannot be changed
+                    fcc       " hpn"          ; hardware page number
+                    fcb       M$Port,1        ; offset in the module and size
+                    fcc       " hpa"          ; hardware port address
+                    fcb       M$Port+1,2      ; offset in the module and size
                     endc
-                    fcc       " upc"
-                    ifne      XMODE
-                    fcb       IT.UPC,1
+                    fcc       " upc"          ; upper case only
+                    ifne      XMODE           ; xmode uses the device descriptor
+                    fcb       IT.UPC,1        ; offset in the module and size
                     else
-                    fcb       PD.UPC-PD.OPT,1
+                    fcb       PD.UPC-PD.OPT,1 ; offset in the path options and size
                     endc
-                    fcc       " bso"
-                    ifne      XMODE
-                    fcb       IT.BSO,1
+                    fcc       " bso"          ; backspace method
+                    ifne      XMODE           ; xmode uses the device descriptor
+                    fcb       IT.BSO,1        ; offset in the module and size
                     else
-                    fcb       PD.BSO-PD.OPT,1
+                    fcb       PD.BSO-PD.OPT,1 ; offset in the path options and size
                     endc
-                    fcc       " dlo"
-                    ifne      XMODE
-                    fcb       IT.DLO,1
+                    fcc       " dlo"          ; delete line method
+                    ifne      XMODE           ; xmode uses the device descriptor
+                    fcb       IT.DLO,1        ; offset in the module and size
                     else
-                    fcb       PD.DLO-PD.OPT,1
+                    fcb       PD.DLO-PD.OPT,1 ; offset in the path options and size
                     endc
-                    fcc       " eko"
-                    ifne      XMODE
-                    fcb       IT.EKO,1
+                    fcc       " eko"          ; echo
+                    ifne      XMODE           ; xmode uses the device descriptor
+                    fcb       IT.EKO,1        ; offset in the module and size
                     else
-                    fcb       PD.EKO-PD.OPT,1
+                    fcb       PD.EKO-PD.OPT,1 ; offset in the path options and size
                     endc
-                    fcc       " alf"
-                    ifne      XMODE
-                    fcb       IT.ALF,1
+                    fcc       " alf"          ; automatic line feed
+                    ifne      XMODE           ; xmode uses the device descriptor
+                    fcb       IT.ALF,1        ; offset in the module and size
                     else
-                    fcb       PD.ALF-PD.OPT,1
+                    fcb       PD.ALF-PD.OPT,1 ; offset in the path options and size
                     endc
-                    fcc       " nul"
-                    ifne      XMODE
-                    fcb       IT.NUL,1
+                    fcc       " nul"          ; nulls at the end of a line
+                    ifne      XMODE           ; xmode uses the device descriptor
+                    fcb       IT.NUL,1        ; offset in the module and size
                     else
-                    fcb       PD.NUL-PD.OPT,1
+                    fcb       PD.NUL-PD.OPT,1 ; offset in the path options and size
                     endc
-                    fcc       " pau"
-                    ifne      XMODE
-                    fcb       IT.PAU,1
+                    fcc       " pau"          ; page pause
+                    ifne      XMODE           ; xmode uses the device descriptor
+                    fcb       IT.PAU,1        ; offset in the module and size
                     else
-                    fcb       PD.PAU-PD.OPT,1
+                    fcb       PD.PAU-PD.OPT,1 ; offset in the path options and size
                     endc
-                    fcc       " pag"
-                    ifne      XMODE
-                    fcb       IT.PAG,1
+                    fcc       " pag"          ; page length
+                    ifne      XMODE           ; xmode uses the device descriptor
+                    fcb       IT.PAG,1        ; offset in the module and size
                     else
-                    fcb       PD.PAG-PD.OPT,1
+                    fcb       PD.PAG-PD.OPT,1 ; offset in the path options and size
                     endc
-                    fcc       " bsp"
-                    ifne      XMODE
-                    fcb       IT.BSP,1
+                    fcc       " bsp"          ; backspace character
+                    ifne      XMODE           ; xmode uses the device descriptor
+                    fcb       IT.BSP,1        ; offset in the module and size
                     else
-                    fcb       PD.BSP-PD.OPT,1
+                    fcb       PD.BSP-PD.OPT,1 ; offset in the path options and size
                     endc
-                    fcc       " del"
-                    ifne      XMODE
-                    fcb       IT.DEL,1
+                    fcc       " del"          ; delete line character
+                    ifne      XMODE           ; xmode uses the device descriptor
+                    fcb       IT.DEL,1        ; offset in the module and size
                     else
-                    fcb       PD.DEL-PD.OPT,1
+                    fcb       PD.DEL-PD.OPT,1 ; offset in the path options and size
                     endc
-                    fcc       " eor"
-                    ifne      XMODE
-                    fcb       IT.EOR,1
+                    fcc       " eor"          ; end of record character
+                    ifne      XMODE           ; xmode uses the device descriptor
+                    fcb       IT.EOR,1        ; offset in the module and size
                     else
-                    fcb       PD.EOR-PD.OPT,1
+                    fcb       PD.EOR-PD.OPT,1 ; offset in the path options and size
                     endc
-                    fcc       " eof"
-                    ifne      XMODE
-                    fcb       IT.EOF,1
+                    fcc       " eof"          ; end of file character
+                    ifne      XMODE           ; xmode uses the device descriptor
+                    fcb       IT.EOF,1        ; offset in the module and size
                     else
-                    fcb       PD.EOF-PD.OPT,1
+                    fcb       PD.EOF-PD.OPT,1 ; offset in the path options and size
                     endc
-                    fcc       " rpr"
-                    ifne      XMODE
-                    fcb       IT.RPR,1
+                    fcc       " rpr"          ; reprint line character
+                    ifne      XMODE           ; xmode uses the device descriptor
+                    fcb       IT.RPR,1        ; offset in the module and size
                     else
-                    fcb       PD.RPR-PD.OPT,1
+                    fcb       PD.RPR-PD.OPT,1 ; offset in the path options and size
                     endc
-                    fcc       " dup"
-                    ifne      XMODE
-                    fcb       IT.DUP,1
+                    fcc       " dup"          ; duplicate line character
+                    ifne      XMODE           ; xmode uses the device descriptor
+                    fcb       IT.DUP,1        ; offset in the module and size
                     else
-                    fcb       PD.DUP-PD.OPT,1
+                    fcb       PD.DUP-PD.OPT,1 ; offset in the path options and size
                     endc
-                    fcc       " psc"
-                    ifne      XMODE
-                    fcb       IT.PSC,1
+                    fcc       " psc"          ; pause character
+                    ifne      XMODE           ; xmode uses the device descriptor
+                    fcb       IT.PSC,1        ; offset in the module and size
                     else
-                    fcb       PD.PSC-PD.OPT,1
+                    fcb       PD.PSC-PD.OPT,1 ; offset in the path options and size
                     endc
-                    fcc       " int"
-                    ifne      XMODE
-                    fcb       IT.INT,1
+                    fcc       " int"          ; interrupt character
+                    ifne      XMODE           ; xmode uses the device descriptor
+                    fcb       IT.INT,1        ; offset in the module and size
                     else
-                    fcb       PD.INT-PD.OPT,1
+                    fcb       PD.INT-PD.OPT,1 ; offset in the path options and size
                     endc
-                    fcc       " qut"
-                    ifne      XMODE
-                    fcb       IT.QUT,1
+                    fcc       " qut"          ; quit character
+                    ifne      XMODE           ; xmode uses the device descriptor
+                    fcb       IT.QUT,1        ; offset in the module and size
                     else
-                    fcb       PD.QUT-PD.OPT,1
+                    fcb       PD.QUT-PD.OPT,1 ; offset in the path options and size
                     endc
-                    fcc       " bse"
-                    ifne      XMODE
-                    fcb       IT.BSE,1
+                    fcc       " bse"          ; backspace echo character
+                    ifne      XMODE           ; xmode uses the device descriptor
+                    fcb       IT.BSE,1        ; offset in the module and size
                     else
-                    fcb       PD.BSE-PD.OPT,1
+                    fcb       PD.BSE-PD.OPT,1 ; offset in the path options and size
                     endc
-                    fcc       " ovf"
-                    ifne      XMODE
-                    fcb       IT.OVF,1
+                    fcc       " ovf"          ; overflow character
+                    ifne      XMODE           ; xmode uses the device descriptor
+                    fcb       IT.OVF,1        ; offset in the module and size
                     else
-                    fcb       PD.OVF-PD.OPT,1
+                    fcb       PD.OVF-PD.OPT,1 ; offset in the path options and size
                     endc
-                    fcc       " par"
-                    ifne      XMODE
-                    fcb       IT.PAR,1
+                    fcc       " par"          ; type and parity code
+                    ifne      XMODE           ; xmode uses the device descriptor
+                    fcb       IT.PAR,1        ; offset in the module and size
                     else
-                    fcb       PD.PAR-PD.OPT,1
+                    fcb       PD.PAR-PD.OPT,1 ; offset in the path options and size
                     endc
-                    fcc       " bau"
-                    ifne      XMODE
-                    fcb       IT.BAU,1
+                    fcc       " bau"          ; baud rate code
+                    ifne      XMODE           ; xmode uses the device descriptor
+                    fcb       IT.BAU,1        ; offset in the module and size
                     else
-                    fcb       PD.BAU-PD.OPT,1
+                    fcb       PD.BAU-PD.OPT,1 ; offset in the path options and size
                     endc
-                    fcc       " xon"
-                    ifne      XMODE
-                    fcb       IT.XON,1
+                    fcc       " xon"          ; XON character
+                    ifne      XMODE           ; xmode uses the device descriptor
+                    fcb       IT.XON,1        ; offset in the module and size
                     else
-                    fcb       PD.XON-PD.OPT,1
+                    fcb       PD.XON-PD.OPT,1 ; offset in the path options and size
                     endc
-                    fcc       " xof"
-                    ifne      XMODE
-                    fcb       IT.XOFF,1
+                    fcc       " xof"          ; XOFF character
+                    ifne      XMODE           ; xmode uses the device descriptor
+                    fcb       IT.XOFF,1       ; offset in the module and size
                     else
-                    fcb       PD.XOFF-PD.OPT,1
+                    fcb       PD.XOFF-PD.OPT,1 ; offset in the path options and size
                     endc
-                    ifne      XMODE
-                    fcc       " col"
-                    fcb       IT.COL,1
-                    fcc       " row"
-                    fcb       IT.ROW,1
-                    ifgt      Level-1
-                    fcc       " xtp"
-                    fcb       IT.XTYP,1
-                    fcc       " wnd"
-                    fcb       IT.WND,1
-                    fcc       " val"
-                    fcb       IT.VAL,1
-                    fcc       " sty"
-                    fcb       IT.STY,1
-                    fcc       " cpx"
-                    fcb       IT.CPX,1
-                    fcc       " cpy"
-                    fcb       IT.CPY,1
-                    fcc       " fgc"
-                    fcb       IT.FGC,1
-                    fcc       " bgc"
-                    fcb       IT.BGC,1
-                    fcc       " bdc"
-                    fcb       IT.BDC,1
+                    ifne      XMODE           ; xmode uses the device descriptor
+                    fcc       " col"          ; columns of the display
+                    fcb       IT.COL,1        ; offset in the module and size
+                    fcc       " row"          ; rows of the display
+                    fcb       IT.ROW,1        ; offset in the module and size
+                    ifgt      Level-1         ; only Level 2 has windows
+                    fcc       " xtp"          ; extended type code
+                    fcb       IT.XTYP,1       ; offset in the module and size
+                    fcc       " wnd"          ; window number
+                    fcb       IT.WND,1        ; offset in the module and size
+                    fcc       " val"          ; valid window flag
+                    fcb       IT.VAL,1        ; offset in the module and size
+                    fcc       " sty"          ; window screen type
+                    fcb       IT.STY,1        ; offset in the module and size
+                    fcc       " cpx"          ; x position of the corner
+                    fcb       IT.CPX,1        ; offset in the module and size
+                    fcc       " cpy"          ; y position of the corner
+                    fcb       IT.CPY,1        ; offset in the module and size
+                    fcc       " fgc"          ; foreground colour
+                    fcb       IT.FGC,1        ; offset in the module and size
+                    fcc       " bgc"          ; background colour
+                    fcb       IT.BGC,1        ; offset in the module and size
+                    fcc       " bdc"          ; border colour
+                    fcb       IT.BDC,1        ; offset in the module and size
                     endc
                     endc
-TablOpts            equ       (*-OptTable)/6      number of table entries
-                    fcb       $80                 end of option table
+TablOpts            equ       (*-OptTable)/6  ; the number of entries
+                    fcb       $80             ; the end of the table
 
-                    ifne      DOHELP
-UseMsg
-                    fcb       C$LF
-                    fcc       "Usage:  XMode [/<device> || -<pathlist> || -?] [option] [option] [...]"
-                    fcb       C$LF,C$LF
-                    fcc       "Purpose:  To report or alter current option settings of SCF device"
-                    fcb       C$LF
-                    fcc       "          descriptors in memory or on disk in single module files."
-                    fcb       C$LF,C$LF
-                    fcc       "Options:  nam, mgr, ddr, hpn, hpa, upc, bso, dlo, eko, alf, nul, pau,"
-                    fcb       C$LF
-                    fcc       "          pag, bsp, del, eor, eof, rpr, dup, psc, int, qut, bse, ovf,"
-                    fcb       C$LF
-                    fcc       "          par, bau, xon, xof, col, row, xtp, wnd, val, sty, cpx, cpy,"
-                    fcb       C$LF
-                    fcc       "          fgc, bgc, bdc"
-                    fcb       C$LF,C$LF
-                    fcc       "Examples:  xmode /t2"
-                    fcb       C$LF
-                    fcc       "               Prints the current option settings of the /T2 descriptor"
-                    fcb       C$LF
-                    fcc       "               in memory."
-                    fcb       C$LF
-                    fcc       "           xmode -modules/t4.dd nam=T2 bau=6 hpa=ff6c eof=1B"
-                    fcb       C$LF
-                    fcc       "               Changes the module name in the MODULES/T4.dd file to T2,"
-                    fcb       C$LF
-                    fcc       "               sets the baud rate code to 6,  the hardware port address"
-                    fcb       C$LF
-                    fcc       "               to $FF6C, and the end of file character to $1B."
-                    fcb       C$LF
-                    fcc       "           xmode -?"
-                    fcb       C$LF
-                    fcc       "               Prints more complete information on all of the options."
-                    fcb       C$CR
-UseLen              equ       *-UseMsg
+* the texts
+                    ifne      DOHELP          ; only with the help text
+UseMsg              fcb       C$LF            ; start a new line
+                    fcc       "Usage:  XMode [/<device> || -<pathlist> || -?] [option] [option] [...]" ; a line of the text
+                    fcb       C$LF,C$LF       ; an empty line
+                    fcc       "Purpose:  To report or alter current option settings of SCF device" ; a line of the text
+                    fcb       C$LF            ; start a new line
+                    fcc       "          descriptors in memory or on disk in single module files." ; a line of the text
+                    fcb       C$LF,C$LF       ; an empty line
+                    fcc       "Options:  nam, mgr, ddr, hpn, hpa, upc, bso, dlo, eko, alf, nul, pau," ; a line of the text
+                    fcb       C$LF            ; start a new line
+                    fcc       "          pag, bsp, del, eor, eof, rpr, dup, psc, int, qut, bse, ovf," ; a line of the text
+                    fcb       C$LF            ; start a new line
+                    fcc       "          par, bau, xon, xof, col, row, xtp, wnd, val, sty, cpx, cpy," ; a line of the text
+                    fcb       C$LF            ; start a new line
+                    fcc       "          fgc, bgc, bdc" ; a line of the text
+                    fcb       C$LF,C$LF       ; an empty line
+                    fcc       "Examples:  xmode /t2" ; a line of the text
+                    fcb       C$LF            ; start a new line
+                    fcc       "               Prints the current option settings of the /T2 descriptor" ; a line of the text
+                    fcb       C$LF            ; start a new line
+                    fcc       "               in memory." ; a line of the text
+                    fcb       C$LF            ; start a new line
+                    fcc       "           xmode -modules/t4.dd nam=T2 bau=6 hpa=ff6c eof=1B" ; a line of the text
+                    fcb       C$LF            ; start a new line
+                    fcc       "               Changes the module name in the MODULES/T4.dd file to T2," ; a line of the text
+                    fcb       C$LF            ; start a new line
+                    fcc       "               sets the baud rate code to 6,  the hardware port address" ; a line of the text
+                    fcb       C$LF            ; start a new line
+                    fcc       "               to $FF6C, and the end of file character to $1B." ; a line of the text
+                    fcb       C$LF            ; start a new line
+                    fcc       "           xmode -?" ; a line of the text
+                    fcb       C$LF            ; start a new line
+                    fcc       "               Prints more complete information on all of the options." ; a line of the text
+                    fcb       C$CR            ; end of the text
+UseLen              equ       *-UseMsg        ; its length
 
-HelpMsg
-                    fcb       C$LF
-                    fcc       "The NAM option accepts only a legal OS-9 module name with a maximum of"
-                    fcb       C$LF
-                    fcc       "4 characters.  It is up to the user to ensure that there is adequate"
-                    fcb       C$LF
-                    fcc       "room for the module name, and if required to rename the disk file to"
-                    fcb       C$LF
-                    fcc       "suit the new module name.  The MGR and DDR options can't be changed."
-                    fcb       C$LF
-                    fcc       "All other options require hexadecimal numbers (0 through FFFF).  XTP is"
-                    fcb       C$LF
-                    fcc       "for certain ACIA descriptors only.  WND, VAL, STY, CPX, CPY, FGC, BGC,"
-                    fcb       C$LF
-                    fcc       "and BDC are for window descriptors only."
-                    fcb       C$LF,C$LF
-                    fcc       "nam Device Name         mgr File Manager Name   ddr Device Driver Name"
-                    fcb       C$LF
-                    fcc       "hpn H'ware Page Number  hpa H'ware Port Address upc Case Lock Flag"
-                    fcb       C$LF
-                    fcc       "bso Backspace Method    dlo Delete Line Method  eko Screen Echo Flag"
-                    fcb       C$LF
-                    fcc       "alf Auto Linefeed Flag  nul End Of Line Nulls   pau Page Pause Flag"
-                    fcb       C$LF
-                    fcc       "pag Page Length         bsp Backspace Character del Delete Line Char"
-                    fcb       C$LF
-                    fcc       "eor End Of Record Char  eof End Of File Char    rpr Reprint Line Char"
-                    fcb       C$LF
-                    fcc       "dup Duplicate Line Char psc Pause Character     int Interrupt Character"
-                    fcb       C$LF
-                    fcc       "qut Quit Character      bse Backspace Echo Char ovf Overflow Character"
-                    fcb       C$LF
-                    fcc       "par Type (Parity) Code  bau Baud Rate Code      xon XON Character"
-                    fcb       C$LF
-                    fcc       "xof XOFF Character      col Display Columns     row Display Rows"
-                    fcb       C$LF
-                    fcc       "xtp Extended Type Code  wnd Window Number       val Valid Window Flag"
-                    fcb       C$LF
-                    fcc       "sty Window Screen Type  cpx X Corner Position   cpy Y Corner Position"
-                    fcb       C$LF
-                    fcc       "fgc Foreground Colour   bgc Background Colour   bdc Border Colour"
-                    fcb       C$CR
-HelpLen             equ       *-HelpMsg
-                    endc
-
-Equal               fcc       "="
-
-TypeMsg
-                    fcc       "Not an SCF "
-                    ifne      XMODE
-                    fcc       "descriptor!"
-                    else
-                    fcc       "path!"
-                    endc
-CR                  fcb       C$CR
-TypeLen             equ       *-TypeMsg
-
-                    ifne      XMODE
-Sizemsg
-                    fcc       "Module size out of range!"
-                    fcb       C$CR
-Sizelen             equ       *-Sizemsg
+HelpMsg             fcb       C$LF            ; start a new line
+                    fcc       "The NAM option accepts only a legal OS-9 module name with a maximum of" ; a line of the text
+                    fcb       C$LF            ; start a new line
+                    fcc       "4 characters.  It is up to the user to ensure that there is adequate" ; a line of the text
+                    fcb       C$LF            ; start a new line
+                    fcc       "room for the module name, and if required to rename the disk file to" ; a line of the text
+                    fcb       C$LF            ; start a new line
+                    fcc       "suit the new module name.  The MGR and DDR options can't be changed." ; a line of the text
+                    fcb       C$LF            ; start a new line
+                    fcc       "All other options require hexadecimal numbers (0 through FFFF).  XTP is" ; a line of the text
+                    fcb       C$LF            ; start a new line
+                    fcc       "for certain ACIA descriptors only.  WND, VAL, STY, CPX, CPY, FGC, BGC," ; a line of the text
+                    fcb       C$LF            ; start a new line
+                    fcc       "and BDC are for window descriptors only." ; a line of the text
+                    fcb       C$LF,C$LF       ; an empty line
+                    fcc       "nam Device Name         mgr File Manager Name   ddr Device Driver Name" ; a line of the text
+                    fcb       C$LF            ; start a new line
+                    fcc       "hpn H'ware Page Number  hpa H'ware Port Address upc Case Lock Flag" ; a line of the text
+                    fcb       C$LF            ; start a new line
+                    fcc       "bso Backspace Method    dlo Delete Line Method  eko Screen Echo Flag" ; a line of the text
+                    fcb       C$LF            ; start a new line
+                    fcc       "alf Auto Linefeed Flag  nul End Of Line Nulls   pau Page Pause Flag" ; a line of the text
+                    fcb       C$LF            ; start a new line
+                    fcc       "pag Page Length         bsp Backspace Character del Delete Line Char" ; a line of the text
+                    fcb       C$LF            ; start a new line
+                    fcc       "eor End Of Record Char  eof End Of File Char    rpr Reprint Line Char" ; a line of the text
+                    fcb       C$LF            ; start a new line
+                    fcc       "dup Duplicate Line Char psc Pause Character     int Interrupt Character" ; a line of the text
+                    fcb       C$LF            ; start a new line
+                    fcc       "qut Quit Character      bse Backspace Echo Char ovf Overflow Character" ; a line of the text
+                    fcb       C$LF            ; start a new line
+                    fcc       "par Type (Parity) Code  bau Baud Rate Code      xon XON Character" ; a line of the text
+                    fcb       C$LF            ; start a new line
+                    fcc       "xof XOFF Character      col Display Columns     row Display Rows" ; a line of the text
+                    fcb       C$LF            ; start a new line
+                    fcc       "xtp Extended Type Code  wnd Window Number       val Valid Window Flag" ; a line of the text
+                    fcb       C$LF            ; start a new line
+                    fcc       "sty Window Screen Type  cpx X Corner Position   cpy Y Corner Position" ; a line of the text
+                    fcb       C$LF            ; start a new line
+                    fcc       "fgc Foreground Colour   bgc Background Colour   bdc Border Colour" ; a line of the text
+                    fcb       C$CR            ; end of the text
+HelpLen             equ       *-HelpMsg       ; its length
                     endc
 
-SynMsg
-                    fcc       "Syntax error:  "
-SynLen              equ       *-SynMsg
+Equal               fcc       "="             ; shown between the name and the value
 
-****************
-* miscellaneous error and help routines
+TypeMsg             fcc       "Not an SCF "   ; shown if the device is of another type
+                    ifne      XMODE           ; the end depends on the name
+                    fcc       "descriptor!"   ; for xmode
+                    else
+                    fcc       "path!"         ; for tmode
+                    endc
+CR                  fcb       C$CR            ; end of the line
+TypeLen             equ       *-TypeMsg       ; its length
 
-                    ifne      DOHELP
-MuchHelp
-                    leax      HelpMsg,pc
-                    ldy       #HelpLen
-                    bra       Helpprnt
+                    ifne      XMODE           ; only for xmode
+Sizemsg             fcc       "Module size out of range!" ; shown if the module does not fit or its options are wrong
+                    fcb       C$CR            ; end of the line
+Sizelen             equ       *-Sizemsg       ; its length
                     endc
 
-                    ifne      XMODE
-BadSize
-                    leax      Sizemsg,pc
-                    ldy       #Sizelen
-                    bra       AddHelp
+SynMsg              fcc       "Syntax error:  " ; shown before the option that is wrong
+SynLen              equ       *-SynMsg        ; its length
+
+* show one of the messages and leave. The help text comes after it if
+* DOHELP is 1
+                    ifne      DOHELP          ; only with the help text
+MuchHelp            leax      HelpMsg,pc      ; point at the long help text
+                    ldy       #HelpLen        ; get its length
+                    bra       Helpprnt        ; write it
                     endc
 
-BadType
-                    leax      TypeMsg,pc
-                    ldy       #TypeLen
+                    ifne      XMODE           ; only for xmode
+BadSize             leax      Sizemsg,pc      ; point at the message for the size
+                    ldy       #Sizelen        ; get its length
+                    bra       AddHelp         ; write it
+                    endc
 
-AddHelp
-                    lda       #2
-                    os9       I$WritLn
+BadType             leax      TypeMsg,pc      ; point at the message for the type
+                    ldy       #TypeLen        ; get its length
+
+AddHelp             lda       #2              ; write to standard error
+                    os9       I$WritLn        ; write the message
 Help
-                    ifne      DOHelp
-                    leax      UseMsg,pc
-                    ldy       #UseLen
-Helpprnt
-                    lda       #2
-                    os9       I$WritLn
+                    ifne      DOHelp          ; only with the help text
+                    leax      UseMsg,pc       ; point at the short help text
+                    ldy       #UseLen         ; get its length
+Helpprnt            lda       #2              ; write to standard error
+                    os9       I$WritLn        ; write it
                     endc
-                    lbra      OkayEnd2
+                    lbra      OkayEnd2        ; leave with no error
 
-****************
+* the start of the program. X points at the parameters. For xmode they
+* start with a slash and the name of a device, or a dash and the name
+* of a file. For tmode they can start with a period and the number of
+* a standard path. The options come after that
 Entry
-                    ifne      XMODE
-                    ldd       #0
-                    std       <ModAddr            zero mod flag
-                    sta       <PathNmbr           zero file flag
+                    ifne      XMODE           ; only for xmode
+                    ldd       #0              ; there is
+                    std       <ModAddr        ; no descriptor in memory
+                    sta       <PathNmbr       ; and no file
                     endc
-                    ldd       ,x+                 check for device name
-                    ifne      XMODE
-                    cmpa      #'-                 file option?
-                    bne       Link
+                    ldd       ,x+             ; get the first two characters
+                    ifne      XMODE           ; only for xmode
+                    cmpa      #'-             ; is it the name of a file
+                    bne       Link            ; branch if not
                     else
-                    stx       <ParmPtr
-                    clr       <PathNmbr
-                    cmpa      #'.                 dot? (for path specification)
-                    bne       Process             if not, process as option
-                    subb      #$30
-                    lbmi      Syntax
-                    cmpb      #$02
-                    lbgt      Syntax
-                    stb       <PathNmbr
-                    leax      2,x                 point passed char after '.'
+                    stx       <ParmPtr        ; save the pointer
+                    clr       <PathNmbr       ; use standard input if no path is given
+                    cmpa      #'.             ; is it the number of a path
+                    bne       Process         ; branch if not
+                    subb      #'0             ; make a number of it
+                    lbmi      Syntax          ; branch if it is below zero
+                    cmpb      #2              ; is it a standard path
+                    lbgt      Syntax          ; branch if not
+                    stb       <PathNmbr       ; save it
+                    leax      2,x             ; step past it
                     endc
-                    ifne      DOHELP
-                    cmpb      #'?                 help option?
-                    beq       MuchHelp
+                    ifne      DOHELP          ; only with the help text
+                    cmpb      #'?             ; is it a call for help
+                    beq       MuchHelp        ; branch if so
                     endc
-                    ifne      XMODE
-* Use Filename to Get Desc:
-                    lda       #UPDAT.             open path to module file
-                    os9       I$Open
-                    bcs       Help
-                    stx       <ParmPtr
-                    sta       <PathNmbr           save path number
-                    ldy       #MaxSize            max size
-                    leax      ModBuff,u           module buff
-                    os9       I$Read              get it
-                    lbcs      Error
-                    ldb       M$Opt,x
-                    clra                          [D] = option table size
-                    addd      #M$DTyp             add options start offset
-                    std       <OptEnd             save options end offset
-                    ldd       M$Size,x            get module size
-                    cmpd      #MaxSize            module size OK?
-                    bhi       BadSize             no, go return error...
-                    std       <ModSize
-                    bra       GotIt
-Link
-                    cmpa      #'/                 else must be /<devicename>
-                    bne       Help
-                    pshs      u
-                    lda       #Devic
-                    os9       F$Link              link to module
-                    bcs       Help
-                    stx       <ParmPtr            update after name
-                    tfr       u,x
-                    puls      u
-                    stx       <ModAddr
-                    ldb       M$Opt,x
-                    clra                          [D] = option table size
-                    addd      #M$DTyp             add options start offset
-                    std       <OptEnd             save options end offset
-                    ldd       M$Size,x            get module size
-                    cmpd      #MaxSize            module size OK?
-                    lbhi      BadSize             no, go report error...
-                    std       <ModSize
-                    tfr       d,y                 copy module size...
-                    pshs      u                   save data area pointer
-                    leau      ModBuff,u
+                    ifne      XMODE           ; only for xmode
 
-GetModLp
-                    lda       ,x+
-                    sta       ,u+
-                    leay      -1,y
-                    bne       GetModLp
-                    puls      u                   recover data area pointer
+* read the descriptor from a file
+                    lda       #UPDAT.         ; open it for reading and writing
+                    os9       I$Open          ; open the file
+                    bcs       Help            ; branch if that failed
+                    stx       <ParmPtr        ; save where the options start
+                    sta       <PathNmbr       ; save the path
+                    ldy       #MaxSize        ; read as much as fits
+                    leax      ModBuff,u       ; point at the buffer
+                    os9       I$Read          ; read the module
+                    lbcs      Error           ; branch if that failed
+                    ldb       M$Opt,x         ; get the size of its options
+                    clra                      ; make a word of it
+                    addd      #M$DTyp         ; add where they start
+                    std       <OptEnd         ; save where they end
+                    ldd       M$Size,x        ; get the size of the module
+                    cmpd      #MaxSize        ; does it fit
+                    bhi       BadSize         ; branch if not
+                    std       <ModSize        ; save it
+                    bra       GotIt           ; go on with the options
 
-GotIt
-                    ldd       <OptEnd             get option table end offset
-                    cmpd      <ModSize            is option table size OK?
-                    lbhs      BadSize             no, go report error...
-                    leax      ModBuff,u
-                    lda       M$DTyp,x            get device type
-                    lbne      BadType             SCF = $00
-                    ldx       <ParmPtr            point to input parms
-                    lbsr      SkipSpac            go skip leading spaces...
-                    cmpa      #C$CR               no options?
-                    lbeq      Info                ..yes, give info
-                    leax      -1,x
+* find the descriptor in memory and copy it
+Link                cmpa      #'/             ; is it the name of a device
+                    bne       Help            ; branch if not
+                    pshs      u               ; save the data pointer
+                    lda       #Devic          ; a device descriptor
+                    os9       F$Link          ; find it
+                    bcs       Help            ; branch if it is not there
+                    stx       <ParmPtr        ; save where the options start
+                    tfr       u,x             ; point at the module
+                    puls      u               ; get the data pointer back
+                    stx       <ModAddr        ; save the address of the module
+                    ldb       M$Opt,x         ; get the size of its options
+                    clra                      ; make a word of it
+                    addd      #M$DTyp         ; add where they start
+                    std       <OptEnd         ; save where they end
+                    ldd       M$Size,x        ; get the size of the module
+                    cmpd      #MaxSize        ; does it fit
+                    lbhi      BadSize         ; branch if not
+                    std       <ModSize        ; save it
+                    tfr       d,y             ; copy that many bytes
+                    pshs      u               ; save the data pointer
+                    leau      ModBuff,u       ; point at the buffer
+
+GetModLp            lda       ,x+             ; get a byte
+                    sta       ,u+             ; copy it
+                    leay      -1,y            ; count down
+                    bne       GetModLp        ; branch if there are more
+                    puls      u               ; get the data pointer back
+
+GotIt               ldd       <OptEnd         ; get the end of the options
+                    cmpd      <ModSize        ; is it inside the module
+                    lbhs      BadSize         ; branch if not
+                    leax      ModBuff,u       ; point at the copy
+                    lda       M$DTyp,x        ; is it a character device
+                    lbne      BadType         ; branch if not
+                    ldx       <ParmPtr        ; point at the parameters
+                    lbsr      SkipSpac        ; skip the spaces
+                    cmpa      #C$CR           ; are there no options
+                    lbeq      Info            ; branch if so to show them all
+                    leax      -1,x            ; point back at the first option
                     else
-Process
-                    leax      -1,x
-                    stx       <ParmPtr            save for syntax error use
-                    leax      ModBuff,u
-                    lda       <PathNmbr
-                    clrb
-                    os9       I$GetStt
-                    tst       ,x
-                    lbne      BadType
-                    ldx       <ParmPtr
-                    lbsr      SkipSpac            go skip leading spaces...
-                    cmpa      #C$CR               no options?
-                    lbeq      Info                ..yes, give info
-                    leax      -1,x
+
+* get the options of the path
+Process             leax      -1,x            ; point back at the first character
+                    stx       <ParmPtr        ; save that
+                    leax      ModBuff,u       ; point at the buffer
+                    lda       <PathNmbr       ; get the path
+                    clrb                      ; SS.Opt is zero
+                    os9       I$GetStt        ; get the options
+                    tst       ,x              ; is it a character device
+                    lbne      BadType         ; branch if not
+                    ldx       <ParmPtr        ; point at the parameters
+                    lbsr      SkipSpac        ; skip the spaces
+                    cmpa      #C$CR           ; are there no options
+                    lbeq      Info            ; branch if so to show them all
+                    leax      -1,x            ; point back at the first option
                     endc
 
-****************
-* X=ParmPtr
-* Find and Set Options:
+* do the options of the command line, each of which is a name, an
+* equal sign and a value. They change only the copy, so that nothing
+* happens if one of them is wrong
+FindLp10            lbsr      SkipSpac        ; skip the spaces
+                    stx       <ParmPtr        ; save where the option is
+                    cmpa      #C$CR           ; is it the end of the line
+                    lbeq      Verify          ; branch if so to use the copy
+                    leay      OptTable-6,pc   ; point one entry before the table
+                    pshs      u               ; save the data pointer
+                    ldu       ,x++            ; get the second and third letters
+                    ora       #$20            ; make the first one lower case
+                    exg       d,u             ; get these two
+                    ora       #$20            ; make the second one lower case
+                    orb       #$20            ; and the third one
+                    exg       d,u             ; put them back
 
-FindLp10
-                    lbsr      SkipSpac            get next input param
-                    stx       <ParmPtr            save for syntax error use
-                    cmpa      #C$CR               end?
-                    lbeq      Verify              ..yes, update module CRC
-                    leay      OptTable-6,pc       ready option table ptr
-                    pshs      u
-                    ldu       ,x++                get next two chars
-                    ora       #$20                convert 1st param char to lower case
-                    exg       d,u                 move [U] where we can convert param chars
-                    ora       #$20                convert 2nd param char...
-                    orb       #$20                convert 3rd...
-                    exg       d,u                 move back again
+FindLp20            leay      6,y             ; go to the next entry
+                    tst       ,y              ; is that the end of the table
+                    bmi       Syntax          ; branch if so
+                    cmpa      1,y             ; is the first letter right
+                    bne       FindLp20        ; branch if not
+                    cmpu      2,y             ; are the other two right
+                    bne       FindLp20        ; branch if not
+                    puls      u               ; get the data pointer back
+                    sty       <TxtPtr         ; save the entry
+                    ldd       ,x+             ; get the next two characters and step past the first
+                    cmpa      #'=             ; is there an equal sign
+                    bne       Syntax          ; branch if not
+                    cmpb      #C$CR           ; is there no value
+                    beq       Syntax          ; branch if so
+                    cmpb      #C$SPAC         ; is there a space
+                    beq       Syntax          ; branch if so
+                    ldb       5,y             ; get the size of the option
+                    beq       Syntax          ; branch if it cannot be changed
+                    stb       <Count          ; save it
+                    ldb       4,y             ; get its offset
+                    ifne      XMODE           ; only xmode has names
+                    bpl       NumOpt          ; branch if it is a number
 
-FindLp20
-                    leay      6,y                 next option entry
-                    tst       ,y                  last entry?
-                    bmi       Syntax              ..yes, bad option
-                    cmpa      1,y
-                    bne       FindLp20            same name?
-                    cmpu      2,y
-                    bne       FindLp20            ..no, loop
-* Found Option
-                    puls      u
-                    sty       <TxtPtr
-                    ldd       ,x+                 must be followed by "=", leave [X] pointing at char after "="
-                    cmpa      #'=
-                    bne       Syntax
-                    cmpb      #C$CR               rest of option missing?
-                    beq       Syntax              yes, go report error
-                    cmpb      #C$SPAC             rest of option missing?
-                    beq       Syntax              yes, go report error
-                    ldb       5,y                 get # of bytes
-                    beq       Syntax              0 bytes, not allowed to change this option
-                    stb       <Count
-                    ldb       4,y                 get option offset or offset to option offset
-                    ifne      XMODE
-                    bpl       NumOpt              option offset, go set hexadecimal option
-* Get CHAR input and set option:
-                    andb      #^Sign              clear sign bit of offset to string offset
-                    clra                          [D] = offset to string offset within module
-                    cmpd      <ModSize            is it OK?
-                    bhs       Syntax              no, go report error...
-                    leay      ModBuff,u           point to module
-                    ldd       b,y                 get offset to string
-                    cmpd      <ModSize            is it OK?
-                    bhs       Syntax              no, go report error...
-                    leay      d,y                 point to option
-                    pshs      y                   save option pointer
-                    os9       F$PrsNam            valid OS-9 name?
-                    puls      y                   recover option pointer (end of name pointer lost)
-                    bcs       Syntax              no, go report error
-                    cmpa      #C$SPAC             space delimiter char?
-                    beq       ChkLen              yes, go check name length...
-                    cmpa      #C$CR               <CR> delimiter char?
-                    bne       Syntax              no, go report error
+* change the device name. The new one goes over the old one, so there
+* must be room for it in the module
+                    andb      #^Sign          ; clear the sign bit
+                    clra                      ; make a word of it
+                    cmpd      <ModSize        ; is it inside the module
+                    bhs       Syntax          ; branch if not
+                    leay      ModBuff,u       ; point at the copy
+                    ldd       b,y             ; get the offset of the name
+                    cmpd      <ModSize        ; is it inside the module
+                    bhs       Syntax          ; branch if not
+                    leay      d,y             ; point at the name
+                    pshs      y               ; save that
+                    os9       F$PrsNam        ; is the new one a legal name
+                    puls      y               ; get the pointer to the old one back
+                    bcs       Syntax          ; branch if it is not
+                    cmpa      #C$SPAC         ; does a space end it
+                    beq       ChkLen          ; branch if so
+                    cmpa      #C$CR           ; does the line end there
+                    bne       Syntax          ; branch if not
 
-ChkLen
-                    cmpb      <Count              name length OK?
-                    bhi       Syntax              no, go report error...
+ChkLen              cmpb      <Count          ; is it too long
+                    bhi       Syntax          ; branch if so
 
-SetChrLp
-                    lda       ,x+                 get character
-                    sta       ,y+                 save it to module copy
-                    decb                          done yet?
-                    bne       SetChrLp            no, go copy another char...
-                    lda       -1,y                get last char
-                    ora       #Sign               set sign bit
-                    sta       -1,y                save last char
-                    lbra      FindLp10            go do next...
+SetChrLp            lda       ,x+             ; get a character
+                    sta       ,y+             ; put it in the copy
+                    decb                      ; count down
+                    bne       SetChrLp        ; branch if there are more
+                    lda       -1,y            ; get the last one
+                    ora       #Sign           ; mark it as the end
+                    sta       -1,y            ; put it back
+                    lbra      FindLp10        ; do the next option
                     else
-                    lbra      NumOpt              option offset, go set hexadecimal option
+                    lbra      NumOpt          ; all options of tmode are numbers
                     endc
 
-* Syntax Error:
-Syntax
-                    leax      SynMsg,pc
-                    ldy       #SynLen
-                    lda       #2
-                    os9       I$Write
-                    ldx       <ParmPtr
-                    leax      -1,x
-                    pshs      x
-                    ldy       #0
+* show the option that is wrong and leave
+Syntax              leax      SynMsg,pc       ; point at the message
+                    ldy       #SynLen         ; get its length
+                    lda       #2              ; write to standard error
+                    os9       I$Write         ; write it
+                    ldx       <ParmPtr        ; point after the first character of the option
+                    leax      -1,x            ; point at that character
+                    pshs      x               ; save it
+                    ldy       #0              ; start with no length
 
-CntLoop
-                    leay      1,y
-                    lda       ,x+
-                    cmpa      #C$CR
-                    beq       SynSay
-                    cmpa      #C$SPAC
-                    bne       CntLoop
+CntLoop             leay      1,y             ; count a character
+                    lda       ,x+             ; get it
+                    cmpa      #C$CR           ; is it the end of the line
+                    beq       SynSay          ; branch if so
+                    cmpa      #C$SPAC         ; is it a space
+                    bne       CntLoop         ; branch if not
 
-SynSay
-                    puls      x
-                    lda       #2
-                    os9       I$Write             output err
-                    lbra      OkayEnd
+SynSay              puls      x               ; point at the option
+                    lda       #2              ; write to standard error
+                    os9       I$Write         ; write it
+                    lbra      OkayEnd         ; leave with no error
 
-* Get Hex Input and Set Option:
+* get the hexadecimal number at X and put it in the option
 NumOpt
-                    ifne      XMODE
-                    clra                          [D] = option offset within module
-                    cmpd      <OptEnd             is it OK?
-                    bhs       Syntax              no, go report error...
+                    ifne      XMODE           ; only xmode knows the end of the options
+                    clra                      ; make a word of the offset
+                    cmpd      <OptEnd         ; is it inside the options
+                    bhs       Syntax          ; branch if not as this descriptor does not have it
                     endc
-                    clr       <HexIn              zero hex input bytes
-                    clr       <HexIn+1
+                    clr       <HexIn          ; start
+                    clr       <HexIn+1        ; with zero
 
-SetNumLp
-                    lda       ,x+                 get next #
-                    cmpa      #C$SPAC             end of number?
-                    beq       SetNum2             ..yes, set option
-                    cmpa      #C$CR               end of line?
-                    beq       SetNum1             ..yes, set option
-* Convert ASCII Hex-->Byte:
-                    suba      #$30                make number from ASCII
-                    bmi       Syntax
-                    cmpa      #10                 is it number?
-                    bcs       Num
-                    anda      #$5F                make uppercase
-                    suba      #$11-$0A            make hex $A-$F
-                    cmpa      #$0A
-                    bcs       Syntax
-                    cmpa      #$10                not hex char?
-                    bcc       Syntax
+SetNumLp            lda       ,x+             ; get a character
+                    cmpa      #C$SPAC         ; is it the end of the number
+                    beq       SetNum2         ; branch if so
+                    cmpa      #C$CR           ; is it the end of the line
+                    beq       SetNum1         ; branch if so
+                    suba      #'0             ; make a number of it
+                    bmi       Syntax          ; branch if it is not a digit
+                    cmpa      #10             ; is it below ten
+                    bcs       Num             ; branch if so
+                    anda      #$5F            ; make a letter upper case
+                    suba      #$11-$0A        ; make it ten or more
+                    cmpa      #10             ; is it below A
+                    bcs       Syntax          ; branch if so as it is not a digit
+                    cmpa      #16             ; is it above F
+                    bcc       Syntax          ; branch if so as it is not a digit
 
-Num
-                    ldb       #16                 fancy asl *4
-                    mul
-                    pshs      b                   save top 4 bits
-                    ldd       <HexIn
-                    rol       ,s
-                    rolb
-                    rola
-                    rol       ,s
-                    rolb
-                    rola
-                    rol       ,s
-                    rolb
-                    rola
-                    rol       ,s
-                    rolb
-                    rola
-                    std       <HexIn
-                    puls      b                   drop temp
-                    bra       SetNumLp            ..loop
+Num                 ldb       #16             ; move the digit to
+                    mul                       ; the upper four bits
+                    pshs      b               ; save that
+                    ldd       <HexIn          ; get the number so far
+                    rol       ,s              ; shift
+                    rolb                      ; the first
+                    rola                      ; bit in
+                    rol       ,s              ; shift
+                    rolb                      ; the second
+                    rola                      ; bit in
+                    rol       ,s              ; shift
+                    rolb                      ; the third
+                    rola                      ; bit in
+                    rol       ,s              ; shift
+                    rolb                      ; the last
+                    rola                      ; bit in
+                    std       <HexIn          ; save the number
+                    puls      b               ; drop the digit
+                    bra       SetNumLp        ; do the next one
 
-SetNum1
-                    leax      -1,x                reset so can find <CR>
+SetNum1             leax      -1,x            ; point back at the end of the line
 
-SetNum2
-                    ldb       4,y                 get option offset
-                    leay      ModBuff,u           point to module
-                    leay      b,y                 point to option
-                    ldd       <HexIn              pick up hex input
-                    dec       <Count
-                    beq       SetOne
-                    std       ,y                  set two byte option
-                    lbra      FindLp10
+SetNum2             ldb       4,y             ; get the offset of the option
+                    leay      ModBuff,u       ; point at the copy
+                    leay      b,y             ; point at the option
+                    ldd       <HexIn          ; get the number
+                    dec       <Count          ; does the option have one byte
+                    beq       SetOne          ; branch if so
+                    std       ,y              ; change both bytes
+                    lbra      FindLp10        ; do the next option
 
-SetOne
-                    tsta
-                    lbne      Syntax
-                    stb       ,y                  set one byte option
+SetOne              tsta                      ; does the number fit in one byte
+                    lbne      Syntax          ; branch if not
+                    stb       ,y              ; change it
 
-SetNDone
-                    lbra      FindLp10
+SetNDone            lbra      FindLp10        ; do the next option
 
-* --------------
-* Skip Spaces:
-SkipSpac
-                    lda       ,x+
-                    cmpa      #C$SPAC
-                    beq       SkipSpac
-                    rts
+* skip the spaces at X. On return A has the character after them and X
+* points after that one
+SkipSpac            lda       ,x+             ; get a character
+                    cmpa      #C$SPAC         ; is it a space
+                    beq       SkipSpac        ; branch if so to skip it
+                    rts                       ; return to the caller
 
-* --------------
-* Update Module CRC:
+* all the options were right, so use the copy. For xmode it needs a
+* new CRC. It goes to the file or to the descriptor in memory
 Verify
-                    ifne      XMODE
-                    pshs      u                   save data ptr
-                    leau      ModBuff,u
-                    tfr       u,x                 X is mod address
-                    ldy       M$Size,x            Y is mod size
-                    leay      -3,y                beginning of chksum
-                    tfr       y,d                 Y is byte count
-                    leau      d,u                 set U to chksum
-                    lda       #$FF                init chksum
-                    sta       ,u
-                    sta       1,u
-                    sta       2,u
-                    pshs      u
-                    os9       F$CRC               calc new crc
-                    puls      u
-                    com       ,u+                 fix it up right
-                    com       ,u+
-                    com       ,u
-                    lda       <PathNmbr           was it file?
-                    beq       MemMod              ..no, in memory
-                    ldx       #0
-                    tfr       x,u
-                    os9       I$Seek              go back to file begin
-                    bcs       Error
-                    puls      u
-                    leax      ModBuff,u
-                    ldy       <ModSize
-                    os9       I$Write             update module file
+                    ifne      XMODE           ; only for xmode
+                    pshs      u               ; save the data pointer
+                    leau      ModBuff,u       ; point at the copy
+                    tfr       u,x             ; that is where the module starts
+                    ldy       M$Size,x        ; get its size
+                    leay      -3,y            ; leave out the CRC
+                    tfr       y,d             ; do that many bytes
+                    leau      d,u             ; point at the CRC
+                    lda       #$FF            ; start
+                    sta       ,u              ; with
+                    sta       1,u             ; all bits
+                    sta       2,u             ; of it set
+                    pshs      u               ; save where it is
+                    os9       F$CRC           ; work it out
+                    puls      u               ; point at it again
+                    com       ,u+             ; a module has
+                    com       ,u+             ; the complement
+                    com       ,u              ; of it
+                    lda       <PathNmbr       ; is there a file
+                    beq       MemMod          ; branch if not
+                    ldx       #0              ; go to byte
+                    tfr       x,u             ; zero
+                    os9       I$Seek          ; of the file
+                    bcs       Error           ; branch if that failed
+                    puls      u               ; get the data pointer back
+                    leax      ModBuff,u       ; point at the copy
+                    ldy       <ModSize        ; get its size
+                    os9       I$Write         ; write it over the old one
                     else
-                    leax      ModBuff,u
-                    lda       <PathNmbr
-                    clrb
-                    os9       I$SetStt
+                    leax      ModBuff,u       ; point at the copy
+                    lda       <PathNmbr       ; get the path
+                    clrb                      ; SS.Opt is zero
+                    os9       I$SetStt        ; set the options
                     endc
-                    bra       OkayEnd
+                    bra       OkayEnd         ; leave with no error
 
-                    ifne      XMODE
-MemMod
-                    ldu       ,s                  get data area pointer
-                    leax      ModBuff,u
-                    ldy       <ModSize
-                    ldu       <ModAddr
+                    ifne      XMODE           ; only for xmode
+MemMod              ldu       ,s              ; get the data pointer
+                    leax      ModBuff,u       ; point at the copy
+                    ldy       <ModSize        ; get its size
+                    ldu       <ModAddr        ; point at the descriptor
 
-PutModLp
-                    lda       ,x+
-                    sta       ,u+
-                    leay      -1,y
-                    bne       PutModLp
-                    puls      u                   recover data area pointer
-                    bra       OkayEnd2
+PutModLp            lda       ,x+             ; get a byte
+                    sta       ,u+             ; put it in the descriptor
+                    leay      -1,y            ; count down
+                    bne       PutModLp        ; branch if there are more
+                    puls      u               ; get the data pointer back
+                    bra       OkayEnd2        ; leave with no error
                     endc
 
 OkayEnd
-*         bsr   OutCR
 
-OkayEnd2
-                    clrb                          okay
+* leave the program. Error is for a system call that failed and has
+* its code in B
+OkayEnd2            clrb                      ; there was no error
 Error
-                    ifne      XMODE
-                    pshs      b,cc
-                    ldu       <ModAddr
-                    beq       Bye
-                    os9       F$UnLink
+                    ifne      XMODE           ; only for xmode
+                    pshs      b,cc            ; save the result
+                    ldu       <ModAddr        ; is there a descriptor from memory
+                    beq       Bye             ; branch if not
+                    os9       F$UnLink        ; let it go
 
-Bye
-                    puls      b,cc
+Bye                 puls      b,cc            ; get the result back
                     endc
-                    os9       F$Exit              we're done...
+                    os9       F$Exit          ; leave the program
 
-* --------------
-* Print a <CR>:
-OutCR
-                    leax      CR,pc
-                    ldy       #1
-                    lda       #1
-                    os9       I$WritLn
-                    rts
+* end the line on standard output
+OutCR               leax      CR,pc           ; point at a carriage return
+                    ldy       #1              ; write one character
+                    lda       #1              ; write to standard output
+                    os9       I$WritLn        ; write it
+                    rts                       ; return to the caller
 
-****************
-* Output Current Desc Info:
+* show all the options, eight to a line. For tmode the name of the
+* device comes first
 Info
-                    ifne      TMODE
-                    lda       <PathNmbr
-                    leax      Buffer,u
-                    ldb       #PDELIM
-                    stb       ,x+
-                    ldb       #SS.DevNm
-                    os9       I$GetStt
-go@                 ldb       ,x+
-                    bpl       go@
-                    andb      #$7F
-                    stb       -1,x
-                    ldb       #C$CR
-                    stb       ,x
-                    leax      Buffer,u
-                    ldy       #80
-                    lda       #$01
-                    os9       I$WritLn
+                    ifne      TMODE           ; only for tmode
+                    lda       <PathNmbr       ; get the path
+                    leax      Buffer,u        ; point at the space for the name
+                    ldb       #PDELIM         ; start it
+                    stb       ,x+             ; with a slash
+                    ldb       #SS.DevNm       ; ask for the name of the device
+                    os9       I$GetStt        ; get it
+go@                 ldb       ,x+             ; get a character
+                    bpl       go@             ; branch if it is not the last one
+                    andb      #$7F            ; drop the bit that marks it
+                    stb       -1,x            ; put it back
+                    ldb       #C$CR           ; end
+                    stb       ,x              ; the line
+                    leax      Buffer,u        ; point at the name
+                    ldy       #80             ; write no more than this
+                    lda       #1              ; write to standard output
+                    os9       I$WritLn        ; write it
                     endc
 
-                    leax      OptTable,pc         point to text table
-                    stx       <TxtPtr
+                    leax      OptTable,pc     ; point at the options
+                    stx       <TxtPtr         ; start with the first one
 
-                    clr       ,-s
-InfoLoop
-                    ldx       <TxtPtr
-                    ldy       #4
-                    lbsr      OutPut              print option name
-                    leax      Equal,pc
-                    ldy       #1
-                    lbsr      OutPut              print =
-                    ldx       <TxtPtr
-                    ldb       4,x                 get offset to HEX option;  if minus, offset to option offset
-                    ifne      XMODE
-                    bpl       PrintHex            go do simple offset to HEX option
-                    andb      #^Sign              clear sign bit
-                    clra                          [D] = offset to string offset within module
-                    cmpd      <ModSize            is it OK?
-                    bhs       MovePtr             no, skip this option...
-                    leay      ModBuff,u           point [Y] to module work copy
-                    ldd       b,y                 get string offset within module
-                    cmpd      <ModSize            is string offset OK?
-                    bhs       MovePtr             no, skip this option...
-                    leay      d,y                 point [Y] to CHAR string
-                    lda       #BuffSize           get max. chars to print
-                    leax      Buffer,u            point [X] to CHAR string buffer
-                    clr       <Count              init counter
+                    clr       ,-s             ; none have been shown
+InfoLoop            ldx       <TxtPtr         ; point at the entry
+                    ldy       #4              ; a space and the name
+                    lbsr      OutPut          ; write them
+                    leax      Equal,pc        ; point at the equal sign
+                    ldy       #1              ; write one character
+                    lbsr      OutPut          ; write it
+                    ldx       <TxtPtr         ; point at the entry again
+                    ldb       4,x             ; get the offset of the option
+                    ifne      XMODE           ; only xmode has names
+                    bpl       PrintHex        ; branch if it is a number
+                    andb      #^Sign          ; clear the sign bit
+                    clra                      ; make a word of it
+                    cmpd      <ModSize        ; is it inside the module
+                    bhs       MovePtr         ; branch if not to leave the value empty
+                    leay      ModBuff,u       ; point at the copy
+                    ldd       b,y             ; get the offset of the text
+                    cmpd      <ModSize        ; is it inside the module
+                    bhs       MovePtr         ; branch if not to leave the value empty
+                    leay      d,y             ; point at the text
+                    lda       #BuffSize       ; copy no more than this
+                    leax      Buffer,u        ; point at the buffer
+                    clr       <Count          ; count the characters
 
-CharCopy            ldb       ,y+                 get char
-                    bpl       NotLast             sign bit clear so not last, go on...
-                    andb      #^Sign              clear sign bit
-                    lda       #1                  set up as last char
+CharCopy            ldb       ,y+             ; get a character
+                    bpl       NotLast         ; branch if it is not the last one
+                    andb      #^Sign          ; drop the bit that marks it
+                    lda       #1              ; make it the last one here
 
-NotLast             stb       ,x+
-                    inc       <Count              count chars in string
-                    deca                          done yet?
-                    bne       CharCopy            no, go do another char...
-                    ldb       <Count              get chars in string ([A]=0, so [D]=char count)
-                    tfr       d,y                 module name length into [Y]
-                    leax      Buffer,u            point [X] to CHAR string copy
-                    bsr       OutPut              print CHAR string
-                    bra       MovePtr             skip HEX output routine
+NotLast             stb       ,x+             ; copy it
+                    inc       <Count          ; count it
+                    deca                      ; was that the last one
+                    bne       CharCopy        ; branch if not
+                    ldb       <Count          ; get the count
+                    tfr       d,y             ; with a high byte of zero
+                    leax      Buffer,u        ; point at the buffer
+                    bsr       OutPut          ; write the text
+                    bra       MovePtr         ; go to the next option
                     endc
 
-* Print Hex Option Values:
-PrintHex
-                    ldx       <TxtPtr
-                    ldb       5,x                 get # of digits
-                    stb       <Count
-                    ldb       4,x                 get option offset in module
-                    ifne      XMODE
-                    clra                          [D] = option offset within module
-                    cmpd      <OptEnd             is option offset OK?
-                    bhs       MovePtr             no, skip this option...
+* show an option that is a number
+PrintHex            ldx       <TxtPtr         ; point at the entry
+                    ldb       5,x             ; get the size of the option
+                    stb       <Count          ; save it
+                    ldb       4,x             ; get its offset
+                    ifne      XMODE           ; only xmode knows the end of the options
+                    clra                      ; make a word of it
+                    cmpd      <OptEnd         ; is it inside the options
+                    bhs       MovePtr         ; branch if not to leave the value empty
                     endc
-                    leax      ModBuff,u           point [X] to module work copy
-                    abx                           point [X] to option
-                    stx       <DataPtr
+                    leax      ModBuff,u       ; point at the copy
+                    abx                       ; point at the option
+                    stx       <DataPtr        ; save that
 
-* Print One Byte:
-NumLoop
-                    ldx       <DataPtr
-                    lda       ,x+
-                    stx       <DataPtr
-                    pshs      a
-                    lsra
-                    lsra
-                    lsra
-                    lsra
-                    bsr       OutOne
-                    puls      a
-                    anda      #$0F
-                    bsr       OutOne
-                    dec       <Count
-                    bne       NumLoop
+NumLoop             ldx       <DataPtr        ; point at the next byte
+                    lda       ,x+             ; get it
+                    stx       <DataPtr        ; save where the one after it is
+                    pshs      a               ; save the byte
+                    lsra                      ; get
+                    lsra                      ; the
+                    lsra                      ; upper
+                    lsra                      ; four bits
+                    bsr       OutOne          ; show them
+                    puls      a               ; get the byte back
+                    anda      #$0F            ; get the lower four bits
+                    bsr       OutOne          ; show them
+                    dec       <Count          ; was that the last byte
+                    bne       NumLoop         ; branch if not
 
-MovePtr
-                    ldx       <TxtPtr
-                    leax      6,x
-                    stx       <TxtPtr
-                    ldb       ,s+
-                    incb
-                    cmpb      #TablOpts
-                    lbeq      OkayEnd             done...
-                    pshs      b
-                    bitb      #$07                # of options remaining evenly divisible by eight?
-                    lbne      InfoLoop            no, go print next option on same line
-                    lbsr      OutCR               <CR> after every 8th option
-                    lbra      InfoLoop            ..loop
+MovePtr             ldx       <TxtPtr         ; point at the entry
+                    leax      6,x             ; go to the next one
+                    stx       <TxtPtr         ; save that
+                    ldb       ,s+             ; get the count of the options
+                    incb                      ; count this one
+                    cmpb      #TablOpts       ; was that the last one
+                    lbeq      OkayEnd         ; branch if so
+                    pshs      b               ; save the count
+                    bitb      #7              ; have eight more been shown
+                    lbne      InfoLoop        ; branch if not
+                    lbsr      OutCR           ; end the line
+                    lbra      InfoLoop        ; show the next option
 
-* --------------
-* Print 1/2 Byte Hex Char:
-OutOne
-                    cmpa      #10
-                    bcs       Number
-                    adda      #$11-10             make alpha
+* show the hexadecimal digit in A
+OutOne              cmpa      #10             ; is it below ten
+                    bcs       Number          ; branch if so
+                    adda      #$11-10         ; go on with the letters
 
-Number
-                    adda      #$30                make ASCII
-                    sta       <Buffer
-                    leax      Buffer,u
-                    ldy       #1
+Number              adda      #'0             ; make a character of it
+                    sta       <Buffer         ; put it in the buffer
+                    leax      Buffer,u        ; point at it
+                    ldy       #1              ; write one character
 
-OutPut
-                    lda       #$01
-                    os9       I$Write
-                    lbcs      Error
-                    rts
+* write Y characters at X to standard output
+OutPut              lda       #1              ; write to standard output
+                    os9       I$Write         ; write them
+                    lbcs      Error           ; branch if that failed
+                    rts                       ; return to the caller
 
-                    emod
-Size                equ       *
-                    end
-
+                    emod                      ; module CRC
+Size                equ       *               ; the end of the module
+                    end                       ; end of the source

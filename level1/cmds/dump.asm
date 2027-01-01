@@ -39,426 +39,475 @@
                     ttl       Show file contents in hex
 
                     ifp1
-                    use       defsfile
+                    use       defsfile        ; the system definitions
                     endc
 
 * Tweakable options
-DOSCSIZ             set       1                   1 = include SS.ScSiz code, 0 = leave out
-DOHELP              set       0                   1 = include help message, 0 = leave out
-BUFSZ               set       80                  (max 127)
+DOSCSIZ             set       1               ; include the screen size check when not zero
+DOHELP              set       0               ; include the help message when not zero
+BUFSZ               set       80              ; size of the output line buffer which must not exceed 127
 
 tylg                set       Prgrm+Objct
 atrv                set       ReEnt+rev
 rev                 set       1
 edition             set       8
 
-                    org       0
-nonopts             rmb       1                   0=No file/module names found, <>0=at least 1 file/module name found
-D.Prm               rmb       2                   Ptr to parameters we were passed (filename(s), options)
-D.Hdr               rmb       1                   0=print header line, <>0=do NOT print header line
-D.Mem               rmb       1                   0=dump from file on disk, <>0=dump from file in Module directory (RAM)
-                    IFNE      DOSCSIZ
-narrow              rmb       1                   0=80 column, <>0=32 column
-                    ENDC
-Mode                rmb       1                   I$Open Mode bit flags (READ. or READ.+EXEC.)
-D.Opn               rmb       1
-D.Beg               rmb       2                   Ptr to start of module in memory (if doing -m)
-D.End               rmb       2                   Ptr to end of module in memory (if doing -m)
-AddrMSW             rmb       2                   MSW of 32 bit Address in file
-AddrLSW             rmb       2                   LSW of 32 bit Address in file
-D.Len               rmb       2
-HexPtr              rmb       2                   Ptr to current position in TxtBuf for HEX chars
-ASCIIPtr            rmb       2                   Ptr to current position in TxtBuf for ASCII chars
-Datbuf              rmb       16
-Txtbuf              rmb       BUFSZ               text buffer to build output lines in
-                    rmb       128
-datsz               equ       .
+                    org       0               ; the data area
+nonopts             rmb       1               ; not zero once a file or module name has been found
+D.Prm               rmb       2               ; the next parameter to read
+D.Hdr               rmb       1               ; not zero to leave out the header lines
+D.Mem               rmb       1               ; not zero to dump a module in memory instead of a file
+                    ifne      DOSCSIZ         ; when the screen size check is included
+narrow              rmb       1               ; not zero to use the 32 column layout
+                    endc
+Mode                rmb       1               ; the access mode for opening files
+D.Opn               rmb       1               ; the path to the file being dumped
+D.Beg               rmb       2               ; the next byte to dump from a module in memory
+D.End               rmb       2               ; the end of the module in memory
+AddrMSW             rmb       2               ; the high word of the 32 bit address being shown
+AddrLSW             rmb       2               ; the low word of the 32 bit address being shown
+D.Len               rmb       2               ; the number of source bytes on each output line
+HexPtr              rmb       2               ; where the next hexadecimal digit goes in the line buffer
+ASCIIPtr            rmb       2               ; where the next ASCII character goes in the line buffer
+Datbuf              rmb       16              ; the source bytes read from the file for one line
+Txtbuf              rmb       BUFSZ           ; the buffer where each output line is built
+                    rmb       128             ; room for the stack and the parameters
+datsz               equ       .               ; the size of the data area
 
-                    mod       length,name,tylg,atrv,start,datsz
+                    mod       length,name,tylg,atrv,start,datsz ; module header
 
-name                fcs       /Dump/
-                    fcb       edition
+* the module name and edition
+name                fcs       /Dump/          ; module name
+                    fcb       edition         ; module edition
 
-* 80 column header
-title               fcc       /Address   0 1  2 3  4 5  6 7  8 9  A B  C D  E F  0 2 4 6 8 A C E/
-titlelen            equ       *-title
+* the header for the wide layout, used when the screen has room for
+* more columns than the headings take. Each line shows a 32 bit
+* address, 16 bytes in hexadecimal and the same bytes in ASCII. The
+* headings have no carriage return of their own and run on into caret,
+* which is also printed alone as an empty line
+title               fcc       /Address   0 1  2 3  4 5  6 7  8 9  A B  C D  E F  0 2 4 6 8 A C E/ ; the wide column headings
+titlelen            equ       *-title         ; the length of the wide column headings
 
-caret               fcb       C$CR
-flund               fcc       /-------- ---- ---- ---- ---- ---- ---- ---- ----  ----------------/
-                    fcb       C$CR
-                    IFNE      DOSCSIZ
-* 32 column header
-short               fcc       /     0 1 2 3 4 5 6 7  0 2 4 6/
-                    fcb       C$LF
-                    fcc       /Addr 8 9 A B C D E F  8 A C E/
-                    fcb       C$CR
-shund               fcc       /==== +-+-+-+-+-+-+-+- +-+-+-+-/
-                    fcb       C$CR
-                    ENDC
+caret               fcb       C$CR            ; ends the wide headings and also prints a blank line
+flund               fcc       /-------- ---- ---- ---- ---- ---- ---- ---- ----  ----------------/ ; the wide underline
+                    fcb       C$CR            ; end of the wide underline
+                    ifne      DOSCSIZ         ; when the screen size check is included
 
-start               stx       <D.Prm              Save ptr to parm area
-                    clra
-                    sta       <D.Hdr              Default to print header line ON
-                    sta       <D.Mem              Default to dump file from DISK
-                    sta       <nonopts            Flag that NO file or modules names have been found yet
-                    inca
-                    sta       <Mode               I$OPEN mode bit flags (set to READ. or READ.+EXEC.)
-                    IFNE      DOSCSIZ
-                    clr       <narrow             assume wide
-* Check screen size
-                    ldb       #SS.ScSiz           Ask for our screen size
-                    os9       I$GetStt
-                    bcs       Pass1
-                    cmpx      #titlelen+1         Is our current screen width big enough for 80 column?
-                    bge       PrePass             Yes, continue
-                    sta       <narrow             No, set flag to use narrow 32 column
-PrePass             ldx       <D.Prm
-                    ENDC
+* the header for the narrow layout, used on a 32 column screen. Each
+* line shows the low 16 bits of the address, 8 bytes in hexadecimal
+* and the same bytes in ASCII. The headings are two rows printed by a
+* single write
+short               fcc       /     0 1 2 3 4 5 6 7  0 2 4 6/ ; the first row of narrow headings
+                    fcb       C$LF            ; move down to the second row
+                    fcc       /Addr 8 9 A B C D E F  8 A C E/ ; the second row of narrow headings
+                    fcb       C$CR            ; end of the narrow headings
+shund               fcc       /==== +-+-+-+-+-+-+-+- +-+-+-+-/ ; the narrow underline
+                    fcb       C$CR            ; end of the narrow underline
+                    endc
 
-* Pass1 - process any options. This handles multiple option flags following a
-*  single '-' or multiple '-' options
-* LCB change - wipe them out with spaces as they are flagged.
-* Entry: X = ptr to cmd line
-* Skip over spaces
-Pass1               lda       ,x+                 Get char from parms
-                    cmpa      #C$SPAC             Space?
-                    beq       Pass1               Yes, skip to next parm char
-* Check for EOL
-                    cmpa      #C$CR               End of parameters?
-                    beq       Pass2               Yes, go do second pass (for filenames)
-* Check for option
-                    cmpa      #'-                 No, is it a '-' (for an option flag)?
-                    bne       Pass1               No, must be part of a filename (which we are skipping for now)
-                    pshs      x                   Save current ptr into parms
-                    leax      -1,x                Drop back 1
-                    cmpx      <D.Prm              Is '-' the very first char in parms?
-                    puls      x                   Restore parm ptr w/o changing CMPX flags
-                    beq       OptPass0            Very first parm char is '-', skip checking for a leading space
-* Make sure we aren't dealing with a filename with a '-' in it
-                    lda       -2,x                Get char previous to '-'
-                    cmpa      #C$SPAC             Was it a space (indicating option, not filename)?
-                    bne       Pass1               No, must be part of a filename, go onto next character in parms
-OptPass0            ldb       #C$SPAC             Yes, change '-' to space for 2nd pass
-                    stb       -1,x
-* Checking option flags
-* Here, X points to an option char
-OptPass             lda       ,x+                 Get option char from parms
-                    cmpa      #C$SPAC             Is it a space? (ie we are done current block of option flags)?
-                    beq       Pass1               Yes, go back to check for parm OR filename
-                    cmpa      #C$CR               No, is it the end of the parameter chars?
-                    beq       Pass2               Yes, done all options, now process filenames
-                    anda      #$DF                No, force uppercase for parm character
-                    stb       -1,x                Replace option letter in parm buffer with space for pass2
-IsItH               cmpa      #'H                 Is it -H for no header?
-                    bne       IsItM               No, check next
-* Process H here
-                    sta       <D.Hdr              Flag that we do NOT want header line
-                    bra       OptPass             Check if any more parm characters in current block
+* the program starts here with X pointing at the parameters and U at
+* the data area. Set the default options
+start               stx       <D.Prm          ; save the pointer to the parameters
+                    clra                      ; zero for the default settings
+                    sta       <D.Hdr          ; print the header lines by default
+                    sta       <D.Mem          ; dump from a file by default
+                    sta       <nonopts        ; no file or module name has been found yet
+                    inca                      ; make the read access mode which is also the standard output path
+                    sta       <Mode           ; open files for reading by default
+                    ifne      DOSCSIZ         ; when the screen size check is included
+                    clr       <narrow         ; assume a wide screen
 
-IsItM               cmpa      #'M                 Is it -M for dump module in memory?
-                    bne       IsItX               No, check next
-* Process M here
-                    sta       <D.Mem              Flag the we are dumping module from memory (not file)
-                    bra       OptPass             Check if any more parm characters in current block
+* choose the layout from the width of standard output. If the size is
+* not available the wide layout is used. A still holds 1, which is
+* both the path number and the value that marks a narrow screen
+                    ldb       #SS.ScSiz       ; ask for the screen size
+                    os9       I$GetStt        ; get the width of standard output in X
+                    bcs       Pass1           ; branch if that failed and stay with the wide layout
+                    cmpx      #titlelen+1     ; is the screen wide enough for the wide layout
+                    bge       PrePass         ; branch if so
+                    sta       <narrow         ; use the narrow layout
+PrePass             ldx       <D.Prm          ; point at the parameters again
+                    endc
 
-IsItX               cmpa      #'X                 Is it -X for file is in eXecution directory?
-                    bne       ShowHelp            No, illegal option so print help (if present)
-* Process X here
-                    lda       <Mode               Get current MODE bit flags (set to READ. right now)
-                    ora       #EXEC.              Add in the EXEC. bit
-                    sta       <Mode               Save it back
-                    bra       OptPass             Check if any more parm characters in current block
+* the first pass handles the options and skips the names. X points at
+* the parameters. Several letters may follow one hyphen, and there may
+* be several groups of options, before or after the names. Each option
+* is overwritten with spaces so that the second pass sees only names
+Pass1               lda       ,x+             ; get the next parameter character
+                    cmpa      #C$SPAC         ; is it a space
+                    beq       Pass1           ; loop if so to skip it
+                    cmpa      #C$CR           ; is it the end of the parameters
+                    beq       Pass2           ; branch if so to process the names
+                    cmpa      #'-             ; does it start an option
+                    bne       Pass1           ; loop if not as it belongs to a name
 
-                    IFNE      DOHELP
-ShowHelp            leax      HelpMsg,pcr         Point to help message
-                    lda       #2                  Std error path
-                    ldy       #HelpLen            Length of help message
-                    os9       I$Write             Print help out
-                    bra       ExitOk              Exit w/o error
-                    ENDC
+* a hyphen only starts an option at the very beginning of the
+* parameters or after a space. Anywhere else it is part of a name
+                    pshs      x               ; keep the parameter pointer
+                    leax      -1,x            ; step back to the hyphen
+                    cmpx      <D.Prm          ; is the hyphen the very first parameter character
+                    puls      x               ; recover the parameter pointer and leave the flags alone
+                    beq       OptPass0        ; branch if so as nothing comes before it
+                    lda       -2,x            ; get the character before the hyphen
+                    cmpa      #C$SPAC         ; is it a space
+                    bne       Pass1           ; branch if not as the hyphen is inside a name
+OptPass0            ldb       #C$SPAC         ; a space to hide the option from the second pass
+                    stb       -1,x            ; write it over the hyphen
 
-* Pass2 - process any non-options (ie module or filenames)
-* At this point, all '-' and actual parameters replaced with spaces
-* Entry: X = ptr to cmd line
-Pass2               ldx       <D.Prm              Get ptr to parameter buffer again
-* Skip over spaces
-Pass21              lda       ,x+                 Get char from parms
-                    cmpa      #C$SPAC             Space?
-                    beq       Pass21              Yes, eat it and get next character
-* Check for EOL
-Pass22              cmpa      #C$CR               End of parms?
-                    beq       EndOfL              Yes, process file/module names & any options that we have
-                    leax      -1,x                No, Move ptr back to SPACE
-                    sta       <nonopts            Since <>0, flag that we have at least 1 file/module name present
-                    bsr       DumpFile            Dump file data to screen
-                    bra       Pass21              Find next filename
+* process the letters after a hyphen. X points at the next letter and
+* B holds a space to write over it
+OptPass             lda       ,x+             ; get the next option letter
+                    cmpa      #C$SPAC         ; is it the space after this group of options
+                    beq       Pass1           ; branch if so to look for more options
+                    cmpa      #C$CR           ; is it the end of the parameters
+                    beq       Pass2           ; branch if so to process the names
+                    anda      #$DF            ; make the option letter upper case
+                    stb       -1,x            ; write a space over the option letter
+IsItH               cmpa      #'H             ; is it the option to leave out the header
+                    bne       IsItM           ; branch if not
+                    sta       <D.Hdr          ; turn off the header lines
+                    bra       OptPass         ; go on to the next option letter
 
-EndOfL              tst       <nonopts            any file/module names found?
-                    bne       ExitOk              Yes, exit w/o error
-                    tst       <D.Mem              No, was memory option specified?
-                    bne       ShowHelp            yes but no module name specified, show help
-                    clra                          No, assume live typing via stdin path
-                    bsr       DumpIn              And go do that
-                    IFEQ      DOHELP
-ShowHelp
-                    ENDC
-ExitOk              clrb                          Exit w/o error
-DoExit              os9       F$Exit
+IsItM               cmpa      #'M             ; is it the option to dump a module in memory
+                    bne       IsItX           ; branch if not
+                    sta       <D.Mem          ; dump from memory instead of a file
+                    bra       OptPass         ; go on to the next option letter
 
-* Dumping in memory module; link it into our process space
-mlink               clra                          Wildcard - any language/type module is allowed
-                    pshs      u                   Save data mem ptr
-                    os9       F$Link              Link the module into our process
-                    stu       <D.Beg              Save ptr to where the module got mapped to
-                    puls      u                   Restore data mem ptr
-                    bcc       DumpIn              Successful F$Link, go dump module from memory
-                    bra       DoExit              Unsuccessful, return with error code from F$Link
+IsItX               cmpa      #'X             ; is it the option to use the execution directory
+                    bne       ShowHelp        ; branch if not as the option is unknown
+                    lda       <Mode           ; get the access mode
+                    ora       #EXEC.          ; add execute access to search the execution directory
+                    sta       <Mode           ; save the new access mode
+                    bra       OptPass         ; go on to the next option letter
 
-DumpFile            tst       <D.Mem              Are we dumping a memory module?
-                    bne       mlink               Yes, go map it into our process and dump from there
-* Dump file from disk
-                    lda       <Mode               No, get mode byte (READ. or READ.+EXEC.)
-                    tfr       x,y                 copy ptr to filename in parms to Y (make copy of it?)
-                    os9       I$Open              Open the file to be DUMPed
-                    bcc       DumpIn              No error, go dump
-                    tfr       y,x                 Get ptr to filename from parms back into X
-                    ora       #DIR.               Try opening file as a directory
-                    os9       I$Open
-                    bcs       DoExit              Error, exit with it
-* Memory or stdin reads come here
-DumpIn              stx       <D.Prm              Save ptr to next parm block (after current file/module name)
-                    sta       <D.Opn              Save path to file ($00 if F$Link'd)
-* NOTE: If we opened a file from disk, we haven't read anything in yet?!? Or set <D.Beg?
-                    ldx       <D.Beg              Get ptr to start of module in memory
-                    ldd       M$Size,x            Get module size
-                    leax      d,x                 Point to end of the module
-                    stx       <D.End              Save it
-                    clra                          Init Address offset to 0 (X:D)
-                    clrb
-                    tfr       d,x                 X=0
-* Entry here: X:D is 32 bit Address value (first column). Only LSW used on 32 column DUMP
-onpas               std       <AddrLSW            Save least sig 16 bits for new value for "Address" column
-                    bhs       notbg               If updated address did not wrap $FFFF, we are done
-                    leax      1,x                 >$FFFF, so inc MSW of address as well
-notbg               stx       <AddrMSW            Save updated MSW
-                    tst       <D.Hdr              Are we printing header lines?
-                    bne       nohed               No, skip ahead
-                    IFNE      DOSCSIZ
-                    tst       <narrow             Yes, are we only doing 32 columns?
-                    beq       flpag               No, 80 column so skip ahead
-                    aslb                          B=B*2
-                    ENDC
-flpag               tstb                          Check B (Y line #)
-                    bne       nohed               If not on line 0, skip printing header line
-                    lbsr      iseof               Are we at the end of the file (or in memory module)?
-                    bcc       flpag2              No, go print header line
-                    ldx       <D.Prm              Get ptr to file/module name in parameters & return
-                    rts
+                    ifne      DOHELP          ; when the help message is included
 
-flpag2              leax      caret,pcr           Print first header line
-                    lbsr      print
-                    ldb       #16                 default to 16 source bytes per output line to dump
-                    leax      title,pcr           Point to header text
-                    leay      flund,pcr           Point to full 80 column line underlines for header text
-                    IFNE      DOSCSIZ
-                    tst       <narrow             Are we only printing 32 columns?
-                    beq       doprt               No, full 80, so go print both lines
-* 6809/6309 - could be lsrb instead. LCB
-                    ldb       #8                  Yes, only dump 8 source bytes per output line
-                    leax      short,pcr           Point to short header text
-                    leay      shund,pcr           & short 32 column underlines for header text
-                    ENDC
-doprt               pshs      y                   Save underline text ptr
-                    clra                          D=B
-                    std       <D.Len              Save # of source bytes to dump out per line
-                    bsr       print               Print header text line
-                    puls      x                   Get ptr to underline text
-                    bsr       print               Print that too
-nohed               leax      Txtbuf,u            Point to our output text buffer
-                    stx       <HexPtr             Save as current output buffer ptr
-                    ldb       <D.Len+1            Get # of source bytes/line (to calc size of output buffer we use)
-                    lda       #3                  *3 (2 bytes for hex value, 1 for ascii)
-                    mul
-                    addd      #2                  And add 2 more (for space between hex and ASCII)
-                    IFNE      DOSCSIZ
-                    tst       <narrow             only doing 32 column?
-                    beq       leayit              No, full 80 so skip ahead
-                    subd      #4                  32 column, subtract 4 from offset
-                    ENDC
-leayit              leay      d,x                 Point Y (as offset) to where ASCII part of dump will be
-                    sty       <ASCIIPtr           Save it
-                    lda       #C$SPAC             Prefill output text buffer with spaces
-                    ldb       #BUFSZ-1
-clbuf               sta       b,x
-                    decb
-                    bpl       clbuf
-                    ldb       #AddrMSW            Offset to start of 32 bit Address in DP
-                    IFNE      DOSCSIZ
-                    tst       <narrow             Are we formatting for 32 column?
-                    beq       adlop               No, continue
-                    incb                          Yes, bump to LSW of Address in DP (we only print LSW of Address)
-                    incb
-                    ENDC
-* Append address to output buffer. 32 bit/8 chars for 80 columns, least sig 16 bits/4 chars <80 columns
-adlop               lda       b,u                 Get byte from 32 bit address value
-                    lbsr      onbyt               Output 2 digit hex part of address to output buffer
-                    incb                          Point to next byte of 32 byte address value
-                    cmpb      #AddrMSW+4          Are we done the entire 32 bit address?
-                    bne       adlop               No, keep doing until all done.
-                    ldx       <HexPtr             Bump hex output ptr up 1 (add space before hex dump on output line)
-                    leax      1,x
-                    stx       <HexPtr
-                    bsr       readi               Get next block of data from file (returns B=# of bytes read)
-                    bcs       eofck               If error reading next block, go handle (return from there)
-* Do 2 source bytes at a time so we can add spacing between (if 80 column)
-onlin               lbsr      onchr               Output Hex & ASCII chars to output buffer
-                    decb                          Dec # of bytes left to process in current source block
-                    ble       enlin               Done all of them, do end of line & print to screen
-                    lbsr      onchr               Output next source byte as Hex & ASCII chars to output buffer
-                    decb                          Dec # of bytes left to process in current source block
-                    ble       enlin               Done all of them, do end of line & print to screen
-                    IFNE      DOSCSIZ
-                    tst       <narrow             If <80 columns, go straight to next source bytes
-                    bne       onlin
-                    ENDC
-                    lda       #C$SPAC             If 80 columns, add a space between every 4 hex chars
-                    lbsr      savec
-                    bra       onlin               On to next source buffer byte
+* print the help message on standard error and exit without an error
+ShowHelp            leax      HelpMsg,pcr     ; point at the help message
+                    lda       #2              ; the standard error path
+                    ldy       #HelpLen        ; the length of the help message
+                    os9       I$Write         ; print the help message
+                    bra       ExitOk          ; exit without an error
+                    endc
 
-enlin               lda       #C$CR
-                    ldx       <ASCIIPtr           Put a CR into current position in output buffer
-                    sta       ,x
-                    leax      Txtbuf,u            Point to start of text buffer
-                    bsr       print               Flush output line to screen
-                    ldd       <AddrLSW            Get LSW of current address
-                    ldx       <AddrMSW            Get MSW of current address
-                    addd      <D.Len              Add # of source bytes/per line to address to LSW
-                    lbra      onpas               Start on next line on screen
+* the second pass dumps each name in turn. Only names and spaces are
+* left in the parameters by now. DumpFile returns X pointing past the
+* name it used
+Pass2               ldx       <D.Prm          ; go back to the start of the parameters
+Pass21              lda       ,x+             ; get the next parameter character
+                    cmpa      #C$SPAC         ; is it a space
+                    beq       Pass21          ; loop if so to skip it
+Pass22              cmpa      #C$CR           ; is it the end of the parameters
+                    beq       EndOfL          ; branch if so
+                    leax      -1,x            ; step back to the first character of the name
+                    sta       <nonopts        ; note that a name has been found
+                    bsr       DumpFile        ; dump the file or module
+                    bra       Pass21          ; go on to the next name
 
-* Write buffer to screen
-* Entry: X=ptr to text to print
-* pointed to by X, up to maximum of 80 chars (or CR)
-print               ldy       #BUFSZ              Max 80 chars
-                    lda       #1                  Std out
-                    os9       I$WritLn            Write to screen
-                    lbcs      DoExit              Error, exit with it
-                    rts
+* at the end of the parameters, dump standard input if no name was
+* given. The memory option needs a name, so without one it is treated
+* as a bad option
+EndOfL              tst       <nonopts        ; was any name found
+                    bne       ExitOk          ; branch if so as everything has been dumped
+                    tst       <D.Mem          ; was a module in memory asked for
+                    bne       ShowHelp        ; branch if so as its name is missing
+                    clra                      ; the standard input path
+                    bsr       DumpIn          ; dump standard input
+                    ifeq      DOHELP          ; when the help message is left out
+ShowHelp                                      ; a bad option just exits without a message
+                    endc
 
-* Read next block of source bytes (enough for next output line)
-* Exit: Y & B=8,16 (if full block) or 1-16 if EOF
-readi               ldy       <D.Len              Get # of source bytes that we are printing per line
-                    clrb
-                    tst       <D.Mem              Are we dumping from memory instead of file?
-                    bne       redad               Yes, set up for next block in memory module
-                    leax      Datbuf,u            Reading from file; point to file buffer
-                    lda       <D.Opn              Get path to file (or stdin)
-                    os9       I$Read              Read in enough bytes to do output next line
-                    bcs       reded               If error, exit with it
-                    tfr       y,d                 D=# of bytes actually read (may be smaller if end of file)
-reded               rts
+* exit without an error, or at DoExit with the error code in B
+ExitOk              clrb                      ; report no error
+DoExit              os9       F$Exit          ; exit with the status in B
 
-* Read next block from mapped in memory module
-* Entry: D=size of next source block to read
-*        X=ptr to current position in source buffer
-redad               bsr       iseofm              Check if we are done the memory module
-                    bcc       setct               No, set up for next read block from memory module
-                    rts                           Yes, return with EOF error
+* link to the module in memory whose name is at X and dump it. The
+* link moves X past the name
+mlink               clra                      ; accept a module of any type and language
+                    pshs      u               ; save the data area pointer
+                    os9       F$Link          ; link to the module named at X
+                    stu       <D.Beg          ; save the start of the module
+                    puls      u               ; recover the data area pointer and leave the flags alone
+                    bcc       DumpIn          ; branch if the link worked to dump the module
+                    bra       DoExit          ; exit with the link error
 
-setct               subd      <D.Len              Are we at end of module?
-                    bcs       redof               Yes, size of read = # of bytes left
-                    clra                          No, init size to read to 0 (so it ends up being read buffer size)
-                    clrb
-redof               addd      <D.Len              D=size to read
-                    clr       -1,s                Force carry to be clear
-                    leay      d,x                 Point Y to next source chunk in module
-                    sty       <D.Beg              Save that as source position to start reading from
-                    rts
+* dump one file or module. X points at its name, and on return points
+* at the parameters after it. A file that will not open normally is
+* tried again as a directory. Any error exits the program
+DumpFile            tst       <D.Mem          ; is this a module in memory
+                    bne       mlink           ; branch if so to link to it
+                    lda       <Mode           ; get the access mode
+                    tfr       x,y             ; keep the name pointer in case the open fails
+                    os9       I$Open          ; open the file
+                    bcc       DumpIn          ; branch if that worked
+                    tfr       y,x             ; point at the name again
+                    ora       #DIR.           ; add directory access
+                    os9       I$Open          ; try to open it as a directory
+                    bcs       DoExit          ; branch if that failed too
 
-eofck               cmpb      #E$EOF              Was the error and EOF error?
-                    orcc      #Carry              Force carry flag (but leave BEQ flag)
-                    lbne      DoExit              No, just abort
-                    clrb                          Yes, clear error
-                    ldx       <D.Prm              And point X to where we left off in parmeters
-                    rts
+* dump from the open path in A, or from the module at D.Beg when
+* dumping memory. X points at the parameters still to be read. The end
+* of the module is worked out in either case but is only used for
+* memory
+DumpIn              stx       <D.Prm          ; save the pointer to the rest of the parameters
+                    sta       <D.Opn          ; save the path number which is not used for a module
+                    ldx       <D.Beg          ; point at the module in memory
+                    ldd       M$Size,x        ; get the module size
+                    leax      d,x             ; point past the end of the module
+                    stx       <D.End          ; save the end of the module
+                    clra                      ; start the address at zero
+                    clrb                      ; clear the low byte as well
+                    tfr       d,x             ; clear the high word of the address
 
-* Check for end of file/module
-iseof               tst       <D.Mem              Dumping module in memory?
-                    bne       iseofm              Yes, handle in memory module
-                    lda       <D.Opn              Disk file, get file path
-                    ldb       #SS.EOF             Check if we are at end of file
-                    os9       I$GetStt
-                    cmpb      #E$EOF
-                    beq       iseofex
-                    clrb                          Not at end of file, return with no error
-iseofok             rts
+* the top of the loop for each output line. X and D hold the 32 bit
+* address, with carry set if adding to the low word overflowed. A
+* header is printed before every 16 lines unless it is turned off, but
+* not when there is nothing left to dump
+onpas               std       <AddrLSW        ; save the low word of the address
+                    bhs       notbg           ; branch if it did not wrap round
+                    leax      1,x             ; carry into the high word
+notbg               stx       <AddrMSW        ; save the high word of the address
+                    tst       <D.Hdr          ; are the header lines turned off
+                    bne       nohed           ; branch if so
+                    ifne      DOSCSIZ         ; when the screen size check is included
+                    tst       <narrow         ; is this the wide layout
+                    beq       flpag           ; branch if so to print a header every 256 bytes
+                    aslb                      ; double the low byte to print a header every 128 bytes
+                    endc
+flpag               tstb                      ; is this line due a header
+                    bne       nohed           ; branch if not
+                    lbsr      iseof           ; is there anything left to dump
+                    bcc       flpag2          ; branch if so to print the header
+                    ldx       <D.Prm          ; point at the rest of the parameters
+                    rts                       ; return to go on to the next name
 
-iseofex             orcc      #Carry              Exit with end of File error
-                    ldb       #E$EOF
-                    rts
+* print an empty line, the headings and the underline, and set the
+* number of source bytes on each line to suit the layout
+flpag2              leax      caret,pcr       ; point at an empty line
+                    lbsr      print           ; print it above the header
+                    ldb       #16             ; show 16 source bytes on each line
+                    leax      title,pcr       ; point at the wide headings
+                    leay      flund,pcr       ; point at the wide underline
+                    ifne      DOSCSIZ         ; when the screen size check is included
+                    tst       <narrow         ; is this the wide layout
+                    beq       doprt           ; branch if so
+                    ldb       #8              ; show only 8 source bytes on each line
+                    leax      short,pcr       ; point at the narrow headings
+                    leay      shund,pcr       ; point at the narrow underline
+                    endc
+doprt               pshs      y               ; keep the underline pointer while the headings print
+                    clra                      ; extend the byte count to a word
+                    std       <D.Len          ; save the number of source bytes on each line
+                    bsr       print           ; print the headings
+                    puls      x               ; recover the underline pointer
+                    bsr       print           ; print the underline
 
-* Check for end of DUMP for module in memory
-* Exit: D=# bytes left or EOF error
-iseofm              ldd       <D.End              Get ptr to end of module in memory
-                    ldx       <D.Beg              Get ptr to start of module in memory
-                    subd      <D.Beg              D=end-start (Size) of module
-                    beq       iseofex             End of memory module, return with EOF error
-                    andcc     #^Carry             More to go, exit w/o error
-                    rts
+* set up the output line. The ASCII part starts at offset 50 in the
+* wide layout and 22 in the narrow one. The whole buffer is filled
+* with spaces, so a short last line still lines up
+nohed               leax      Txtbuf,u        ; point at the output line buffer
+                    stx       <HexPtr         ; start the hexadecimal part at its beginning
+                    ldb       <D.Len+1        ; get the number of source bytes on each line
+                    lda       #3              ; allow three characters for each source byte
+                    mul                       ; work out the width of the hexadecimal part
+                    addd      #2              ; add two more to reach the ASCII part
+                    ifne      DOSCSIZ         ; when the screen size check is included
+                    tst       <narrow         ; is this the wide layout
+                    beq       leayit          ; branch if so
+                    subd      #4              ; start the ASCII part four characters sooner
+                    endc
+leayit              leay      d,x             ; point at the start of the ASCII part
+                    sty       <ASCIIPtr       ; save it as the next ASCII position
+                    lda       #C$SPAC         ; a space to clear the line buffer with
+                    ldb       #BUFSZ-1        ; start at the last byte of the buffer
+clbuf               sta       b,x             ; put a space in the buffer
+                    decb                      ; step back one byte
+                    bpl       clbuf           ; loop until the whole buffer is clear
+                    ldb       #AddrMSW        ; offset of the address in the data area
+                    ifne      DOSCSIZ         ; when the screen size check is included
+                    tst       <narrow         ; is this the wide layout
+                    beq       adlop           ; branch if so to show all four bytes
+                    incb                      ; skip the first byte of the high word
+                    incb                      ; skip the second byte to show only the low word
+                    endc
 
-* convert low nibble in A to hex digit & append that to output text buffer
-onibl               anda      #$0F                Only keep lower nibble
-                    cmpa      #9                  ASCII numeric digit?
-                    bls       nocom               Yes, skip ahead
-                    adda      #7                  No, offset value to do A-F
-nocom               adda      #'0                 ASCII-fy digit
-* If called here, append char in A to hex part of output buffer
-savec               pshs      x                   Save X
-                    ldx       <HexPtr             Get current output buffer ptr
-                    sta       ,x+                 Save ASCII hex digit to buffer
-                    stx       <HexPtr             Save updated output buffer ptr
-                    puls      x,pc                Restore X & return
+* add the address to the line, as eight digits in the wide layout or
+* the low four in the narrow one, then read the source bytes
+adlop               lda       b,u             ; get the next byte of the address
+                    lbsr      onbyt           ; add it to the line as two digits
+                    incb                      ; step to the next byte of the address
+                    cmpb      #AddrMSW+4      ; has the whole address been added
+                    bne       adlop           ; loop if not
+                    ldx       <HexPtr         ; get the next hexadecimal position
+                    leax      1,x             ; leave a space after the address
+                    stx       <HexPtr         ; save the new position
+                    bsr       readi           ; get the source bytes for this line
+                    bcs       eofck           ; branch if there are none or the read failed
 
-* Append char at current input buffer position to both Hex & ASCII parts of output buffer
-* Exit: B is preserved
-*       X updated to point to next byte in source buffer
-onchr               lda       ,x+                 Get char from input buffer
-                    bsr       onbyt               Append hex value for byte to output buffer
-                    pshs      x,a                 Save output buffer ptr & char
-                    anda      #$7F                Mask off high bit
-                    cmpa      #C$SPAC             control char?
-                    blo       cntrl               Yes, change to a '.' for ASCII output
-                    cmpa      #$7F                rubout?
-                    blo       savet               No, output ASCII as is
-cntrl               lda       #'.                 change non-printable char to '.'
-savet               ldx       <ASCIIPtr           Get current ptr in txtbuf
-                    sta       ,x+                 Save ASCII char
-                    stx       <ASCIIPtr           Save updated ptr
-                    puls      a,x,pc              Restore source ptr, current byte & return
+* add the source bytes to the line in pairs. X points at the next byte
+* and B holds the number left. The wide layout has a space between
+* pairs
+onlin               lbsr      onchr           ; add a source byte to both parts of the line
+                    decb                      ; count the byte
+                    ble       enlin           ; branch if that was the last one
+                    lbsr      onchr           ; add the second byte of the pair
+                    decb                      ; count the byte
+                    ble       enlin           ; branch if that was the last one
+                    ifne      DOSCSIZ         ; when the screen size check is included
+                    tst       <narrow         ; is this the narrow layout
+                    bne       onlin           ; loop if so without a space between pairs
+                    endc
+                    lda       #C$SPAC         ; a space to separate the pairs
+                    lbsr      savec           ; add it to the hexadecimal part
+                    bra       onlin           ; go on to the next pair
 
-* Add byte in A to output stream as 2 hex digits
-onbyt               pshs      a                   Save original value
-                    lsra                          Shift high nibble to low
-                    lsra
-                    lsra
-                    lsra
-                    bsr       onibl               Append hex char for high nibble to output buffer
-* 6809/6309 - could do puls a here, then rts instead of puls. Or save A in DP (faster)
-                    lda       ,s                  Get original value back
-                    bsr       onibl               Append hex char for low nibble to output buffer
-                    puls      a,pc
+* end the line after the last ASCII character, print it, and move the
+* address on to the next line
+enlin               lda       #C$CR           ; a carriage return to end the line
+                    ldx       <ASCIIPtr       ; get the position after the last ASCII character
+                    sta       ,x              ; end the line there
+                    leax      Txtbuf,u        ; point at the start of the line
+                    bsr       print           ; print the line
+                    ldd       <AddrLSW        ; get the low word of the address
+                    ldx       <AddrMSW        ; get the high word of the address
+                    addd      <D.Len          ; move on by the number of bytes on a line
+                    lbra      onpas           ; start the next line with any carry still set
 
-                    IFNE      DOHELP
-HelpMsg             fcc       "Use: Dump [opts] [<path>] [opts]"
-                    fcb       C$CR,C$LF
-                    fcc       "  -h = no header"
-                    fcb       C$CR,C$LF
-                    fcc       "  -m = module in memory"
-                    fcb       C$CR,C$LF
-                    fcc       "  -x = file in exec dir"
-                    fcb       C$CR,C$LF
-HelpLen             equ       *-HelpMsg
-                    ENDC
+* print the text at X on standard output, up to a carriage return or
+* the size of the line buffer. An error exits the program. Changes A
+* and Y
+print               ldy       #BUFSZ          ; the most characters to print
+                    lda       #1              ; the standard output path
+                    os9       I$WritLn        ; print up to the carriage return
+                    lbcs      DoExit          ; branch if that failed
+                    rts                       ; return to the caller
 
-                    emod
-length              equ       *
-                    end
+* get the source bytes for the next output line. Returns X pointing at
+* the bytes and their number in B, which is less than a full line at
+* the end. On an error returns carry set and the code in B
+readi               ldy       <D.Len          ; get the number of source bytes on each line
+                    clrb                      ; clear the count in case the read fails
+                    tst       <D.Mem          ; is this a module in memory
+                    bne       redad           ; branch if so
+                    leax      Datbuf,u        ; point at the source byte buffer
+                    lda       <D.Opn          ; get the path to read from
+                    os9       I$Read          ; read enough bytes for one line
+                    bcs       reded           ; branch if that failed with the error in B
+                    tfr       y,d             ; return the number of bytes read in B
+reded               rts                       ; return to the caller
+
+* get the next bytes of a module in memory, where they are used in
+* place instead of being copied. Returns the same as readi
+redad               bsr       iseofm          ; get the number of bytes left in the module
+                    bcc       setct           ; branch if there are any
+                    rts                       ; return the end of file error
+
+setct               subd      <D.Len          ; is there a full line left
+                    bcs       redof           ; branch if not to use what is left
+                    clra                      ; nothing to add to a full line
+                    clrb                      ; clear the low byte as well
+redof               addd      <D.Len          ; get the number of bytes for this line
+                    clr       -1,s            ; clear carry to report success without changing D
+                    leay      d,x             ; point past the bytes for this line
+                    sty       <D.Beg          ; save where the next line starts
+                    rts                       ; return to the caller
+
+* handle an error from readi. At the end of the file return carry set,
+* B clear and X pointing at the rest of the parameters. Any other
+* error exits the program
+eofck               cmpb      #E$EOF          ; is it the end of the file
+                    orcc      #Carry          ; set carry and leave the zero flag alone
+                    lbne      DoExit          ; branch if it was any other error
+                    clrb                      ; clear the end of file error
+                    ldx       <D.Prm          ; point at the rest of the parameters
+                    rts                       ; return to go on to the next name
+
+* test for the end of the file or module. Returns carry set and the
+* end of file error in B if there is nothing left. Any other error
+* from the test is ignored and left for the next read to report
+iseof               tst       <D.Mem          ; is this a module in memory
+                    bne       iseofm          ; branch if so
+                    lda       <D.Opn          ; get the path to the file
+                    ldb       #SS.EOF         ; ask whether the file is at its end
+                    os9       I$GetStt        ; test for the end of the file
+                    cmpb      #E$EOF          ; is the file at its end
+                    beq       iseofex         ; branch if so
+                    clrb                      ; clear carry to report more to come
+iseofok             rts                       ; return to the caller
+
+iseofex             orcc      #Carry          ; set carry to report an error
+                    ldb       #E$EOF          ; the end of file error
+                    rts                       ; return to the caller
+
+* test for the end of the module in memory. Returns the number of
+* bytes left in D and X pointing at the next one, or carry set and the
+* end of file error in B if there are none
+iseofm              ldd       <D.End          ; get the end of the module
+                    ldx       <D.Beg          ; point at the next byte to dump
+                    subd      <D.Beg          ; work out the number of bytes left
+                    beq       iseofex         ; branch if there are none
+                    andcc     #^Carry         ; clear carry to report more to come
+                    rts                       ; return to the caller
+
+* add the low nibble of A to the hexadecimal part of the line as one
+* digit. Changes A
+onibl               anda      #$0F            ; keep only the low nibble
+                    cmpa      #9              ; is it a decimal digit
+                    bls       nocom           ; branch if so
+                    adda      #7              ; skip the characters between 9 and A
+nocom               adda      #'0             ; make it an ASCII digit
+
+* add the character in A to the hexadecimal part of the line. Keeps
+* every register
+savec               pshs      x               ; save the source pointer
+                    ldx       <HexPtr         ; get the next hexadecimal position
+                    sta       ,x+             ; add the character to the line
+                    stx       <HexPtr         ; save the new position
+                    puls      x,pc            ; recover the source pointer and return
+
+* add the source byte at X to both parts of the line. A byte that is
+* not printable once its high bit is ignored shows as a full stop.
+* Returns X pointing at the next byte and keeps B
+onchr               lda       ,x+             ; get the next source byte
+                    bsr       onbyt           ; add it to the line as two digits
+                    pshs      x,a             ; save the source pointer and the byte
+                    anda      #$7F            ; ignore the high bit
+                    cmpa      #C$SPAC         ; is it a control character
+                    blo       cntrl           ; branch if so
+                    cmpa      #$7F            ; is it a printable character
+                    blo       savet           ; branch if so to show it as it is
+cntrl               lda       #'.             ; show a full stop instead
+savet               ldx       <ASCIIPtr       ; get the next ASCII position
+                    sta       ,x+             ; add the character to the line
+                    stx       <ASCIIPtr       ; save the new position
+                    puls      a,x,pc          ; recover the byte and source pointer and return
+
+* add the byte in A to the hexadecimal part of the line as two digits.
+* Keeps every register
+onbyt               pshs      a               ; save the byte
+                    lsra                      ; start moving the high nibble down
+                    lsra                      ; shift it a second time
+                    lsra                      ; shift it a third time
+                    lsra                      ; leave the high nibble in the low four bits
+                    bsr       onibl           ; add the digit for the high nibble
+                    lda       ,s              ; get the byte again
+                    bsr       onibl           ; add the digit for the low nibble
+                    puls      a,pc            ; recover the byte and return
+
+                    ifne      DOHELP          ; when the help message is included
+
+* the help message
+HelpMsg             fcc       "Use: Dump [opts] [<path>] [opts]" ; the command syntax
+                    fcb       C$CR,C$LF       ; end of the syntax line
+                    fcc       "  -h = no header" ; the option to leave out the header
+                    fcb       C$CR,C$LF       ; end of the option line
+                    fcc       "  -m = module in memory" ; the option to dump a module in memory
+                    fcb       C$CR,C$LF       ; end of the option line
+                    fcc       "  -x = file in exec dir" ; the option to use the execution directory
+                    fcb       C$CR,C$LF       ; end of the option line
+HelpLen             equ       *-HelpMsg       ; the length of the help message
+                    endc
+
+                    emod                      ; module CRC
+length              equ       *               ; the end of the module
+                    end                       ; end of the source

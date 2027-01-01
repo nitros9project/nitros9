@@ -20,7 +20,7 @@
 * Disassembled 94/12/10 12:27:37 by Alan DeKok
 
                     ifp1
-                    use       defsfile
+                    use       defsfile        ; the system definitions
                     endc
 
 tylg                set       Prgrm+Objct
@@ -28,171 +28,190 @@ atrv                set       ReEnt+rev
 rev                 set       $01
 edition             set       4
 
-                    mod       eom,name,tylg,atrv,Start,size
+                    mod       eom,name,tylg,atrv,Start,size ; module header
 
-                    org       0
-T.Delim             rmb       1                   text delimiter
-D.Len               rmb       1                   length of decimal bytes: 0=1 byte, 1=2 bytes
-D.Word              rmb       2                   decimal byte to output
-                    rmb       200                 room for the stack
-size                equ       .
+                    org       0               ; the data area
+T.Delim             rmb       1               ; the character that ends the text being copied
+D.Len               rmb       1               ; zero for one byte if the number fits or nonzero to force two
+D.Word              rmb       2               ; the decimal number being built
+                    rmb       200             ; room for the stack and the parameters
+size                equ       .               ; the size of the data area
 
-name                fcs       /Display/
-                    fcb       edition
+name                fcs       /Display/       ; the module name
+                    fcb       edition         ; the edition number
 
-Start               pshs      x                   save start address of text to output
-                    leay      ,x                  destination buffer=input buffer (always shrinks it)
-                    leau      <Hex,pcr            point to routine to ouput hex characters
+* change the parameters into bytes and write them. X points at the
+* parameters. U points at the routine that gets the next byte, which
+* each kind of item can change. the output is built over the
+* parameters, since no item makes more bytes than it has characters
+Start               pshs      x               ; save where the output starts for the length sum
+                    leay      ,x              ; read from the same buffer as the output is never longer
+                    leau      <Hex,pcr        ; start by reading hexadecimal numbers
 
-Loop                jsr       ,u                  grab a character
-                    bcs       S.01                if error, dump it
-                    stb       ,x+                 save character in internal buffer
-                    bra       Loop                and get another one
+Loop                jsr       ,u              ; get the next byte in the current mode
+                    bcs       S.01            ; branch if the list has ended
+                    stb       ,x+             ; add the byte to the output
+                    bra       Loop            ; go and get another
 
-S.01                tfr       x,d                 get current pointer into D
-                    subd      ,s                  take out start address
-                    tfr       d,y                 length of the data to print
-                    puls      x                   restore start address
+* the list has ended, or a character was not understood. write what
+* there is so far
+S.01                tfr       x,d             ; get the end of the output
+                    subd      ,s              ; take off the start to find its length
+                    tfr       d,y             ; I$Write wants the length in Y
+                    puls      x               ; point at the start of the output
 
-                    lda       #$01                to STDOUT
-                    os9       I$Write             dump it out
-                    bcs       Exit                exit if error
+                    lda       #$01            ; to standard output
+                    os9       I$Write         ; write all of it at once
+                    bcs       Exit            ; exit with the error if that failed
 
-ClnExit             clrb                          no error
-Exit                os9       F$Exit              and exit
+ClnExit             clrb                      ; no error
+Exit                os9       F$Exit          ; end the program
 
-Do.Hex              leau      <Hex,pcr            point to main hex routine
-Hex                 ldb       ,y+                 grab a character
-                    cmpb      #C$COMA             comma?
-                    bne       Hex.2               nope, do more checks
+* get a byte from a hexadecimal number of one or two digits, after
+* skipping commas and spaces. a slash, a backslash or a double quote
+* starts text and a period starts a decimal number. returns the byte
+* in B, or carry set at the end of the line or at any other character
+Do.Hex              leau      <Hex,pcr        ; go back to reading hexadecimal numbers
+Hex                 ldb       ,y+             ; get the next character
+                    cmpb      #C$COMA         ; is it a comma between items
+                    bne       Hex.2           ; branch if not
 
-Hex.1               ldb       ,y+                 grab another character
-Hex.2               cmpb      #C$SPAC             space?
-                    beq       Hex.1               yup, skip it
+Hex.1               ldb       ,y+             ; get the character after the comma or space
+Hex.2               cmpb      #C$SPAC         ; is it a space
+                    beq       Hex.1           ; branch if so to skip it
 
-                    cmpb      #'/                 slash?
-                    beq       Do.Text             yes, go output straight text
-                    cmpb      #'\                 back-slash?
-                    beq       Do.Text             yes, output straight text
-                    cmpb      #'"                 double-quote?
-                    beq       Do.Text             yes, output straight text
+                    cmpb      #'/             ; does a slash start some text
+                    beq       Do.Text         ; branch if so
+                    cmpb      #'\             ; does a backslash start some text
+                    beq       Do.Text         ; branch if so
+                    cmpb      #'"             ; does a double quote start some text
+                    beq       Do.Text         ; branch if so
 
-                    cmpb      #C$PERD             period?
-                    beq       Decimal             yes, do a one-time output of decimal byte(s)
+                    cmpb      #C$PERD         ; does a period start a decimal number
+                    beq       Decimal         ; branch if so
 
-                    leay      -1,y
-                    bsr       Nibble              turn character in B into a nibble
-                    bcs       OK.2
-                    pshs      b                   save high nibble
-                    bsr       Nibble              get current character
-                    bcs       Hex.3               skip move if next character is not a number
-                    lsl       ,s                  move low nibble into high nibble
-                    lsl       ,s
-                    lsl       ,s                  - can't do it before now, because hex number
-                    lsl       ,s                  might be 1 digit long
+                    leay      -1,y            ; step back to the first digit
+                    bsr       Nibble          ; get the value of the first digit
+                    bcs       OK.2            ; return with carry set if it is not a digit
+                    pshs      b               ; save it as the whole number so far
+                    bsr       Nibble          ; get the value of a second digit
+                    bcs       Hex.3           ; branch if there is none as one digit is enough
+                    lsl       ,s              ; move the first digit up to the high four bits
+                    lsl       ,s              ; second of the four shifts
+                    lsl       ,s              ; this waits until a second digit is seen
+                    lsl       ,s              ; because a number may have only one
 
-                    addb      ,s                  add high nibble to low nibble
-                    stb       ,s                  save it
-Hex.3               clrb                          no error
-                    puls      b,pc                restore byte to output, and exit
+                    addb      ,s              ; put the two digits together
+                    stb       ,s              ; replace the saved number
+Hex.3               clrb                      ; clear carry as there is a byte to write
+                    puls      b,pc            ; return with the byte in B
 
-Nibble              ldb       ,y                  get the current character
-                    cmpb      #C$CR               end of parameters?
-                    beq       Error               yes, exit
+* get the value of the hexadecimal digit at Y in B and step past it.
+* carry is set, and Y stays, if there is no digit there
+Nibble              ldb       ,y              ; look at the character without taking it
+                    cmpb      #C$CR           ; is it the end of the line
+                    beq       Error           ; branch if so
 
-                    cmpb      #'0                 error if B<'0'
-                    blo       Error
+                    cmpb      #'0             ; is it below the decimal digits
+                    blo       Error           ; branch if so as it is not a digit
 
-                    cmpb      #'9
-                    bls       OK                  allow '0' to '9' inclusive
+                    cmpb      #'9             ; is it a decimal digit
+                    bls       OK              ; branch if so
 
-                    cmpb      #'A                 error if B<'A'
-                    blo       Error
+                    cmpb      #'A             ; is it below the letters
+                    blo       Error           ; branch if so as it is not a digit
 
-                    andb      #$DF                make the character lowercase
-                    cmpb      #'F
-                    bhi       Error               error if B>'F'
+                    andb      #$DF            ; make the letter upper case
+                    cmpb      #'F             ; is it past the last hexadecimal digit
+                    bhi       Error           ; branch if so
 
-                    subb      #$07                map 'A' down to $0A
-OK                  subb      #$30                take out ascii zero, now B=nibble 0-F
+                    subb      #'A-'9-1        ; close the gap between the digits and the letters
+OK                  subb      #'0             ; turn the character into its value
 
-OK.0                leay      1,y
-OK.1                clra                          set to no error
-OK.2                rts
+OK.0                leay      1,y             ; take the character
+OK.1                clra                      ; clear carry as there is a byte in B
+OK.2                rts                       ; return to the caller
 
-Error               comb                          set carry
-                    rts
+* return with carry set, which ends the output
+Error               comb                      ; set carry to say there is no byte
+                    rts                       ; return to the caller
 
-Do.Text             leau      <Text,pcr
-                    stb       <T.Delim            save text delimiter
-Text                ldb       ,y+                 grab a character
-                    cmpb      <T.Delim            text delimiter again?
-                    beq       T.Check             check for some stuff
-                    cmpb      #C$CR               end of text?
-                    beq       Error               yes, signal it
-                    bra       OK.1                otherwise allow the character
+* get a byte from text. the character that started the text ends it
+* too, and writing it twice puts one of them in the output
+Do.Text             leau      <Text,pcr       ; read text until the delimiter comes again
+                    stb       <T.Delim        ; remember which character ends the text
+Text                ldb       ,y+             ; get the next character of the text
+                    cmpb      <T.Delim        ; is it the delimiter
+                    beq       T.Check         ; branch if so to see whether it is doubled
+                    cmpb      #C$CR           ; is it the end of the line
+                    beq       Error           ; branch if so to end the output
+                    bra       OK.1            ; return the character as it is
 
-T.Check             lda       ,y                  get the next character after the delimiter
-                    cmpa      <T.Delim            is it the same, i.e. 2 delimiters in a row?
-                    beq       OK.0                yes, skip the second and output the first
-                    bra       Do.Hex              otherwise go to hex mode again
+T.Check             lda       ,y              ; look at the character after the delimiter
+                    cmpa      <T.Delim        ; is it the delimiter again
+                    beq       OK.0            ; branch if so to write one and skip the other
+                    bra       Do.Hex          ; the text has ended so go on with numbers
 
-Decimal             lda       ,y                  get next character
-                    anda      #$DF                make it uppercase
-                    cmpa      #'W                 force a word?
-                    bne       D.One               no, do a straight decimal conversion
-                    leay      1,y                 skip the 'w' character
-                    lda       #1                  force 2 bytes
-                    fcb       $21                 skip the 'clra' following
+* get a decimal number of one or two bytes. a letter w after the
+* period forces two bytes, and a number above 255 takes two anyway.
+* the high byte goes straight to the output and the low byte is
+* returned in B. a number above 65535 wraps round without an error
+Decimal             lda       ,y              ; look at the character after the period
+                    anda      #$DF            ; make it upper case
+                    cmpa      #'W             ; is a two byte number wanted
+                    bne       D.One           ; branch if not
+                    leay      1,y             ; skip the letter
+                    lda       #1              ; force two bytes
+                    fcb       $21             ; brn opcode that hides the next instruction
 
-D.One               clra                          force 1 byte (may expand to 2)
-                    sta       <D.Len              save length of the decimal character
+D.One               clra                      ; one byte unless the number needs two
+                    sta       <D.Len          ; save the choice
 
-                    clra                          start off at zero
-                    clrb
-                    std       <D.Word             sav starting value of the decimal word to output
+                    clra                      ; start the number at zero
+                    clrb                      ; the low byte too
+                    std       <D.Word         ; save it as the number so far
 
-D.Read              lda       ,y+                 grab a decimal digit
-                    cmpa      #C$CR               done the list?
-                    beq       D.CR                yes, output the characters and then exit
+D.Read              lda       ,y+             ; get the next character
+                    cmpa      #C$CR           ; is it the end of the line
+                    beq       D.CR            ; branch if so to write the number and finish
 
-                    cmpa      #'0                 smaller than zero?
-* BUG FIX 07/04/2020 LCB - was bls
-                    blo       D.Done0             yes, we're done this decimal digit
-                    cmpa      #'9
-                    bhi       Error
-                    suba      #'0                 convert ascii to number
+                    cmpa      #'0             ; is it below the decimal digits
+                    blo       D.Done0         ; branch if so as the number is complete
+                    cmpa      #'9             ; is it above the decimal digits
+                    bhi       Error           ; branch if so and drop the number
+                    suba      #'0             ; turn the digit into its value
 
-                    pshs      a                   save the character for later
-                    ldd       <D.Word             get the current word
-                    aslb
-                    rola                          N*2
-                    aslb
-                    rola                          N*4
-                    aslb
-                    rola                          N*8
-                    addd      <D.Word             N*8+N=N*9
-                    addd      <D.Word             N*9+N=N*10
-                    addb      ,s+                 add in our latest character
-                    adca      #0                  make it 16-bit
-                    std       <D.Word
-                    bra       D.Read              go get another character
+                    pshs      a               ; save it to add in below
+                    ldd       <D.Word         ; get the number so far
+                    aslb                      ; start with twice the number
+                    rola                      ; and the high byte
+                    aslb                      ; now four times
+                    rola                      ; and the high byte
+                    aslb                      ; now eight times
+                    rola                      ; and the high byte
+                    addd      <D.Word         ; nine times
+                    addd      <D.Word         ; ten times
+                    addb      ,s+             ; add the new digit and drop it from the stack
+                    adca      #0              ; take any carry into the high byte
+                    std       <D.Word         ; save the number
+                    bra       D.Read          ; go and get another digit
 
-D.Done0             leay      -1,y                point to character we've tried to convert to dec.
-D.Done              ldd       <D.Word             get the byte(s) to output
-                    tst       <D.Len              check length flag
-                    bne       D.Two               if forcing 2 bytes, output them
-                    tst       <D.Word             is high byte zero?
-                    beq       D.Exit              yes, only output low order byte
+D.Done0             leay      -1,y            ; step back to the character that ended the number
+D.Done              ldd       <D.Word         ; get the finished number
+                    tst       <D.Len          ; were two bytes asked for
+                    bne       D.Two           ; branch if so
+                    tst       <D.Word         ; does the number fit in one byte
+                    beq       D.Exit          ; branch if so to write only the low byte
 
-D.Two               sta       ,x+                 save high byte in the output buffer
-D.Exit              clra
-                    rts
+D.Two               sta       ,x+             ; add the high byte to the output
+D.Exit              clra                      ; clear carry as the low byte is in B
+                    rts                       ; return to the caller
 
-D.CR                leau      <Error,pcr          point to error routine: no more characters
-                    bra       D.Done              output these characters, and the exit
+* the line ended straight after the number. the next call for a byte
+* goes to Error
+D.CR                leau      <Error,pcr      ; make the next call end the output
+                    bra       D.Done          ; go and write this number first
 
-                    emod
-eom                 equ       *
-                    end
-
+                    emod                      ; module CRC
+eom                 equ       *               ; the end of the module
+                    end                       ; end of the source
