@@ -1631,7 +1631,11 @@ Sst669              lda       PD.MOD,y  ; get file mode
 * New size is larger
 Sst67F              lbra      Writ5A3   ; add new size to file
 * New size is smaller
-Sst682              std       PD.SIZ,y
+Sst682              pshs      x,b,a     ; save the new size
+                    lbsr      FlushSectorBuffer ; write the sector while its position is still current
+                    bcs       Sst695    ; error, return it
+                    puls      a,b,x     ; restore the new size
+                    std       PD.SIZ,y
                     stx       PD.SIZ+2,y
                     ldd       PD.CP,y
                     ldx       PD.CP+2,y
@@ -1641,6 +1645,8 @@ Sst682              std       PD.SIZ,y
                     stx       PD.CP,y   ; restore current position
                     stu       PD.CP+2,y
                     rts
+Sst695              leas      4,s       ; drop the new size and keep the error code
+                    rts                 ; return
 * Return bad mode error
 Sst697              comb                ; set carry
                     ldb       #E$BMode  ; get bad mod error
